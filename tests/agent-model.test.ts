@@ -61,3 +61,41 @@ test("Eve spends only the remaining turn budget and stops using tools after six 
  assert.deepEqual(body?.tool_choice,{type:"tool",name:"eve__reply"});
  assert.deepEqual((body?.tools as {name:string}[]).map(tool=>tool.name),["eve__reply"]);
 });
+
+test("Eve rejects a token-limited provider response in both streaming and non-streaming calls",async t=>{
+ const previous=process.env.ANTHROPIC_API_KEY;
+ t.after(()=>{
+  if(previous===undefined)delete process.env.ANTHROPIC_API_KEY;
+  else process.env.ANTHROPIC_API_KEY=previous;
+ });
+ process.env.ANTHROPIC_API_KEY="test-only-anthropic-key";
+ const content=[{type:"text",text:'{"body":"partial'}];
+ const message={
+  id:"msg_test",type:"message",role:"assistant",model:"claude-haiku-5-5",
+  content,stop_reason:"max_tokens",stop_sequence:null,usage:{input_tokens:20,output_tokens:1024},
+ };
+ t.mock.method(globalThis,"fetch",async (_url:unknown,init:RequestInit)=>{
+  if(!JSON.parse(String(init.body)).stream)return Response.json(message);
+  const events=[
+   {type:"message_start",message:{...message,content:[],stop_reason:null,usage:{input_tokens:20,output_tokens:0}}},
+   {type:"content_block_start",index:0,content_block:{type:"text",text:""}},
+   {type:"content_block_delta",index:0,delta:{type:"text_delta",text:content[0].text}},
+   {type:"content_block_stop",index:0},
+   {type:"message_delta",delta:{stop_reason:"max_tokens",stop_sequence:null},usage:{output_tokens:1024}},
+   {type:"message_stop"},
+  ];
+  return new Response(events.map(event=>`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(""),{
+   headers:{"content-type":"text/event-stream"},
+  });
+ });
+ const {model}=fundingModel();
+ const request:Parameters<typeof model.doGenerate>[0]={
+  prompt:[{role:"user",content:[{type:"text",text:"Draft an application"}]}],
+ };
+ await assert.rejects(async()=>model.doGenerate(request),/output token limit before completing the reply/);
+ const result=await model.doStream(request);
+ const reader=result.stream.getReader();
+ await assert.rejects(async()=>{
+  while(!(await reader.read()).done){}
+ },/output token limit before completing the reply/);
+});
