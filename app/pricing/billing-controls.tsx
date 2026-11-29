@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import {useEffect,useState,type FormEvent} from "react";
+import {shouldRetryBillingStatus} from "./billing-refresh";
 
 type BillingStatus={enabled:boolean;pro:boolean;issued:boolean;customer:boolean;restored?:boolean};
+const statusError="Could not check billing status. Try refreshing this page.";
 
 export function BillingControls({success=false}:{success?:boolean}){
  const [status,setStatus]=useState<BillingStatus>();
@@ -18,9 +20,15 @@ export function BillingControls({success=false}:{success?:boolean}){
   const controller=new AbortController();
   let timer:ReturnType<typeof setTimeout>;
   let checks=0;
+  let loading=false;
+  const url=new URL(window.location.href);
+  const portalReturn=!success&&url.searchParams.get("billing")==="portal";
+  const flow=success?"checkout":portalReturn?"portal":null;
   async function load(){
+   if(loading)return;
+   loading=true;
+   clearTimeout(timer);
    try{
-    const url=new URL(window.location.href);
     const sessionId=success?url.searchParams.get("session_id"):null;
     if(sessionId){
      const confirmation=await fetch("/api/billing/confirm",{
@@ -35,14 +43,32 @@ export function BillingControls({success=false}:{success?:boolean}){
     const current:BillingStatus=await response.json();
     if(controller.signal.aborted)return;
     setStatus(current);
-    if(success&&current.enabled&&!current.pro&&++checks<15)timer=setTimeout(load,2000);
+    setError(previous=>previous===statusError?"":previous);
+    if(shouldRetryBillingStatus(flow,current,++checks))timer=setTimeout(load,2000);
     else setWaiting(false);
    }catch{
-    if(!controller.signal.aborted){setError("Could not check billing status. Try refreshing this page.");setWaiting(false);}
+    if(!controller.signal.aborted){
+     if(shouldRetryBillingStatus(flow,undefined,++checks))timer=setTimeout(load,2000);
+     else{setError(statusError);setWaiting(false);}
+    }
+   }finally{
+    loading=false;
    }
   }
+  function refreshVisible(){
+   if(document.visibilityState==="visible")void load();
+  }
   void load();
-  return ()=>{controller.abort();clearTimeout(timer);};
+  if(!success){
+   window.addEventListener("focus",refreshVisible);
+   document.addEventListener("visibilitychange",refreshVisible);
+  }
+  return ()=>{
+   controller.abort();
+   clearTimeout(timer);
+   window.removeEventListener("focus",refreshVisible);
+   document.removeEventListener("visibilitychange",refreshVisible);
+  };
  },[success,attempt]);
 
  async function act(action:"checkout"|"portal"|"restore"|"claim",input:object={}){
