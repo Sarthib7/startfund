@@ -65,13 +65,33 @@ export async function billingKeyIdentity(mode:StripeMode,key:string){
  return {actor:row.account_id?"account:"+row.account_id:"visitor:"+row.legacy_visitor,plan:row.plan as PaidPlan};
 }
 
-export async function restoreTestSubscription(accountId:string,{key,visitor}:{key?:string;visitor?:string}){
- if(key?!keyPattern.test(key):!visitor)return false;
- const store=await db();
- const rows=await store.all(`UPDATE billing_customers_v2 AS c SET account_id=?
+export async function hasBillingSubscription(mode:StripeMode,customer:string){
+ const [row]=await (await db()).all("SELECT 1 FROM billing_subscriptions_v2 WHERE stripe_mode=? AND customer=? LIMIT 1",mode,customer);
+ return Boolean(row);
+}
+
+export async function restorableTestCustomer(accountId:string,{key,visitor}:{key?:string;visitor?:string}){
+ if(key?!keyPattern.test(key):!visitor)return null;
+ const [row]=await (await db()).all(`SELECT customer FROM billing_customers_v2 c
   WHERE stripe_mode='test' AND legacy_visitor IS NOT NULL AND (key_hash=? OR legacy_visitor=?) AND (account_id IS NULL OR account_id=?)
-   AND NOT EXISTS (SELECT 1 FROM billing_customers_v2 a WHERE a.stripe_mode='test' AND a.account_id=? AND a.customer<>c.customer)
-   AND EXISTS (SELECT 1 ${subscriptions(canRestore)}) RETURNING customer`,
-  accountId,key?proKeyHash(key):null,key?null:visitor??null,accountId,accountId);
- return rows.length>0;
+   AND EXISTS (SELECT 1 ${subscriptions(canRestore)})`,key?proKeyHash(key):null,key?null:visitor??null,accountId);
+ return row?String(row.customer):null;
+}
+
+export async function restoreTestSubscription(accountId:string,customer:string,replace?:string){
+ const store=await db();
+ const eligible=`SELECT 1 FROM billing_customers_v2 c
+  WHERE stripe_mode='test' AND customer=? AND legacy_visitor IS NOT NULL AND (account_id IS NULL OR account_id=?)
+   AND EXISTS (SELECT 1 ${subscriptions(canRestore)})`;
+ await store.batch([
+  ...(replace&&replace!==customer?[{sql:`DELETE FROM billing_customers_v2 AS c
+   WHERE stripe_mode='test' AND customer=? AND account_id=? AND legacy_visitor IS NULL
+    AND NOT EXISTS (SELECT 1 ${subscriptions("1=1")}) AND EXISTS (${eligible})`,
+   args:[replace,accountId,customer,accountId]}]:[]),
+  {sql:`UPDATE billing_customers_v2 AS c SET account_id=?
+   WHERE stripe_mode='test' AND customer=? AND EXISTS (${eligible})
+    AND NOT EXISTS (SELECT 1 FROM billing_customers_v2 a WHERE a.stripe_mode='test' AND a.account_id=? AND a.customer<>c.customer)`,
+   args:[accountId,customer,customer,accountId,accountId]},
+ ]);
+ return (await billingOwner("test",customer))?.accountId===accountId;
 }

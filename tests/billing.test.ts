@@ -235,11 +235,31 @@ test("legacy visitor data migrates as test-only and a legacy key can attach it o
  await store.batch(billingSchema.map(sql=>({sql})));
  assert.equal(await billingAccount("test",first.id),null);
  assert.equal((await usageIdentity(bearer(key)))?.actor,"visitor:"+visitor);
- const handlers=billingHandlers(config,{} as Stripe), liveHandlers=billingHandlers(live,{} as Stripe);
+ let alreadySubscribed=true;
+ const expired:string[]=[];
+ const stripe={
+  subscriptions:{async list(){return {data:alreadySubscribed?[{id:"sub_pending"}]:[],has_more:false};}},
+  checkout:{sessions:{
+   async list(params:Stripe.Checkout.SessionListParams){
+    assert.deepEqual(params,{customer:"cus_abandoned",status:"open",limit:100});
+    return {data:[{id:"cs_abandoned",client_reference_id:first.id}],has_more:false};
+   },
+   async expire(id:string){expired.push(id);},
+  }},
+ } as unknown as Stripe;
+ const handlers=billingHandlers(config,stripe), liveHandlers=billingHandlers(live,{} as Stripe);
  assert.equal((await handlers.browser(request("restore",undefined,{key}),"restore")).status,401);
  assert.equal((await liveHandlers.browser(request("restore",first.cookie,{key}),"restore")).status,401);
+ await rememberBillingCustomer("test",first.id,"cus_abandoned");
+ assert.equal((await (await handlers.status(browser(first.cookie))).json()).legacyRestore,true);
+ assert.equal((await handlers.browser(request("restore",first.cookie,{key}),"restore")).status,401);
+ assert.deepEqual(expired,[]);
+ assert.equal((await billingAccount("test",first.id))?.customer,"cus_abandoned");
+ alreadySubscribed=false;
  const recovery=await handlers.browser(request("restore",first.cookie,{key}),"restore");
  assert.equal(recovery.status,200);
+ assert.deepEqual(expired,["cs_abandoned"]);
+ assert.equal((await billingAccount("test",first.id))?.customer,customer);
  assert.equal(recovery.headers.has("set-cookie"),false);
  assert.equal((await handlers.browser(request("restore",first.cookie,{key}),"restore")).status,200);
  assert.equal((await handlers.browser(request("restore",other.cookie,{key}),"restore")).status,401);

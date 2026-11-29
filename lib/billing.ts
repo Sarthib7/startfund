@@ -2,7 +2,7 @@ import Stripe from "stripe";
 import {readAccount,validAccountOrigin} from "./accounts";
 import {
  billingAccount,billingConfig,billingEventSeen,billingOwner,
- claimProKey,recordBillingEvent,rememberBillingCustomer,restoreTestSubscription,
+ claimProKey,hasBillingSubscription,recordBillingEvent,rememberBillingCustomer,restorableTestCustomer,restoreTestSubscription,
 } from "./billing-state";
 import {paidPrices,type PaidPlan} from "./plans";
 import {legacyOwnerVisitor,withUsage} from "./usage";
@@ -33,7 +33,8 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
    const account=user?await billingAccount(config.mode,user.id):null;
    const plan=account?.plan??"Free";
    return json({enabled:true,signedIn:Boolean(user),plan,pro:plan!=="Free",issued:account?.issued??false,
-    customer:Boolean(account),premiumEnabled:Boolean(config.prices.Premium),legacyRestore:config.mode==="test"&&!account});
+    customer:Boolean(account),premiumEnabled:Boolean(config.prices.Premium),
+    legacyRestore:config.mode==="test"&&(!account||!await hasBillingSubscription("test",account.customer))});
   },
   async browser(request:Request,action:BrowserAction){
    if(!config||!stripe)return unavailable();
@@ -73,13 +74,32 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
       metadata:{startfund_price:priceId},
       success_url:`${origin}/pricing/success?session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${origin}/pricing`,
      },{idempotencyKey:`startfund-checkout-${mode}-${customer}-${latest?.id??"first"}`});
+     if((await billingAccount(mode,id))?.customer!==customer){
+      await stripe.checkout.sessions.expire(session.id);
+      return json({error:"Your billing account changed. Try again."},409);
+     }
      return session.url?json({url:session.url}):failed();
     });
     if(action==="restore"){
      if(mode!=="test")return json({error:"This subscription can’t be restored."},401);
      const proof=typeof input?.key==="string"?{key:input.key.trim()}:{visitor:await legacyOwnerVisitor(request)};
-     return await restoreTestSubscription(id,proof)?json({ok:true}):
-      json({error:"This key can’t restore a billing account."},401);
+     const customer=await restorableTestCustomer(id,proof);
+     const rejected=()=>json({error:"This key can’t restore a billing account."},401);
+     if(!customer)return rejected();
+     const existing=(await billingAccount(mode,id))?.customer;
+     if(existing&&existing!==customer){
+      if(await hasBillingSubscription(mode,existing))return rejected();
+      const open=await stripe.checkout.sessions.list({customer:existing,status:"open",limit:100});
+      if(open.has_more||open.data.some(session=>session.client_reference_id!==id))return rejected();
+      const subscribed=async ()=>{
+       const subscriptions=await stripe.subscriptions.list({customer:existing,status:"all",limit:1});
+       return subscriptions.data.length>0||subscriptions.has_more;
+      };
+      if(await subscribed())return rejected();
+      for(const session of open.data)await stripe.checkout.sessions.expire(session.id);
+      if(open.data.length&&await subscribed())return rejected();
+     }
+     return await restoreTestSubscription(id,customer,existing)?json({ok:true}):rejected();
     }
     const account=await billingAccount(mode,id);
     if(!account)return json({error:"No billing account found."},404);
