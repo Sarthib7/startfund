@@ -70,7 +70,7 @@ Update requests use the separate `agent_updates` usage action. Pro keys get 500 
 
 ### MCP
 
-With the server running, add this stdio bridge to a compatible MCP host (use the absolute path to your checkout). Tools: `search_funding`, `analyze_company`, `recommend`, `builder_bundle`, and `get_funding_updates`. The update tool requires `STARTFUND_API_KEY` with Pro access and uses the cursor contract above. The bridge cannot read saved startup profiles or send messages; only the parameters you supply are processed. Set `STARTFUND_URL` in the MCP host’s environment to point at another installation.
+With the server running, add this stdio bridge to a compatible MCP host (use the absolute path to your checkout). Tools: `search_funding`, `analyze_company`, `recommend`, `builder_bundle`, and `get_funding_updates`. On the private beta deployment, all tool calls require a valid `STARTFUND_API_KEY`; use an operator-provisioned key or an active Startfund Pro API key. The update tool uses the Pro quota and cursor contract above. The bridge cannot read saved startup profiles or send messages; only the parameters you supply are processed. Set `STARTFUND_URL` in the MCP host’s environment to point at another installation.
 
 ```json
 {
