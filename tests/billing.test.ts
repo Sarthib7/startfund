@@ -203,6 +203,8 @@ test("signed accounts own Checkout, plan changes, recovery across browsers, and 
 test("switching paid tiers expires the abandoned checkout before starting a replacement",async t=>{
  t.after(configure());
  const account=await session("checkout-switch@example.test");
+ const nextMinute=Date.now()+60_000;
+ t.mock.method(Date,"now",()=>nextMinute);
  await rememberBillingCustomer("test",account.id,"cus_switch");
  const calls:string[]=[];
  const stripe={
