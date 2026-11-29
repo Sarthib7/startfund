@@ -11,11 +11,7 @@ const clientRuns=new Map<string,number>();
 let active=0;
 let windowStart=0;
 let runs=0;
-const configured=()=>{
- const provider=process.env.RADAR_MODEL_PROVIDER;
- return provider==="gemini" ? Boolean(process.env.GOOGLE_GENERATIVE_AI_API_KEY) : provider==="groq" ? Boolean(process.env.GROQ_API_KEY) :
- provider==="gateway" && Boolean(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN);
-};
+const configured=()=>process.env.RADAR_MODEL_PROVIDER==="anthropic"&&Boolean(process.env.ANTHROPIC_API_KEY?.trim());
 async function generate(p:Profile,m:Match,clientId:string|null):Promise<Draft>{
  const secret=process.env.RADAR_AGENT_SECRET;
  if(!secret||!configured()||!clientId) return template(p,m);
