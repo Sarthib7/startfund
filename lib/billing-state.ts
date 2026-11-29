@@ -17,13 +17,15 @@ export function billingConfig(){
 const entitlement="s.status IN ('active','trialing')";
 const canRestore="s.status IN ('active','trialing','past_due','unpaid')";
 const subscriptions=(condition:string)=>`FROM billing_subscriptions_v2 s WHERE s.stripe_mode=c.stripe_mode AND s.customer=c.customer AND ${condition}`;
+const anySubscription=`EXISTS (SELECT 1 ${subscriptions("1=1")})`;
 const planSql=`coalesce((SELECT s.tier ${subscriptions(entitlement)} ORDER BY s.tier='Premium' DESC LIMIT 1),'Free')`;
 export const proKeyHash=(key:string)=>createHash("sha256").update(key).digest("hex");
 const keyPattern=/^sf_pro_[A-Za-z0-9_-]{43}$/;
 
 export async function billingAccount(mode:StripeMode,accountId:string){
  const [row]=await (await db()).all(`SELECT customer,${planSql} AS plan,key_hash IS NOT NULL AS issued
-  FROM billing_customers_v2 c WHERE stripe_mode=? AND account_id=?`,mode,accountId);
+  FROM billing_customer_owners_v2 c WHERE stripe_mode=? AND account_id=?
+  ORDER BY plan='Premium' DESC,plan='Pro' DESC,${anySubscription} DESC,legacy_visitor IS NOT NULL DESC,customer LIMIT 1`,mode,accountId);
  return row?{customer:String(row.customer),plan:row.plan as Plan,issued:Boolean(Number(row.issued))}:null;
 }
 
@@ -35,7 +37,7 @@ export async function rememberBillingCustomer(mode:StripeMode,accountId:string,c
 }
 
 export async function billingOwner(mode:StripeMode,customer:string){
- const [row]=await (await db()).all("SELECT account_id,legacy_visitor FROM billing_customers_v2 WHERE stripe_mode=? AND customer=?",mode,customer);
+ const [row]=await (await db()).all("SELECT account_id,legacy_visitor FROM billing_customer_owners_v2 WHERE stripe_mode=? AND customer=?",mode,customer);
  return row?{accountId:row.account_id as string|null,legacyVisitor:row.legacy_visitor as string|null}:null;
 }
 
@@ -50,16 +52,18 @@ export async function recordBillingEvent(mode:StripeMode,id:string,created:numbe
 }
 
 export async function claimProKey(mode:StripeMode,accountId:string,rotate=false){
+ const account=await billingAccount(mode,accountId);
+ if(!account||account.plan==="Free")return null;
  const key="sf_pro_"+randomBytes(32).toString("base64url");
  const updated=await (await db()).run(`UPDATE billing_customers_v2 AS c SET key_hash=?
-  WHERE stripe_mode=? AND account_id=? AND key_hash IS ${rotate?"NOT NULL":"NULL"}
-   AND EXISTS (SELECT 1 ${subscriptions(entitlement)})`,proKeyHash(key),mode,accountId);
+  WHERE stripe_mode=? AND customer=? AND key_hash IS ${rotate?"NOT NULL":"NULL"}
+   AND EXISTS (SELECT 1 ${subscriptions(entitlement)})`,proKeyHash(key),mode,account.customer);
  return updated?key:null;
 }
 
 export async function billingKeyIdentity(mode:StripeMode,key:string){
  if(!keyPattern.test(key))return null;
- const [row]=await (await db()).all(`SELECT account_id,legacy_visitor,${planSql} AS plan FROM billing_customers_v2 c
+ const [row]=await (await db()).all(`SELECT account_id,legacy_visitor,${planSql} AS plan FROM billing_customer_owners_v2 c
   WHERE stripe_mode=? AND key_hash=? AND EXISTS (SELECT 1 ${subscriptions(entitlement)})`,mode,proKeyHash(key));
  if(!row)return null;
  return {actor:row.account_id?"account:"+row.account_id:"visitor:"+row.legacy_visitor,plan:row.plan as PaidPlan};
@@ -72,26 +76,18 @@ export async function hasBillingSubscription(mode:StripeMode,customer:string){
 
 export async function restorableTestCustomer(accountId:string,{key,visitor}:{key?:string;visitor?:string}){
  if(key?!keyPattern.test(key):!visitor)return null;
- const [row]=await (await db()).all(`SELECT customer FROM billing_customers_v2 c
+ const [row]=await (await db()).all(`SELECT customer FROM billing_customer_owners_v2 c
   WHERE stripe_mode='test' AND legacy_visitor IS NOT NULL AND (key_hash=? OR legacy_visitor=?) AND (account_id IS NULL OR account_id=?)
    AND EXISTS (SELECT 1 ${subscriptions(canRestore)})`,key?proKeyHash(key):null,key?null:visitor??null,accountId);
  return row?String(row.customer):null;
 }
 
-export async function restoreTestSubscription(accountId:string,customer:string,replace?:string){
- const store=await db();
- const eligible=`SELECT 1 FROM billing_customers_v2 c
-  WHERE stripe_mode='test' AND customer=? AND legacy_visitor IS NOT NULL AND (account_id IS NULL OR account_id=?)
-   AND EXISTS (SELECT 1 ${subscriptions(canRestore)})`;
- await store.batch([
-  ...(replace&&replace!==customer?[{sql:`DELETE FROM billing_customers_v2 AS c
-   WHERE stripe_mode='test' AND customer=? AND account_id=? AND legacy_visitor IS NULL
-    AND NOT EXISTS (SELECT 1 ${subscriptions("1=1")}) AND EXISTS (${eligible})`,
-   args:[replace,accountId,customer,accountId]}]:[]),
-  {sql:`UPDATE billing_customers_v2 AS c SET account_id=?
-   WHERE stripe_mode='test' AND customer=? AND EXISTS (${eligible})
-    AND NOT EXISTS (SELECT 1 FROM billing_customers_v2 a WHERE a.stripe_mode='test' AND a.account_id=? AND a.customer<>c.customer)`,
-   args:[accountId,customer,customer,accountId,accountId]},
- ]);
+export async function restoreTestSubscription(accountId:string,customer:string){
+ await (await db()).run(`INSERT OR IGNORE INTO billing_restored_customers_v2(stripe_mode,customer,account_id)
+  SELECT 'test',c.customer,? FROM billing_customer_owners_v2 c
+  WHERE c.stripe_mode='test' AND c.customer=? AND c.legacy_visitor IS NOT NULL AND c.account_id IS NULL
+   AND EXISTS (SELECT 1 ${subscriptions(canRestore)})
+   AND NOT EXISTS (SELECT 1 FROM billing_customer_owners_v2 c WHERE c.stripe_mode='test' AND c.account_id=?
+    AND (c.legacy_visitor IS NOT NULL OR ${anySubscription}))`,accountId,customer,accountId);
  return (await billingOwner("test",customer))?.accountId===accountId;
 }

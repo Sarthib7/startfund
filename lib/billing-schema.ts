@@ -5,6 +5,14 @@ export const billingSchema=[
   PRIMARY KEY(stripe_mode,customer),UNIQUE(stripe_mode,account_id),UNIQUE(stripe_mode,legacy_visitor),UNIQUE(stripe_mode,key_hash),
   CHECK(account_id IS NOT NULL OR legacy_visitor IS NOT NULL)
  )`,
+ `CREATE TABLE IF NOT EXISTS billing_restored_customers_v2 (
+  stripe_mode TEXT NOT NULL CHECK(stripe_mode='test'),customer TEXT NOT NULL,
+  account_id TEXT NOT NULL REFERENCES auth_user(id),PRIMARY KEY(stripe_mode,customer),UNIQUE(stripe_mode,account_id),
+  FOREIGN KEY(stripe_mode,customer) REFERENCES billing_customers_v2(stripe_mode,customer)
+ )`,
+ `CREATE VIEW IF NOT EXISTS billing_customer_owners_v2 AS
+  SELECT c.stripe_mode,c.customer,coalesce(c.account_id,r.account_id) AS account_id,c.legacy_visitor,c.key_hash
+  FROM billing_customers_v2 c LEFT JOIN billing_restored_customers_v2 r USING (stripe_mode,customer)`,
  `CREATE TABLE IF NOT EXISTS billing_subscriptions_v2 (
   stripe_mode TEXT NOT NULL CHECK(stripe_mode IN ('test','live')),id TEXT NOT NULL,customer TEXT NOT NULL,status TEXT NOT NULL,
   tier TEXT NOT NULL CHECK(tier IN ('Pro','Premium')),event_created INTEGER NOT NULL,PRIMARY KEY(stripe_mode,id),

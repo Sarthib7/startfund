@@ -99,7 +99,7 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
       for(const session of open.data)await stripe.checkout.sessions.expire(session.id);
       if(open.data.length&&await subscribed())return rejected();
      }
-     return await restoreTestSubscription(id,customer,existing)?json({ok:true}):rejected();
+     return await restoreTestSubscription(id,customer)?json({ok:true}):rejected();
     }
     const account=await billingAccount(mode,id);
     if(!account)return json({error:"No billing account found."},404);
@@ -107,8 +107,9 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
      if(typeof input?.sessionId!=="string"||!/^cs_(test|live)_[a-zA-Z0-9]+$/.test(input.sessionId)||
       !input.sessionId.startsWith(`cs_${mode}_`))return invalid();
      const session=await stripe.checkout.sessions.retrieve(input.sessionId);
+     const customer=stripeId(session.customer);
      if(session.livemode!==(mode==="live")||session.client_reference_id!==id||
-      stripeId(session.customer)!==account.customer||session.mode!=="subscription"||session.status!=="complete"||
+      !customer||(await billingOwner(mode,customer))?.accountId!==id||session.mode!=="subscription"||session.status!=="complete"||
       !session.subscription||(session.payment_status!=="paid"&&session.payment_status!=="no_payment_required"))return invalid();
      return json({ok:true});
     }

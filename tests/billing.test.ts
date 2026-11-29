@@ -239,14 +239,24 @@ test("legacy visitor data migrates as test-only and a legacy key can attach it o
  assert.equal((await usageIdentity(bearer(key)))?.actor,"visitor:"+visitor);
  let alreadySubscribed=true;
  const expired:string[]=[];
+ const lateCheckout={id:"cs_test_late",mode:"subscription",customer:"cus_abandoned",subscription:"sub_late",
+  client_reference_id:first.id,livemode:false,status:"complete",payment_status:"paid"} as const;
  const stripe={
-  subscriptions:{async list(){return {data:alreadySubscribed?[{id:"sub_pending"}]:[],has_more:false};}},
+  webhooks:signer,
+  subscriptions:{
+   async list(){return {data:alreadySubscribed?[{id:"sub_pending"}]:[],has_more:false};},
+   async retrieve(id:string){
+    assert.equal(id,lateCheckout.subscription);
+    return {id,livemode:false,customer:lateCheckout.customer,status:"active",items:{data:[{price:{id:config.prices.Premium}}]}};
+   },
+  },
   checkout:{sessions:{
    async list(params:Stripe.Checkout.SessionListParams){
     assert.deepEqual(params,{customer:"cus_abandoned",status:"open",limit:100});
     return {data:[{id:"cs_abandoned",client_reference_id:first.id}],has_more:false};
    },
    async expire(id:string){expired.push(id);},
+   async retrieve(id:string){assert.equal(id,lateCheckout.id);return lateCheckout;},
   }},
  } as unknown as Stripe;
  const handlers=billingHandlers(config,stripe), liveHandlers=billingHandlers(live,{} as Stripe);
@@ -290,6 +300,11 @@ test("legacy visitor data migrates as test-only and a legacy key can attach it o
  },{livemode:true}))).status,200);
  assert.equal((await billingAccount("live",other.id))?.plan,"Premium");
  assert.equal((await billingAccount("test",first.id))?.plan,"Pro");
+ process.env.STRIPE_SECRET_KEY=config.secretKey;
+ assert.equal((await handlers.browser(request("confirm",first.cookie,{sessionId:lateCheckout.id}),"confirm")).status,200);
+ assert.equal((await handlers.webhook(event("evt_checkout_after_restore","checkout.session.completed",101,lateCheckout))).status,200);
+ assert.deepEqual(await billingAccount("test",first.id),{customer:"cus_abandoned",plan:"Premium",issued:false});
+ assert.equal((await usageIdentity(bearer(key)))?.actor,"account:"+first.id);
 });
 
 test("Haiku analyses debit only successful Free runs and Premium alone gets delivery entitlement",async t=>{
