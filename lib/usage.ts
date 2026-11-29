@@ -90,6 +90,8 @@ const firstOfDay=(now:number)=>Math.floor(now/dayMs)*dayMs;
 const actionNames={scan:"scans",draft:"drafts",lookup:"company lookups",assistant:"assistant requests",agent:"agent requests",agent_updates:"agent update requests",catalog:"catalog requests",share:"share links",submission:"submissions",checkout:"checkout attempts",auth:"login attempts"};
 const globalRuns=`coalesce((SELECT runs FROM usage_totals WHERE day=?),0)
  - (SELECT coalesce(sum(runs),0) FROM usage_network WHERE day=? AND action='auth')`;
+const recipientRuns="(SELECT coalesce(sum(runs),0) FROM usage_daily WHERE day=? AND actor>=? AND actor<? AND action='auth')";
+const recipientDailyLimit=20;
 let pruning:{day:number;task:Promise<void>}|undefined;
 function pruneUsage(day:number,store:Awaited<ReturnType<typeof db>>){
  if(pruning&&pruning.day>=day)return pruning.task;
@@ -105,7 +107,7 @@ function pruneUsage(day:number,store:Awaited<ReturnType<typeof db>>){
  pruning={day,task};
  return task;
 }
-export async function meterUsage(identity:Identity,action:Action,endpoint:string,now=Date.now()):Promise<Decision>{
+export async function meterUsage(identity:Identity,action:Action,endpoint:string,now=Date.now(),recipient?:string):Promise<Decision>{
  const store=await db();
  const {ip,plan}=identity;
  const actor=action==="catalog"&&identity.cookie&&!identity.visitor?"network:"+ip:identity.actor;
@@ -114,6 +116,7 @@ export async function meterUsage(identity:Identity,action:Action,endpoint:string
  const daily=action==="catalog"?0:plans[plan][action];
  const networkLimit=daily*2;
  const minute=Math.floor(now/burstMs)*burstMs;
+ const recipientRange=[day,recipient?recipient+".":null,recipient?recipient+"/":null] as const;
  const [entry]=await store.all(`INSERT INTO usage_daily (day,actor,action,endpoint,runs,ip,minute,plan)
  SELECT ?,?,?,?,1,?,?,?
  WHERE coalesce((SELECT runs FROM usage_bursts WHERE minute=? AND ip=? AND action=?),0)<?
@@ -121,19 +124,23 @@ export async function meterUsage(identity:Identity,action:Action,endpoint:string
     (SELECT coalesce(sum(runs),0) FROM usage_daily WHERE day=? AND actor=? AND action=?)<?
     AND coalesce((SELECT runs FROM usage_network WHERE day=? AND ip=? AND action=? AND plan=?),0)<?
     AND (?='auth' OR (${globalRuns})<?)
+    AND (? IS NULL OR ${recipientRuns}<?)
    ))
  ON CONFLICT(day,actor,action,endpoint) DO UPDATE
   SET runs=usage_daily.runs+1,ip=excluded.ip,minute=excluded.minute,plan=excluded.plan
  RETURNING runs`,day,actor,action,endpoint,ip,minute,plan,minute,ip,action,burst[action],
- action,day,actor,action,daily,day,ip,action,plan,networkLimit,action,day,day,globalCap());
+ action,day,actor,action,daily,day,ip,action,plan,networkLimit,action,day,day,globalCap(),
+ recipient??null,...recipientRange,recipientDailyLimit);
  if(entry)return {allowed:true};
  let bucket:Bucket="burst";
  if(action!=="catalog"){
   const [counts]=await store.all(`SELECT
    (SELECT coalesce(sum(runs),0) FROM usage_daily WHERE day=? AND actor=? AND action=?) AS actor,
    (SELECT runs FROM usage_network WHERE day=? AND ip=? AND action=? AND plan=?) AS network,
-   (${globalRuns}) AS global`,day,actor,action,day,ip,action,plan,day,day);
-  bucket=Number(counts.actor)>=daily?"daily":action!=="auth"&&Number(counts.global)>=globalCap()?"global":
+   (${globalRuns}) AS global,
+   ${recipientRuns} AS recipient`,day,actor,action,day,ip,action,plan,day,day,...recipientRange);
+  bucket=Number(counts.actor)>=daily||Number(counts.recipient)>=recipientDailyLimit?"daily":
+   action!=="auth"&&Number(counts.global)>=globalCap()?"global":
    Number(counts.network)>=networkLimit?"network":"burst";
  }
  await store.run(`INSERT INTO usage_limit_hits VALUES (?,?,1)
@@ -164,8 +171,9 @@ export async function withUsage(request:Request,action:Action,endpoint:string,ha
 export async function withAccountLinkUsage(request:Request,email:string,handler:()=>Promise<Response>){
  const secret=await usageSecret();
  const ip=networkIdentity(request,secret);
- const identity:Identity={actor:"email-network:"+mac(secret,"email-network:"+ip+":"+email.toLowerCase()),ip,plan:"Free"};
- const decision=await meterUsage(identity,"auth","auth:link");
+ const recipient="email-network:"+mac(secret,"email:"+email.toLowerCase());
+ const identity:Identity={actor:recipient+"."+ip,ip,plan:"Free"};
+ const decision=await meterUsage(identity,"auth","auth:link",Date.now(),recipient);
  return decision.allowed?handler():usageError("auth",identity.plan,decision);
 }
 

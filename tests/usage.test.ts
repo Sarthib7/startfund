@@ -66,6 +66,15 @@ test("sign-in abuse limits an email on each network without locking it out elsew
   now+=60_000;
   for(let i=1;i<=3;i++)assert.equal((await link(i+"@example.test","192.0.2.6")).status,200);
   assert.equal((await link("other@example.test","192.0.2.6")).status,429);
+  const results=await Promise.all(Array.from({length:21},(_,i)=>link(
+   i%2===0?"inbox@example.test":"INBOX@example.test","198.51.100."+(i+1))));
+  assert.equal(results.filter(response=>response.ok).length,20);
+  const recipientLimit=results.find(response=>!response.ok)!;
+  assert.equal(recipientLimit.status,429);
+  assert.match((await recipientLimit.json()).error,/used today’s free login attempts/);
+  assert.equal((await link("different-inbox@example.test","198.51.100.22")).status,200);
+  now+=dayMs;
+  assert.equal((await link("inbox@example.test","198.51.100.22")).status,200);
  }finally{
   if(oldVercel===undefined)delete process.env.VERCEL;
   else process.env.VERCEL=oldVercel;
