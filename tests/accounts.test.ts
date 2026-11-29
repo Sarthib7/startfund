@@ -3,7 +3,7 @@ import test from "node:test";
 import { NextRequest } from "next/server";
 import { POST as linkRoute } from "../app/api/auth/link/route";
 import { POST as logoutRoute } from "../app/api/auth/logout/route";
-import { GET as verifyRoute } from "../app/api/auth/magic-link/verify/route";
+import { GET as confirmRoute,POST as verifyRoute } from "../app/api/auth/magic-link/verify/route";
 import { accountCallback,issueAccountLink,readAccount,takeCapturedAccountLink } from "../lib/accounts";
 import { createBetaInvite } from "../lib/beta-auth";
 import { db } from "../lib/database";
@@ -25,10 +25,17 @@ test("account redirects remain relative after URL normalization",()=>{
   assert.equal(accountCallback(next),"/app");
  assert.equal(accountCallback("/a/../catalog?q=funding"),"/catalog?q=funding");
 });
+function submitLink(link:string,headers?:HeadersInit){
+ const url=new URL(link);
+ return verifyRoute(new Request(origin+url.pathname,{
+  method:"POST",headers:{origin,...headers},
+  body:new URLSearchParams({token:url.searchParams.get("token")!,next:url.searchParams.get("callbackURL")??"/app"}),
+ }));
+}
 function verify(email:string){
  const url=takeCapturedAccountLink(email);
  assert.ok(url);
- return verifyRoute(new Request(url));
+ return submitLink(url);
 }
 function requestLink(email:string,code?:string){
  return linkRoute(new Request("http://localhost:3100/api/auth/link",{
@@ -49,8 +56,8 @@ test("invite registration verifies mail, atomically grants credits, and supports
  assert.deepEqual(await store.all("SELECT email FROM auth_user"),[]);
  assert.equal((await store.all("SELECT used FROM beta_invites"))[0].used,null);
  const registered=await verify(email);
- assert.equal(registered.status,302);
- assert.equal(registered.headers.get("location"),origin+"/catalog");
+ assert.equal(registered.status,303);
+ assert.equal(registered.headers.get("location"),"/catalog");
  const firstCookie=cookie(registered);
  assert.ok(firstCookie);
  const firstHeaders=new Headers({cookie:firstCookie});
@@ -99,12 +106,18 @@ test("invite mode requires a code for new accounts, open mode does not, and a li
   assert.equal(await issueAccountLink({email,next:"//example.test"},new Headers()),"accepted");
   const link=takeCapturedAccountLink(email);
   assert.ok(link);
-  const response=await verifyRoute(new Request(link));
-  assert.equal(response.headers.get("location"),origin+"/app");
+  const preview=await confirmRoute(new Request(link));
+  assert.equal(preview.status,200);
+  assert.match(await preview.text(),/Confirm sign-in/);
+  assert.deepEqual(preview.headers.getSetCookie(),[]);
+  assert.deepEqual(await store.all("SELECT id FROM auth_user WHERE email=?",email),[]);
+  assert.equal((await submitLink(link,{origin:"https://outside.test"})).status,403);
+  const response=await submitLink(link);
+  assert.equal(response.headers.get("location"),"/app");
   assert.ok(cookie(response));
-  const replayed=await verifyRoute(new Request(link));
+  const replayed=await submitLink(link);
   assert.equal(cookie(replayed),undefined);
-  assert.equal(new URL(replayed.headers.get("location")!).pathname,"/login");
+  assert.equal(new URL(replayed.headers.get("location")!,origin).pathname,"/login");
   assert.deepEqual(await store.all("SELECT 1 FROM account_starter_credits c JOIN auth_user u ON u.id=c.user_id WHERE u.email=?",email),[]);
  }finally{delete process.env.REGISTRATION_MODE;}
 });
