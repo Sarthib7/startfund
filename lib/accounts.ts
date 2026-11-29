@@ -55,7 +55,10 @@ async function sendAccountLink(email:string,url:string){
 
 async function initAuth(config:NonNullable<ReturnType<typeof authConfig>>){
  const store=await db();
- const dialect=store.remote?new LibsqlDialect({client:store.connection}):new SqliteDialect({
+ const dialect=store.remote?new LibsqlDialect({
+  url:process.env.TURSO_DATABASE_URL!,authToken:process.env.TURSO_AUTH_TOKEN!,
+  fetch:(input:RequestInfo|URL,init?:RequestInit)=>fetch(input,{...init,signal:AbortSignal.timeout(8000)}),
+ }):new SqliteDialect({
   database:{
    close:()=>{},
    prepare(sql){

@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { NextRequest } from "next/server";
+import { POST as linkRoute } from "../app/api/auth/link/route";
+import { POST as logoutRoute } from "../app/api/auth/logout/route";
+import { GET as verifyRoute } from "../app/api/auth/magic-link/verify/route";
+import { issueAccountLink,readAccount,takeCapturedAccountLink } from "../lib/accounts";
+import { createBetaInvite } from "../lib/beta-auth";
+import { db } from "../lib/database";
+import { usageIdentity } from "../lib/usage";
+import proxy from "../proxy";
+
+const origin="https://startfund.test";
+process.env.RADAR_DB_PATH=":memory:";
+process.env.BETTER_AUTH_URL=origin;
+process.env.BETTER_AUTH_SECRET="test-only-better-auth-secret-with-32-bytes";
+delete process.env.REGISTRATION_MODE;
+delete process.env.STARTER_CREDITS;
+
+const cookie=(response:Response)=>response.headers.getSetCookie()
+ .find(value=>value.includes("startfund-account.session_token="))?.split(";")[0];
+function verify(email:string){
+ const url=takeCapturedAccountLink(email);
+ assert.ok(url);
+ return verifyRoute(new Request(url));
+}
+function requestLink(email:string,code?:string){
+ return linkRoute(new Request(origin+"/api/auth/link",{
+  method:"POST",headers:{origin,"content-type":"application/json"},
+  body:JSON.stringify({email,code,next:"/catalog"}),
+ }));
+}
+
+test("invite registration verifies mail, atomically grants credits, and supports account sign-in and sign-out",async t=>{
+ const mailFetch=t.mock.method(globalThis,"fetch",async()=>{throw new Error("Test must never send mail");});
+ t.after(()=>{ delete process.env.RESEND_API_KEY;delete process.env.RADAR_EMAIL_FROM; });
+ process.env.RESEND_API_KEY="test-only-resend";
+ process.env.RADAR_EMAIL_FROM="test@example.test";
+ const store=await db();
+ const email="founder@example.test";
+ const invite=await createBetaInvite();
+ assert.equal((await requestLink(email.toUpperCase(),invite.code)).status,200);
+ assert.deepEqual(await store.all("SELECT email FROM auth_user"),[]);
+ assert.equal((await store.all("SELECT used FROM beta_invites"))[0].used,null);
+ const registered=await verify(email);
+ assert.equal(registered.status,302);
+ assert.equal(registered.headers.get("location"),origin+"/catalog");
+ const firstCookie=cookie(registered);
+ assert.ok(firstCookie);
+ const firstHeaders=new Headers({cookie:firstCookie});
+ const user=await readAccount(firstHeaders);
+ assert.ok(user?.emailVerified);
+ assert.equal(user.email,email);
+ assert.deepEqual((await store.all("SELECT granted,remaining FROM account_starter_credits WHERE user_id=?",user.id)).map(row=>({...row})),[{granted:10,remaining:10}]);
+ assert.equal(typeof (await store.all("SELECT used FROM beta_invites"))[0].used,"number");
+
+ for(const path of ["/app","/catalog","/pricing"]){
+  assert.equal((await proxy(new NextRequest(origin+path,{headers:firstHeaders}))).status,200);
+  assert.equal((await proxy(new NextRequest(origin+path))).status,307);
+ }
+ assert.equal(await readAccount(new Headers({cookie:"startfund-account.session_token=fake"})),null);
+ const first=await usageIdentity(new Request(origin+"/api/radar",{headers:firstHeaders}));
+ assert.equal(first?.actor,"account:"+user.id);
+ assert.equal(first?.plan,"Free");
+
+ assert.equal(await issueAccountLink({email},new Headers()),"accepted");
+ const signedIn=await verify(email);
+ const secondCookie=cookie(signedIn);
+ assert.ok(secondCookie);
+ assert.notEqual(secondCookie,firstCookie);
+ const second=await usageIdentity(new Request(origin+"/api/radar",{headers:{cookie:secondCookie}}));
+ assert.equal(second?.actor,first?.actor);
+ assert.equal((await store.all("SELECT * FROM account_starter_credits WHERE user_id=?",user.id)).length,1);
+ assert.equal(await issueAccountLink({email:"other@example.test",code:invite.code},new Headers()),"invalid-invite");
+ const signedOut=await logoutRoute(new Request(origin+"/api/auth/logout",{method:"POST",headers:firstHeaders}));
+ assert.equal(signedOut.status,200);
+ assert.equal(await readAccount(firstHeaders),null);
+ assert.equal(mailFetch.mock.callCount(),0);
+});
+
+test("invite mode requires a code for new accounts, open mode does not, and a link cannot be replayed",async()=>{
+ const email="open-founder@example.test";
+ const store=await db();
+ assert.equal(await issueAccountLink({email},new Headers()),"accepted");
+ assert.equal(takeCapturedAccountLink(email),undefined);
+ process.env.REGISTRATION_MODE="open";
+ try{
+  assert.equal(await issueAccountLink({email,next:"//example.test"},new Headers()),"accepted");
+  const link=takeCapturedAccountLink(email);
+  assert.ok(link);
+  const response=await verifyRoute(new Request(link));
+  assert.equal(response.headers.get("location"),origin+"/app");
+  assert.ok(cookie(response));
+  const replayed=await verifyRoute(new Request(link));
+  assert.equal(cookie(replayed),undefined);
+  assert.equal(new URL(replayed.headers.get("location")!).pathname,"/login");
+  assert.deepEqual(await store.all("SELECT 1 FROM account_starter_credits c JOIN auth_user u ON u.id=c.user_id WHERE u.email=?",email),[]);
+ }finally{delete process.env.REGISTRATION_MODE;}
+});
+
+test("two verified emails racing to redeem one code cannot both register or receive credits",async()=>{
+ const invite=await createBetaInvite();
+ const emails=["race-a@example.test","race-b@example.test"];
+ process.env.STARTER_CREDITS="3";
+ try{
+  for(const email of emails)assert.equal(await issueAccountLink({email,code:invite.code},new Headers()),"accepted");
+  const results=await Promise.all(emails.map(verify));
+  assert.equal(results.filter(cookie).length,1);
+  const rows=await (await db()).all(`SELECT granted,remaining FROM account_starter_credits c
+   JOIN auth_user u ON u.id=c.user_id WHERE u.email IN (?,?)`,...emails);
+  assert.deepEqual(rows.map(row=>({...row})),[{granted:3,remaining:3}]);
+ }finally{delete process.env.STARTER_CREDITS;}
+});

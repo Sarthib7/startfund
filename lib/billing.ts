@@ -42,7 +42,7 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
     (request.headers.has("origin")&&request.headers.get("origin")!==new URL(request.url).origin))return invalid();
    try{
     if(action==="checkout")return await withUsage(request,"checkout","billing_checkout",async identity=>{
-     const visitor=identity.visitor,origin=siteOrigin(request);
+     const visitor=identity.visitor??identity.actor.slice("visitor:".length),origin=siteOrigin(request);
      const browserProof=checkoutBrowserProof(identity.cookie??request.headers.get("cookie"));
      if(!visitor||!browserProof)return invalid();
      const account=await billingAccount(visitor);

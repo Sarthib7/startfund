@@ -13,7 +13,7 @@ type Database={
  all(sql:string,...args:Scalar[]):Promise<Row[]>;
  run(sql:string,...args:Scalar[]):Promise<number>;
  batch(statements:Statement[]):Promise<void>;
-}&({remote:true;connection:ReturnType<typeof createClient>}|{remote:false;connection:DatabaseSync});
+}&({remote:true}|{remote:false;connection:DatabaseSync});
 const schema=[
  "CREATE TABLE IF NOT EXISTS sources (name TEXT PRIMARY KEY, scanned TEXT NOT NULL, data TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, data TEXT NOT NULL, digest TEXT, sent TEXT, updated TEXT NOT NULL)",
@@ -79,7 +79,6 @@ async function open():Promise<Database>{
   await client.batch(schema,"write");
   return {
    remote:true,
-   connection:client,
    async all(sql,...args){return (await client.execute({sql,args})).rows;},
    async run(sql,...args){return (await client.execute({sql,args})).rowsAffected;},
    async batch(statements){await client.batch(statements,"write");},

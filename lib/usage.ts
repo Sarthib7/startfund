@@ -76,7 +76,7 @@ export async function usageIdentity(request:Request,serviceKey?:string):Promise<
  const pro=stripeEnabled&&!cookie&&(await billingAccount(id))?.pro;
  const hasAccountCookie=request.headers.get("cookie")?.includes("startfund-account.");
  const account=hasAccountCookie?await (await import("./accounts")).readAccount(request.headers):null;
- return {actor:account?"account:"+account.id:"visitor:"+id,visitor:id,ip,plan:pro?"Pro":"Free",...(cookie?{cookie}:{})};
+ return {...(account?{actor:"account:"+account.id,visitor:id}:{actor:"visitor:"+id}),ip,plan:pro?"Pro":"Free",...(cookie?{cookie}:{})};
 }
 
 function globalCap(){
@@ -103,7 +103,7 @@ function pruneUsage(day:number,store:Awaited<ReturnType<typeof db>>){
 export async function meterUsage(identity:Identity,action:Action,endpoint:string,now=Date.now()):Promise<Decision>{
  const store=await db();
  const {ip,plan}=identity;
- const actor=action==="catalog"&&identity.cookie?"network:"+ip:identity.actor;
+ const actor=action==="catalog"&&identity.cookie&&!identity.visitor?"network:"+ip:identity.actor;
  const day=firstOfDay(now);
  await pruneUsage(day,store);
  const daily=action==="catalog"?0:plans[plan][action];
