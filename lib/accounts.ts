@@ -19,7 +19,7 @@ export const registrationMode=()=>process.env.REGISTRATION_MODE==="open"?"open":
 export function accountCallback(value:unknown){
  if(typeof value!=="string"||!value.startsWith("/")||value.startsWith("//")||value.includes("\\"))return "/app";
  const url=new URL(value,"https://startfund.invalid");
- return url.origin==="https://startfund.invalid"?url.pathname+url.search:"/app";
+ return url.origin==="https://startfund.invalid"&&!url.pathname.startsWith("//")&&!url.pathname.startsWith("/\\")?url.pathname+url.search:"/app";
 }
 
 export function takeCapturedAccountLink(email:string){

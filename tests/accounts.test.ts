@@ -4,7 +4,7 @@ import { NextRequest } from "next/server";
 import { POST as linkRoute } from "../app/api/auth/link/route";
 import { POST as logoutRoute } from "../app/api/auth/logout/route";
 import { GET as verifyRoute } from "../app/api/auth/magic-link/verify/route";
-import { issueAccountLink,readAccount,takeCapturedAccountLink } from "../lib/accounts";
+import { accountCallback,issueAccountLink,readAccount,takeCapturedAccountLink } from "../lib/accounts";
 import { createBetaInvite } from "../lib/beta-auth";
 import { db } from "../lib/database";
 import { usageIdentity } from "../lib/usage";
@@ -19,6 +19,12 @@ delete process.env.STARTER_CREDITS;
 
 const cookie=(response:Response)=>response.headers.getSetCookie()
  .find(value=>value.includes("startfund-account.session_token="))?.split(";")[0];
+
+test("account redirects remain relative after URL normalization",()=>{
+ for(const next of ["//outside.test","/\\outside.test","/a/..//outside.test","/%2e%2e//outside.test"])
+  assert.equal(accountCallback(next),"/app");
+ assert.equal(accountCallback("/a/../catalog?q=funding"),"/catalog?q=funding");
+});
 function verify(email:string){
  const url=takeCapturedAccountLink(email);
  assert.ok(url);
