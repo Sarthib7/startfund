@@ -45,7 +45,7 @@ test("atomic metering applies burst, free quota, global cap and UTC reset", asyn
  }
 });
 
-test("sign-in abuse limits follow the email across networks and the network across emails",async t=>{
+test("sign-in abuse limits an email on each network without locking it out elsewhere",async t=>{
  let now=start+2*dayMs+60_000;
  t.mock.method(Date,"now",()=>now);
  const oldVercel=process.env.VERCEL;
@@ -54,10 +54,15 @@ test("sign-in abuse limits follow the email across networks and the network acro
   const link=(email:string,ip:string)=>withAccountLinkUsage(
    new Request("https://example.com",{headers:{"x-vercel-forwarded-for":ip}}),email,
    async()=>Response.json({ok:true}));
-  for(let i=1;i<=5;i++)assert.equal((await link("founder@example.test","192.0.2."+i)).status,200);
-  const emailLimit=await link("FOUNDER@example.test","192.0.2.6");
+  for(let i=1;i<=5;i++){
+   assert.equal((await link("founder@example.test","192.0.2.1")).status,200);
+   now+=60_000;
+  }
+  const emailLimit=await link("FOUNDER@example.test","192.0.2.1");
   assert.equal(emailLimit.status,429);
   assert.match((await emailLimit.json()).error,/used today’s free login attempts/);
+  now+=60_000;
+  assert.equal((await link("founder@example.test","192.0.2.6")).status,200);
   now+=60_000;
   for(let i=1;i<=3;i++)assert.equal((await link(i+"@example.test","192.0.2.6")).status,200);
   assert.equal((await link("other@example.test","192.0.2.6")).status,429);

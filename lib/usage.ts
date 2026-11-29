@@ -163,7 +163,8 @@ export async function withUsage(request:Request,action:Action,endpoint:string,ha
 
 export async function withAccountLinkUsage(request:Request,email:string,handler:()=>Promise<Response>){
  const secret=await usageSecret();
- const identity:Identity={actor:"email:"+mac(secret,"email:"+email.toLowerCase()),ip:networkIdentity(request,secret),plan:"Free"};
+ const ip=networkIdentity(request,secret);
+ const identity:Identity={actor:"email-network:"+mac(secret,"email-network:"+ip+":"+email.toLowerCase()),ip,plan:"Free"};
  const decision=await meterUsage(identity,"auth","auth:link");
  return decision.allowed?handler():usageError("auth",identity.plan,decision);
 }
