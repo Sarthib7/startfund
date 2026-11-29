@@ -13,7 +13,7 @@
 - Production Turso has a populated `signal_events` table. Local SQLite tests cover backfill and triggers; the read-only production schema check does not prove completeness of the backfill or verify new trigger writes.
 - The invited Stripe **Sandbox** checkout completed on the branded production host. Pro became active, a one-time key restored Pro in a separately invited browser, and Turso recorded a restored-browser scan under Pro. Canceling in Customer Portal returned both browsers to Free in the billing API and revoked the test key. Stripe had no pending webhook deliveries for Checkout completion or cancellation. If Pricing loads before the cancellation webhook, it can show the old plan until reloaded.
 - The deployed Vercel alias sent an invited Checkout browser to the branded host on return, where its host-only beta cookie was absent. The branch fixes Checkout and Portal redirects to preserve the validated browser origin. Until that fix is deployed, start and finish billing on the branded host.
-- A production-only `RADAR_AGENT_SECRET` authenticated Eve Basic and created a session. The separate inspection route `/eve/v1/info` returned `403` with Basic; the agent conversation route does not require access to that inspection endpoint. No model turn was exercised.
+- A production-only `RADAR_AGENT_SECRET` authenticated Eve Basic and created a session. The operator-only inspection route `/eve/v1/info` returned `403`, as expected. Authenticated production turns reached Vercel AI Gateway but failed on its payment-method requirement, before any funding tool ran.
 - The production-only `RADAR_API_KEYS` evaluator key authenticated MCP search and updates. The feed resumed across MCP and REST from cursors `0 → 1 → 2 → 3` with three distinct events. All five tools are listed; keyless production calls are rejected.
 
 ## Evaluator access
@@ -31,6 +31,6 @@
 
 ## Remaining gates for the Eve demo
 
-1. Deliver the verified evaluator credentials privately with a browser invite. Keep `RADAR_AUTH_SECRET` and `RADAR_USAGE_SECRET` unchanged. Test the specific Eve model turn planned for the demo if the demo requires one.
+1. Provision `ANTHROPIC_API_KEY` as a sensitive, server-only production setting before deploying the direct Claude Haiku 5.5 configuration; it does not fall back to Gateway. Then verify an authenticated turn that calls a funding tool and cites its official source. Deliver the evaluator credentials privately with a browser invite; never share the provider key. Keep `RADAR_AUTH_SECRET` and `RADAR_USAGE_SECRET` unchanged.
 2. Verify production Turso journal backfill completeness and append behavior on an actual catalog refresh, without inserting synthetic journal rows into production.
 3. After the billing origin fix deploys, verify Checkout and Portal return to the original invited host on the Vercel alias. Keep Stripe test-only until explicitly approved for live billing.
