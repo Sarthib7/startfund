@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { routeAuth } from "eve/channels/auth";
 import { meteredAgentAuth } from "../agent/channels/eve";
 import { db } from "../lib/database";
-import { dayMs, meterUsage, usageIdentity, usageReport, withUsage } from "../lib/usage";
+import { dayMs, meterUsage, usageIdentity, usageReport, withAccountLinkUsage, withUsage } from "../lib/usage";
 import { completedRadar } from "../lib/store";
 import { demo } from "../lib/domain";
 import { outbound } from "../lib/outbound";
@@ -30,16 +30,40 @@ test("atomic metering applies burst, free quota, global cap and UTC reset", asyn
  process.env.RADAR_GLOBAL_DAILY_LIMIT="1";
  try{
   const future=start+2*dayMs;
+  assert.equal((await meterUsage(anonymous,"auth","auth:link",future)).allowed,true);
   assert.equal((await meterUsage(anonymous,"lookup","assistant:analyze_company",future)).allowed,true);
   assert.deepEqual(await meterUsage({...anonymous,actor:"visitor:two",ip:"hash-2"},"draft","draft",future),
    {allowed:false,bucket:"global",retryAfter:46_800});
   assert.equal((await meterUsage(anonymous,"catalog","mcp:catalog",future)).allowed,true);
+  assert.equal((await meterUsage(anonymous,"auth","auth:link",future)).allowed,true);
   const report=await usageReport(future);
   assert.ok(report.hits.some(row=>row.endpoint==="scan"&&Number(row.hits)===3));
   assert.ok(report.endpoints.some(row=>row.endpoint==="mcp:catalog"&&Number(row.runs)===1));
  }finally{
   if(previous===undefined)delete process.env.RADAR_GLOBAL_DAILY_LIMIT;
   else process.env.RADAR_GLOBAL_DAILY_LIMIT=previous;
+ }
+});
+
+test("sign-in abuse limits follow the email across networks and the network across emails",async t=>{
+ let now=start+2*dayMs+60_000;
+ t.mock.method(Date,"now",()=>now);
+ const oldVercel=process.env.VERCEL;
+ process.env.VERCEL="1";
+ try{
+  const link=(email:string,ip:string)=>withAccountLinkUsage(
+   new Request("https://example.com",{headers:{"x-vercel-forwarded-for":ip}}),email,
+   async()=>Response.json({ok:true}));
+  for(let i=1;i<=5;i++)assert.equal((await link("founder@example.test","192.0.2."+i)).status,200);
+  const emailLimit=await link("FOUNDER@example.test","192.0.2.6");
+  assert.equal(emailLimit.status,429);
+  assert.match((await emailLimit.json()).error,/used today’s free login attempts/);
+  now+=60_000;
+  for(let i=1;i<=3;i++)assert.equal((await link(i+"@example.test","192.0.2.6")).status,200);
+  assert.equal((await link("other@example.test","192.0.2.6")).status,429);
+ }finally{
+  if(oldVercel===undefined)delete process.env.VERCEL;
+  else process.env.VERCEL=oldVercel;
  }
 });
 

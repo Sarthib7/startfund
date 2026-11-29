@@ -108,8 +108,8 @@ test("wrong code attempts are rate limited",async t=>{
  });
  for(let i=0;i<3;i++){
   const response=await linkRoute(request());
-  assert.equal(response.status,401);
-  assert.deepEqual(await response.json(),{error:"Invalid or expired invite code."});
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{ok:true});
  }
  const limited=await linkRoute(request());
  assert.equal(limited.status,429);

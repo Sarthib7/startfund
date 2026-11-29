@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { issueAccountLink,validAccountOrigin } from "../../../../lib/accounts";
-import { withUsage } from "../../../../lib/usage";
+import { withAccountLinkUsage } from "../../../../lib/usage";
 
 export const runtime="nodejs";
 const input=z.object({email:z.email().max(254),code:z.string().trim().max(64).optional(),next:z.string().max(2048).optional()});
@@ -11,7 +11,7 @@ export async function POST(request:Request){
   return json({error:"Invalid request."},403);
  const parsed=input.safeParse(await request.json().catch(()=>null));
  if(!parsed.success)return json({error:"Enter a valid email address and invite code."},400);
- return withUsage(request,"auth","auth:link",async()=>{
+ return withAccountLinkUsage(request,parsed.data.email,async()=>{
   try{
    const result=await issueAccountLink(parsed.data,request.headers);
    if(result==="unavailable")return json({error:"Email sign-in is unavailable."},503);
