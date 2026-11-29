@@ -144,7 +144,18 @@ export async function readAccount(headers:Headers){
  return (await instance?.api.getSession({headers,query:{disableRefresh:true}}))?.user??null;
 }
 
-export const clearProfileCookie="startfund-profile=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0";
+export const profileCookie="startfund-profile";
+export const clearProfileCookie=`${profileCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+
+export function radarProfileId(headers:Headers,actor:string){
+ return actor.startsWith("account:")?actor:
+  headers.get("cookie")?.match(/(?:^|;\s*)startfund-profile=([0-9a-f-]{36})(?:;|$)/i)?.[1];
+}
+
+export async function readRadarProfileId(headers:Headers){
+ const account=await readAccount(headers);
+ return radarProfileId(headers,account?`account:${account.id}`:"");
+}
 
 export async function issueAccountLink(input:{email:string;code?:string;next?:string},headers:Headers){
  if(!testTransport()&&process.env.NODE_ENV!=="development"&&!mailConfig())return "unavailable";

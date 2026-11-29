@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { NextRequest } from "next/server";
 import { POST as linkRoute } from "../app/api/auth/link/route";
 import { POST as logoutRoute } from "../app/api/auth/logout/route";
 import { GET as confirmRoute,POST as verifyRoute } from "../app/api/auth/magic-link/verify/route";
-import { accountCallback,issueAccountLink,readAccount,takeCapturedAccountLink } from "../lib/accounts";
+import { POST as scanRoute } from "../app/api/radar/route";
+import { POST as shareRoute } from "../app/api/share/route";
+import { accountCallback,issueAccountLink,readAccount,readRadarProfileId,takeCapturedAccountLink } from "../lib/accounts";
 import { createBetaInvite } from "../lib/beta-auth";
 import { db } from "../lib/database";
+import { demo } from "../lib/domain";
+import { completedRadar,save,saved } from "../lib/store";
 import { usageIdentity } from "../lib/usage";
 import proxy from "../proxy";
 
@@ -143,4 +148,35 @@ test("two verified emails racing to redeem one code cannot both register or rece
    JOIN auth_user u ON u.id=c.user_id WHERE u.email IN (?,?)`,...emails);
   assert.deepEqual(rows.map(row=>({...row})),[{granted:3,remaining:3}]);
  }finally{delete process.env.STARTER_CREDITS;}
+});
+
+test("account scans survive logout and follow the account, not the legacy profile cookie",async()=>{
+ const email="founder@example.test",legacyId=randomUUID(),legacyScanId=randomUUID();
+ await issueAccountLink({email},new Headers());
+ const signedIn=cookie(await verify(email));
+ assert.ok(signedIn);
+ const user=await readAccount(new Headers({cookie:signedIn}));
+ assert.ok(user);
+ const accountId="account:"+user.id;
+ const profile={...demo,name:"Private account company"},radar={matches:[],warnings:[],scannedAt:new Date().toISOString()};
+ await save(legacyId,demo,{...radar,scanId:legacyScanId});
+ await completedRadar(profile,accountId,async()=>radar);
+ const headers={origin,cookie:signedIn+"; startfund-profile="+legacyId,"content-type":"application/json"};
+ const scan=await scanRoute(new Request(origin+"/api/radar",{method:"POST",headers,body:JSON.stringify(profile)}));
+ assert.equal(scan.status,200);
+ assert.ok(!scan.headers.getSetCookie().some(value=>value.startsWith("startfund-profile=")));
+ const {scanId}=await scan.json();
+ assert.equal((await saved(legacyId))?.digest?.scanId,legacyScanId);
+ assert.equal((await logoutRoute(new Request(origin+"/api/auth/logout",{method:"POST",headers}))).status,200);
+ await issueAccountLink({email},new Headers());
+ const fresh=cookie(await verify(email));
+ assert.ok(fresh);
+ assert.equal(await readRadarProfileId(new Headers({cookie:fresh})),accountId);
+ assert.equal((await saved(accountId))?.profile.name,profile.name);
+ const publish=(cookie:string,scanId:string)=>shareRoute(new Request(origin+"/api/share",{
+  method:"POST",headers:{origin,cookie,"content-type":"application/json"},body:JSON.stringify({scanId}),
+ }));
+ assert.equal((await publish(fresh,scanId)).status,201);
+ assert.equal((await publish(fresh+"; startfund-profile="+legacyId,legacyScanId)).status,409);
+ assert.equal((await publish("startfund-profile="+accountId,scanId)).status,404);
 });
