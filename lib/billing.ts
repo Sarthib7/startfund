@@ -1,10 +1,11 @@
 import Stripe from "stripe";
+import {readAccount,validAccountOrigin} from "./accounts";
 import {
- billingAccount,billingConfig,billingEventSeen,billingVisitor,
- claimProKey,recordBillingEvent,rememberBillingCustomer,visitorForProKey,
+ billingAccount,billingConfig,billingEventSeen,billingOwner,
+ claimProKey,recordBillingEvent,rememberBillingCustomer,restoreTestSubscription,
 } from "./billing-state";
-import {proPrice} from "./plans";
-import {browserVisitor,checkoutBrowserProof,ownerVisitorCookie,restoreVisitorCookie,withUsage} from "./usage";
+import {paidPrices,type PaidPlan} from "./plans";
+import {legacyOwnerVisitor,withUsage} from "./usage";
 
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{"Cache-Control":"no-store"}});
 const invalid=()=>json({error:"Invalid billing request."},403);
@@ -16,8 +17,7 @@ type Config=NonNullable<ReturnType<typeof billingConfig>>;
 type BrowserAction="checkout"|"confirm"|"portal"|"restore"|"claim";
 
 function siteOrigin(request:Request){
- const requestOrigin=new URL(request.url).origin;
- const browserOrigin=request.headers.get("origin")===requestOrigin?requestOrigin:null;
+ const browserOrigin=request.headers.get("origin");
  const configured=browserOrigin || process.env.RADAR_PUBLIC_ORIGIN ||
   (process.env.VERCEL_PROJECT_PRODUCTION_URL?`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`:request.url);
  const url=new URL(configured);
@@ -28,79 +28,74 @@ function siteOrigin(request:Request){
 export function billingHandlers(config:Config|null=billingConfig(),stripe=config?new Stripe(config.secretKey,{timeout:8000,maxNetworkRetries:1}):null){
  return {
   async status(request:Request){
-   if(!config)return json({enabled:false,pro:false,issued:false,customer:false});
-   const {id,cookie,restored}=await browserVisitor(request);
-   const account=cookie?null:await billingAccount(id);
-   const response=json({enabled:true,pro:account?.pro??false,issued:account?.issued??false,customer:Boolean(account),...(restored?{restored}:{})});
-   if(cookie)response.headers.append("Set-Cookie",cookie);
-   return response;
+   if(!config)return json({enabled:false,plan:"Free",pro:false,issued:false,customer:false});
+   const user=await readAccount(request.headers);
+   const account=user?await billingAccount(config.mode,user.id):null;
+   const plan=account?.plan??"Free";
+   return json({enabled:true,signedIn:Boolean(user),plan,pro:plan!=="Free",issued:account?.issued??false,
+    customer:Boolean(account),premiumEnabled:Boolean(config.prices.Premium),legacyRestore:config.mode==="test"&&!account});
   },
   async browser(request:Request,action:BrowserAction){
    if(!config||!stripe)return unavailable();
-   if(request.headers.get("authorization")||request.headers.get("sec-fetch-site")==="cross-site"||
-    !request.headers.get("content-type")?.startsWith("application/json")||
-    (request.headers.has("origin")&&request.headers.get("origin")!==new URL(request.url).origin))return invalid();
+   if(request.headers.get("authorization")||!validAccountOrigin(request)||
+    !request.headers.get("content-type")?.startsWith("application/json"))return invalid();
    try{
+    const user=await readAccount(request.headers);
+    if(!user)return json({error:"Sign in to manage billing."},401);
+    const {id}=user,{mode,prices}=config;
+    const input=await request.json().catch(()=>null);
     if(action==="checkout")return await withUsage(request,"checkout","billing_checkout",async identity=>{
-     const visitor=identity.visitor??identity.actor.slice("visitor:".length),origin=siteOrigin(request);
-     const browserProof=checkoutBrowserProof(identity.cookie??request.headers.get("cookie"));
-     if(!visitor||!browserProof)return invalid();
-     const account=await billingAccount(visitor);
-     if(account?.pro)return json({error:"Pro is already active. Use Manage billing."},409);
-     const price=await stripe.prices.retrieve(config.priceId);
-     if(!price.active||price.currency!=="usd"||price.unit_amount!==proPrice*100||
+     if(identity.accountId!==id)return invalid();
+     const tier:PaidPlan=input?.plan??"Pro";
+     if(tier!=="Pro"&&tier!=="Premium")return invalid();
+     const priceId=prices[tier];
+     if(!priceId)return unavailable();
+     const origin=siteOrigin(request);
+     const account=await billingAccount(mode,id);
+     if(account&&account.plan!=="Free")return json({error:"You already have a paid plan. Use Manage billing."},409);
+     const price=await stripe.prices.retrieve(priceId);
+     if(price.livemode!==(mode==="live")||!price.active||price.currency!=="usd"||price.unit_amount!==paidPrices[tier]*100||
       price.recurring?.interval!=="month"||price.recurring.interval_count!==1)return failed();
-     const customer=account?.customer??await rememberBillingCustomer(visitor,(await stripe.customers.create({
-      metadata:{startfund_visitor:visitor},
-     },{idempotencyKey:`startfund-customer-${visitor}`})).id);
+     const customer=account?.customer??await rememberBillingCustomer(mode,id,(await stripe.customers.create({
+      email:user.email,metadata:{startfund_account:id},
+     },{idempotencyKey:`startfund-account-${mode}-${id}`})).id);
      const subscriptions=await stripe.subscriptions.list({customer,status:"all",limit:100});
      if(subscriptions.data.some(s=>!canCheckout(s.status))||subscriptions.has_more)
       return json({error:"You already have a subscription. Use Manage billing."},409);
      const [latest]=(await stripe.checkout.sessions.list({customer,limit:1})).data;
      if(latest?.status==="open"){
-      if(latest.metadata?.startfund_browser!==browserProof)return json({error:"A checkout is already open in another browser."},409);
+      if(latest.client_reference_id!==id||latest.metadata?.startfund_price!==priceId)
+       return json({error:"Finish or expire the other checkout before starting a new one."},409);
       return latest.url?json({url:latest.url}):failed();
      }
      const session=await stripe.checkout.sessions.create({
-      mode:"subscription",customer,client_reference_id:visitor,line_items:[{price:config.priceId,quantity:1}],
-      metadata:{startfund_browser:browserProof},
+      mode:"subscription",customer,client_reference_id:id,line_items:[{price:priceId,quantity:1}],
+      metadata:{startfund_price:priceId},
       success_url:`${origin}/pricing/success?session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${origin}/pricing`,
-     },{idempotencyKey:`startfund-checkout-${customer}-${latest?.id??"first"}`});
+     },{idempotencyKey:`startfund-checkout-${mode}-${customer}-${latest?.id??"first"}`});
      return session.url?json({url:session.url}):failed();
     });
     if(action==="restore"){
-     const input=await request.json().catch(()=>null);
-     const key=typeof input?.key==="string"?input.key.trim():"";
-     const visitor=await visitorForProKey(key,"restore");
-     if(!visitor)return json({error:"This key can’t restore a billing account."},401);
-     const response=json({ok:true});
-     const browser=await browserVisitor(request);
-     if(!browser.cookie&&browser.id===visitor)return response;
-     response.headers.append("Set-Cookie",await restoreVisitorCookie(request,visitor,key));
-     return response;
+     if(mode!=="test")return json({error:"This subscription can’t be restored."},401);
+     const proof=typeof input?.key==="string"?{key:input.key.trim()}:{visitor:await legacyOwnerVisitor(request)};
+     return await restoreTestSubscription(id,proof)?json({ok:true}):
+      json({error:"This key can’t restore a billing account."},401);
     }
-    const {id,cookie,restored}=await browserVisitor(request);
-    if(cookie)return json({error:"No billing account found on this device."},404);
-    const account=await billingAccount(id);
-    if(!account)return json({error:"No billing account found on this device."},404);
+    const account=await billingAccount(mode,id);
+    if(!account)return json({error:"No billing account found."},404);
     if(action==="confirm"){
-     const input=await request.json().catch(()=>null);
-     if(typeof input?.sessionId!=="string"||!/^cs_(test|live)_[a-zA-Z0-9]+$/.test(input.sessionId))return invalid();
+     if(typeof input?.sessionId!=="string"||!/^cs_(test|live)_[a-zA-Z0-9]+$/.test(input.sessionId)||
+      !input.sessionId.startsWith(`cs_${mode}_`))return invalid();
      const session=await stripe.checkout.sessions.retrieve(input.sessionId);
-     const proof=checkoutBrowserProof(request.headers.get("cookie"));
-     if((restored&&(!proof||session.metadata?.startfund_browser!==proof))||session.client_reference_id!==id||
+     if(session.livemode!==(mode==="live")||session.client_reference_id!==id||
       stripeId(session.customer)!==account.customer||session.mode!=="subscription"||session.status!=="complete"||
       !session.subscription||(session.payment_status!=="paid"&&session.payment_status!=="no_payment_required"))return invalid();
-     const response=json({ok:true});
-     if(restored)response.headers.append("Set-Cookie",await ownerVisitorCookie(request,id));
-     return response;
+     return json({ok:true});
     }
     if(action==="claim"){
-     if(restored)return json({error:"Use the browser you used for Checkout to manage your Pro API key."},403);
-     if(!account.pro)return json({error:"Pro is not active yet."},409);
-     const input=await request.json().catch(()=>null);
+     if(account.plan==="Free")return json({error:"A paid plan is not active yet."},409);
      const rotate=input?.rotate===true;
-     const key=await claimProKey(id,rotate);
+     const key=await claimProKey(mode,id,rotate);
      return key?json({key}):json({error:rotate?"Couldn’t replace your Pro API key. Check your billing status and try again.":"A Pro API key has already been issued."},409);
     }
     const portal=await stripe.billingPortal.sessions.create({customer:account.customer,return_url:`${siteOrigin(request)}/pricing?billing=portal`});
@@ -120,6 +115,8 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
    }catch{
     return json({error:"Invalid Stripe signature."},400);
    }
+   const {mode,prices}=config;
+   if(event.livemode!==(mode==="live"))return json({error:"Unexpected Stripe mode."},400);
    try{
     let customer:string|undefined,subscription:string|undefined,reference:string|null=null;
     switch(event.type){
@@ -140,13 +137,15 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
       break;
      default:return json({ok:true});
     }
-    if(!customer||!subscription||await billingEventSeen(event.id))return json({ok:true});
-    const visitor=await billingVisitor(customer);
-    if(!visitor||(reference&&visitor!==reference))return json({ok:true});
+    if(!customer||!subscription||await billingEventSeen(mode,event.id))return json({ok:true});
+    const owner=await billingOwner(mode,customer);
+    if(!owner||(reference&&owner.accountId!==reference&&owner.legacyVisitor!==reference))return json({ok:true});
     const current=await stripe.subscriptions.retrieve(subscription);
-    if(stripeId(current.customer)!==customer)return json({ok:true});
-    const status=current.items.data.some(item=>item.price.id===config.priceId)?current.status:"unentitled";
-    await recordBillingEvent(event.id,event.created,customer,subscription,status);
+    if(current.livemode!==(mode==="live")||stripeId(current.customer)!==customer)return json({ok:true});
+    const items=current.items.data;
+    const tier=prices.Premium&&items.some(item=>item.price.id===prices.Premium)?"Premium":
+     items.some(item=>item.price.id===prices.Pro)?"Pro":null;
+    await recordBillingEvent(mode,event.id,event.created,customer,subscription,tier?current.status:"unentitled",tier??"Pro");
     return json({ok:true});
    }catch{
     return json({error:"Could not process Stripe event. Retry later."},500);

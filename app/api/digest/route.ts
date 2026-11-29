@@ -1,11 +1,7 @@
-import { randomBytes } from "node:crypto";
-import { z } from "zod";
-import { readRadarProfileId } from "../../../lib/accounts";
-import { confirmSubscription, digestSubscription, removeSubscription, requestSubscription, saved, unsubscribeDigest } from "../../../lib/store";
-import { digestDelivery, digestEmailAvailable, digestLink, sendDigestEmail } from "../../../lib/digest-delivery";
+import { confirmSubscription, removeSubscription, unsubscribeDigest } from "../../../lib/store";
+import { usageIdentity } from "../../../lib/usage";
 
 const tokenPattern=/^[a-f0-9]{64}$/;
-const createToken=()=>randomBytes(32).toString("hex");
 function linkAction(request:Request) {
   const {searchParams}=new URL(request.url);
   const mode=searchParams.get("mode"), token=searchParams.get("token")??"";
@@ -19,8 +15,9 @@ export async function GET(request:Request) {
   const action=linkAction(request);
   if (action) return action.mode==="confirm" ? page("Confirm your weekly digest subscription","Confirm subscription") :
     page("Unsubscribe from the weekly digest","Unsubscribe");
-  const id=await readRadarProfileId(request.headers);
-  return Response.json({state:id ? await digestSubscription(id) : "off",available:digestEmailAvailable()},{headers:{"cache-control":"no-store"}});
+  const identity=await usageIdentity(request);
+  const eligible=Boolean(identity?.accountId&&identity.plan==="Premium");
+  return Response.json({eligible,available:false},{headers:{"cache-control":"no-store"}});
 }
 export async function POST(request:Request) {
   if (request.headers.get("sec-fetch-site")==="cross-site") return new Response(null,{status:403});
@@ -30,27 +27,12 @@ export async function POST(request:Request) {
     return page(await unsubscribeDigest(action.token) ? "You’re unsubscribed." : "This subscription is no longer active.");
   }
   if (!request.headers.get("content-type")?.startsWith("application/json")) return new Response(null,{status:415});
-  const id=await readRadarProfileId(request.headers);
-  if (!id || !(await saved(id))) return Response.json({error:"Scan opportunities before subscribing."},{status:400});
-  const value=z.union([z.object({action:z.literal("unsubscribe")}),z.object({action:z.literal("subscribe"),email:z.email().max(254)})])
-    .safeParse(await request.json().catch(()=>null));
-  if (!value.success) return Response.json({error:"Enter a valid email address."},{status:400});
-  if (value.data.action==="unsubscribe") {
-    await removeSubscription(id);
+  const identity=await usageIdentity(request);
+  const input=await request.json().catch(()=>null);
+  if (input?.action==="unsubscribe"&&identity?.accountId) {
+    await removeSubscription("account:"+identity.accountId);
     return Response.json({state:"off"});
   }
-  const {email}=value.data, delivery=digestDelivery(email);
-  if (!digestEmailAvailable()) return Response.json({error:"Email delivery isn’t set up yet — preview below."},{status:503});
-  if (!delivery) return Response.json({error:"Email subscription is unavailable for this address. You can still preview the digest."},{status:503});
-  const token=createToken();
-  if (!(await requestSubscription(id,email,token,createToken()))) return Response.json({state:await digestSubscription(id)});
-  try {
-    const link=digestLink(delivery.origin,"confirm",token).replaceAll("&","&amp;");
-    await sendDigestEmail(delivery,{to:email,subject:"Confirm your Startfund weekly digest",
-      html:`<p><a href="${link}">Confirm your weekly digest subscription</a>. This link expires in 24 hours.</p>`},`digest-confirm-${token}`);
-  } catch {
-    await removeSubscription(id);
-    return Response.json({error:"Could not send the confirmation. Try again later."},{status:503});
-  }
-  return Response.json({state:"pending"});
+  if(!identity?.accountId||identity.plan!=="Premium")return Response.json({error:"Premium is required for newsletters and funding alerts."},{status:403});
+  return Response.json({error:"Newsletter and alert delivery is not available yet."},{status:503});
 }

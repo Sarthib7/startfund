@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createClient } from "@libsql/client/web";
 import { accountSchema } from "./account-schema";
+import { billingSchema } from "./billing-schema";
 import { catalogMatch } from "./domain";
 
 type Scalar=string|number|null;
@@ -69,6 +70,7 @@ const schema=[
   WHERE billing_subscriptions.customer=excluded.customer AND excluded.event_created>=billing_subscriptions.event_created;
  END`,
  ...accountSchema,
+ ...billingSchema,
 ];
 async function open():Promise<Database>{
  const url=process.env.TURSO_DATABASE_URL,authToken=process.env.TURSO_AUTH_TOKEN;

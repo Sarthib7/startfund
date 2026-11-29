@@ -147,14 +147,14 @@ export async function readAccount(headers:Headers){
 export const profileCookie="startfund-profile";
 export const clearProfileCookie=`${profileCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 
-export function radarProfileId(headers:Headers,actor:string){
- return actor.startsWith("account:")?actor:
+export function radarProfileId(headers:Headers,accountId?:string){
+ return accountId?`account:${accountId}`:
   headers.get("cookie")?.match(/(?:^|;\s*)startfund-profile=([0-9a-f-]{36})(?:;|$)/i)?.[1];
 }
 
 export async function readRadarProfileId(headers:Headers){
  const account=await readAccount(headers);
- return radarProfileId(headers,account?`account:${account.id}`:"");
+ return radarProfileId(headers,account?.id);
 }
 
 export async function issueAccountLink(input:{email:string;code?:string;next?:string},headers:Headers){

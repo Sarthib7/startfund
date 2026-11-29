@@ -43,12 +43,12 @@ export async function POST(request:Request){
  const input=z.object({id:z.string().min(1).max(160)}).safeParse(await request.json().catch(()=>null));
  if(!input.success) return Response.json({error:"Invalid listing"},{status:400});
  return withUsage(request,"draft","draft",async identity=>{
-  const id=radarProfileId(request.headers,identity.actor);
+  const id=radarProfileId(request.headers,identity.accountId);
   const record=id ? await saved(id) : null;
   const profile=record?.profile ?? demo;
   const snapshot=record?.digest?.evidence ? record.digest : await completedRadar(profile,record?identity.actor:"demo");
   const match=snapshot.matches.find(m=>m.id===input.data.id);
   if(!match) return Response.json({error:"Listing not found. Scan again."},{status:404});
-  return Response.json(await generate(profile,match,record?identity.actor:null));
+  return Response.json(await generate(profile,match,record&&identity.accountId&&identity.plan!=="Free"?identity.actor:null));
  });
 }
