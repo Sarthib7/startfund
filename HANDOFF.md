@@ -1,109 +1,35 @@
 # Startfund handoff
 
-## Canonical local tree
+## Current production
 
-VERIFIED: `devin/release-integration` is the canonical local release-candidate branch. It merges these local branches:
+- [Startfund](https://startfund.ironvale.llc/) and [the Vercel alias](https://startfund-one.vercel.app/) serve `main` at `cc442e9` (PR #14, `devin/release-integration`), Vercel deployment `dpl_XHyK641W5LiXX4xYMX729ufGToRa`, `READY`. Release checks reported 3 passed, 0 failed. Local Node 24 verification reported 91 passing tests and a successful production build, including the Eve server build and Next.js type checking.
+- The public root is a waitlist; the radar lives at `/app`. Anonymous users can reach `/login`, the public waitlist endpoint, `/s/` reports and their images, the Stripe webhook, and Eve health. Radar, catalog, pricing, and browser access to admin are private. `/admin/sign-in` is the public operator shell; its data and actions still require the operator token. No Vercel SSO or password protection was configured when checked; the application enforces the beta gate.
+- PRs #8 (updates), #9 (brand), #11 (Innovate UK dates), #12 (open-source programs), #13 (CI), and #14 (integration) are merged. Stacked PR #10 is closed; its invite branch tip is on `main`. All six integration branch tips are on `main`. PR #2 squash-merged the government grants/tenders branch with an identical tree; its non-ancestor commit count does not indicate missing work.
+- The integration retained both the Folio Turn brand and catalog source rows, and both the auth and update quotas. The old Vercel beta failure on `d4a3b5f` was `TS2345` and `TS2339` in `tests/beta-auth.test.ts`; `33f2efc` corrected the test/API mismatch. The current release does not reproduce that build failure.
 
-- `devin/premium-brand` at `4455cfb`, Folio Turn brand assets.
-- `devin/invite-beta-access` at `34feeab`, invite beta access and beta documentation.
-- `devin/agent-updates` at `8d68b82`, durable agent update journal.
-- `devin/innovate-date-fix` at `965460c`, timezone-independent Innovate UK date parsing.
-- `devin/open-source-programs` at `ef95755`, open-source and startup program paths.
-- `devin/test-workflow` at `c2177ac`, pull-request test, typecheck, and build workflow.
+## Production evidence
 
-CORRECTED: an earlier revision of this handoff said no push had been performed. That was true before the small-PR update. VERIFIED: `git push origin devin/premium-brand devin/invite-beta-access devin/agent-updates devin/innovate-date-fix devin/open-source-programs devin/test-workflow devin/release-integration` exited 0. The push updated PR branches 8, 9, and 10 and created remote branches for PRs 11 through 14. No merge into `main`, production deployment, or external publication has been performed.
+- A production operator minted a one-time invite (`201`); browser sign-in reached `/app`, and scanning `https://rillet.com` returned 9 ranked matches with a top fit of 77/100. The authenticated catalog rendered with 60 listings. The [public Rillet report](https://startfund-one.vercel.app/s/twRs-VVV4hnnf9r2BckAuXMPZjq0rzIG) and its advertised 1200 × 630 PNG Open Graph image returned `200` without cookies.
+- Production Turso has a populated `signal_events` table. Local SQLite tests cover backfill and triggers; the read-only production schema check does not prove completeness of the backfill or verify new trigger writes.
+- Production Stripe remains in test mode at $9/month with the production webhook and test Customer Portal enabled. An invited browser got `200` with billing enabled and reached hosted **Sandbox** Checkout. The smoke browser did not get past Stripe’s payment-method selector; the unpaid test sessions were expired. Pro entitlement, quotas, restore on a second invited browser, Portal, and cancellation still need a complete post-beta run. The previous full test checkout was before the beta gate.
+- Anonymous `/eve/v1/health` is ready; `/eve/v1/info` returns `401` without credentials. Authenticated Eve remains blocked: the production Vercel environment does not have `RADAR_AGENT_SECRET`, and the checked runtime falls back to a random secret rather than accepting MCP Pro bearer keys.
+- The MCP bridge lists all five tools. Production rejects keyless MCP calls, as expected for the private beta. No standing `RADAR_API_KEYS` is configured and Checkout did not issue a Pro key, so authenticated MCP calls and update-feed resume were not verified.
 
-VERIFIED: open pull requests are PR 8 agent updates, PR 9 Folio Turn brand, PR 10 invite beta access, PR 11 Innovate UK date parsing, PR 12 open-source program paths, PR 13 pull-request verification workflow, and PR 14 integrated release candidate.
+## Evaluator access
 
-VERIFIED: `/Volumes/Sarthi MAC/OSS/startfund` is not the canonical clean tree. It still has uncommitted duplicate brand and date-fix work plus untracked local artifacts. Use `/Volumes/Sarthi MAC/OSS/startfund-release-integration` for release verification.
+1. **Browser:** An operator uses `/admin/sign-in` or sends `POST /api/admin/invites` with `Authorization: Bearer <RADAR_ADMIN_TOKEN>`. Send the generated code to the evaluator privately; never share the operator token. Invites are single-use and expire after 30 days. Browser sessions expire after 7 days. A second browser needs a separate invite, even for Stripe Pro key restore.
+2. **MCP / REST updates:** Provision a separate random, high-entropy key of at least 24 characters in the deployment’s comma-separated `RADAR_API_KEYS` and deploy that configuration, or use an active Startfund Pro API key revealed on Pricing after checkout. Send the evaluator the key privately. Configure their MCP host with `STARTFUND_URL=https://startfund-one.vercel.app` and `STARTFUND_API_KEY`, or send the key as an HTTP bearer credential for `/api/agent/updates`. Provisioned keys grant Pro API limits without a paid subscription. The operator token is not an MCP key. A Stripe-backed key stops authenticating after subscription cancellation.
+3. **Eve protocol:** An operator must set a dedicated, high-entropy `RADAR_AGENT_SECRET` in production and deploy that configuration before testing authenticated Eve. The Eve channel uses HTTP Basic with username `radar` and that secret as the password; do not reuse the beta signing, operator, or MCP key. Keep access private and confirm it works against the protected channel before the demo.
 
-## Production state
+## Operational notes
 
-VERIFIED: `https://startfund.ironvale.llc/` returned HTTP 200 on 2026-11-27. The HTML contained `Funding that fits` and did not contain `Enter your invite code`. This supports the earlier report that production still serves the older public pre-beta build. This check does not identify the exact deployed commit.
+- Beta signing remains unchanged. Production does not list a dedicated `RADAR_AUTH_SECRET`; it uses the supported `RADAR_USAGE_SECRET` fallback. Switching signing keys invalidates all current beta sessions; individual revocation is not available.
+- Free limits include 5 scans and 3 drafts per day; Pro gets 50 scans and 30 drafts. Catalog browsing has no daily quota but is invite- or key-gated. The separate Pro updates quota is 500 requests per UTC day with an 8/minute burst cap.
+- The update feed uses the last scanned journal sequence as its cursor. Resume with the returned cursor and keep paging while `hasMore` is true, even when filters or invalid rows produce an empty `events` array. See the [README](README.md#agent-updates-api) for the contract.
+- The catalog separates direct open-source programs from startup-dependent programs. Counts describe only tracked eligible rows; credits are not cash. The xAI program evidence has lower confidence because the official pages blocked direct verification. Program-mark artwork licensing does not establish trademark permission.
 
-VERIFIED: `gh pr checks 10` showed the remote Vercel check as failed for PR10. VERIFIED: Vercel logs for deployment `dpl_FUwyeCGhSSYEVFex6FDmzBx8YGHZ`, commit `d4a3b5f`, show `tests/beta-auth.test.ts(9,38): error TS2345` and `tests/beta-auth.test.ts(18,106): error TS2339`, then `Failed to type check.` The local beta branch now has fixes that the remote branch lacks. The same logs show Node.js 26 because `package.json` allows `node: >=24`; local verification used Node.js `v24.19.0`.
+## Remaining gates for the Eve demo
 
-## Verification evidence
-
-VERIFIED: in `devin/release-integration`, `RADAR_DB_PATH=:memory: npm test` finished with:
-
-```text
-tests 91
-pass 91
-fail 0
-```
-
-VERIFIED: `npx tsc --noEmit` exited 0.
-
-VERIFIED: `npm run build` exited 0. The route list included `/api/agent/updates`.
-
-VERIFIED: a local production server passed these smoke checks:
-
-- `/api/agent/updates` without a bearer key returned 401 `Authentication required.` from the beta proxy.
-- The same route with an invalid bearer key returned 401 `Invalid API key.`
-- The same route with a valid operator key returned 200 and a JSON update page.
-- `/catalog` without a beta session redirected to `/login` with status 307.
-- `/s/not-a-real-share` without a beta session returned 404, not a login redirect.
-- An MCP-style update request with `type=market.signal&limit=1` returned 200, an empty `events` array, and `hasMore:true`. This is documented scan-cursor behavior, not a failed request.
-
-VERIFIED: after the landing-page change, `/` returned 200 without a beta session, `/app` redirected to `/login?next=%2Fapp`, a waitlist POST returned 201 `{"state":"joined"}`, and the operator waitlist API returned 200 with the stored email. Brave desktop and mobile screenshots showed the refined landing page.
-
-VERIFIED in Brave: the login page invite field now uses the full form width. The catalog renders the Folio Turn brand and shows 5 direct open-source apply-now possibilities plus 15 startup-dependent apply-now possibilities. These are tracked curated rows only. They are not a total market count.
-
-VERIFIED: after the dashboard, marquee, and login refinement, `RADAR_DB_PATH=:memory: npm test` finished with `tests 91`, `pass 91`, and `fail 0`; `npx tsc --noEmit` exited 0; `npm run build` exited 0.
-
-VERIFIED in Brave: `/app` showed a fixed desktop sidebar, dashboard metrics, and ranked-opportunity analytics. `/` showed the graphite program marquee. Browser evaluation returned animation name `logo-scroll`, `scrollWidth:1440`, and `innerWidth:1440`. This verifies the animation name and absence of horizontal page overflow at that viewport. It does not verify visual motion over time.
-
-VERIFIED in Brave: `/login` showed the split desktop layout and stacked mobile layout. A lowercase compact local invite was pasted into the field, formatted as `FAQP-3SR7-F9RD-BNBA`, redeemed successfully, and reached `/app`. That invite is consumed and cannot be reused.
-
-VERIFIED: npm metadata for `simple-icons@16.38.0` reported license `CC0-1.0`. Selected icon path data is bundled locally in `app/program-icons.ts`. This verifies the package license metadata only. It does not verify trademark permission for production logo use.
-
-## Product decisions now implemented
-
-- Folio Turn is the implemented brand direction. SVG and binary icon assets were regenerated.
-- Invite codes are one-time use and expire after 30 days.
-- Beta sessions expire after 7 days. They are stateless. Rotating `RADAR_AUTH_SECRET` revokes all sessions. Individual session revocation is not available.
-- Shared `/s/` report pages and their image routes remain public during beta.
-- API requests with bearer credentials pass the beta proxy, then each endpoint validates the credential. The proxy does not validate the key itself.
-- Agent update requests use the separate `agent_updates` quota. Pro keys get 500 requests per UTC day and an 8-per-minute burst limit.
-- The public root is now a waitlist landing page. The interactive radar moved to `/app`. Waitlist signups store email and creation time only.
-- `/app` uses a fixed desktop sidebar and dashboard metric cards. Mobile keeps the compact top navigation.
-- The landing marquee uses monochrome graphite program marks. Bundled SVG paths are used where available. Other names use a monogram fallback.
-- The login page uses a split editorial layout. Invite input strips punctuation, uppercases letters, and formats sixteen characters as four groups of four.
-
-## Agent update contract
-
-VERIFIED: `signal_events` is an append-only SQLite journal with durable `seq` values. Existing `signals` rows are backfilled once in old `rowid` order. Insert and update triggers append immutable copies.
-
-VERIFIED: a market-signal update appends a new journal event. A refresh that only changes `fetchedAt` does not append an event.
-
-The public cursor is the sequence of the last scanned journal row. Rows hidden by `type`, malformed rows, and rows with unsafe URLs still advance the cursor. `hasMore` means another unscanned journal row exists. It does not promise a matching event. This contract is documented in `README.md` and in the MCP tool description.
-
-LIMITATION: the remote Turso/libsql path was not exercised. Verification used local SQLite and temporary SQLite files. libsql supports SQLite triggers and JSON functions, but production migration still needs a smoke test after deploy.
-
-## Open-source program evidence
-
-VERIFIED: the catalog implementation separates direct open-source opportunities from startup-dependent opportunities. Only open, rolling, and late-application rows count. Credits keep `amount:null` because credits are not cash.
-
-REPORTED: prior official-source research found the xAI startup program active and documented venture backing and live-product requirements. VERIFIED in this session: direct `webfetch` and Brave access to `x.ai/startups` were blocked by Cloudflare, while web search results for the official `x.ai/startups` and `x.ai/startups/apply` pages showed active application text. Treat the Grok row as lower-confidence than rows whose official pages were directly fetched. Do not silently treat absence of access as evidence that the program is closed.
-
-## Merge risks
-
-1. `devin/open-source-programs` conflicts with the premium catalog page. The release branch resolves the conflict by keeping both `BrandMark` and `sourceRows` imports.
-2. `devin/agent-updates` conflicts with invite beta access in `lib/plans.ts` and `lib/usage.ts`. The release branch resolves the conflict by keeping both `auth` and `agent_updates` quota entries.
-3. PR10 is stacked on `devin/premium-brand`. If PR9 is squash-merged, regenerate or rebase the invite branch before merging it. Otherwise overlapping brand changes can become real conflicts.
-4. The exact verified tree is `devin/release-integration`. Merging the independent branches one by one requires the same conflict resolutions.
-
-## Remaining release gates
-
-1. Choose release mechanics: merge the small PRs in dependency order, or merge release-candidate PR #14 after review.
-2. Inspect final GitHub and Vercel checks before merge.
-3. Configure production secrets before deployment. VERIFIED: `vercel env ls production --scope teleshops-projects --project startfund` lists `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID`, `RADAR_ADMIN_TOKEN`, `RADAR_USAGE_SECRET`, `RADAR_SOURCE_CONTACT`, `TURSO_DATABASE_URL`, and `TURSO_AUTH_TOKEN`. It does not list `RADAR_AUTH_SECRET`. The command hides secret values, so this verifies names and environments only, not value correctness. Decide whether to add a dedicated `RADAR_AUTH_SECRET` or accept the documented `RADAR_USAGE_SECRET` fallback for the private beta.
-4. Verify Vercel Deployment Protection and the intended Stripe mode before exposing checkout.
-5. Deploy only after explicit user approval, then smoke test login, catalog, shared reports, agent updates, MCP access, and the Turso journal migration.
-
-## Local artifacts
-
-- `.brand-preview/` and `agent/skills/` are local artifacts in the main worktree. They are not release inputs.
-- `node_modules` in some secondary worktrees is a symlink. Tests can use it, but Turbopack production builds require a real local `node_modules` copy.
-- CORRECTED: an earlier revision of this handoff said `AGENTS.md` was not part of the release candidate. The generated file says committing it keeps the tree clean. It is now tracked in the release candidate. Do not edit its contents manually.
+1. Provision and verify the Eve Basic credential and a standing evaluator MCP key. Verify MCP search, get the first update page, and resume with the returned cursor. Deliver the evaluator credentials privately with a browser invite, keeping `RADAR_AUTH_SECRET` and `RADAR_USAGE_SECRET` unchanged during verification.
+2. Verify production Turso journal backfill completeness and append behavior on an actual catalog refresh, without inserting synthetic journal rows into production.
+3. Finish the invited Stripe test in an interactive browser: select **Card**, pay with the Stripe test card, verify a scan uses Pro limits, restore in a separately invited browser, then open Portal and cancel. Verify both browsers return to Free. Keep Stripe test-only until explicitly approved for live billing.
