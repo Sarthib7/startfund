@@ -16,7 +16,6 @@ export async function POST(request:Request){
  return withUsage(request,"auth","auth:link",async()=>{
   try{
    const result=await issueAccountLink(parsed.data,request.headers);
-   if(result==="invalid-invite")return json({error:"Invalid or expired invite code."},401);
    if(result==="unavailable")return json({error:"Email sign-in is unavailable."},503);
    return json({ok:true});
   }catch{return json({error:"Could not send a sign-in link. Try again shortly."},503);}

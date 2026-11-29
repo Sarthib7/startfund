@@ -77,7 +77,12 @@ test("invite registration verifies mail, atomically grants credits, and supports
  const second=await usageIdentity(new Request(origin+"/api/radar",{headers:{cookie:secondCookie}}));
  assert.equal(second?.actor,first?.actor);
  assert.equal((await store.all("SELECT * FROM account_starter_credits WHERE user_id=?",user.id)).length,1);
- assert.equal(await issueAccountLink({email:"other@example.test",code:invite.code},new Headers()),"invalid-invite");
+ const unknown=await requestLink("other@example.test",invite.code);
+ const known=await requestLink(email,invite.code);
+ assert.equal(unknown.status,200);
+ assert.equal(await unknown.text(),await known.text());
+ assert.equal(takeCapturedAccountLink("other@example.test"),undefined);
+ assert.ok(takeCapturedAccountLink(email));
  const signedOut=await logoutRoute(new Request(origin+"/api/auth/logout",{method:"POST",headers:firstHeaders}));
  assert.equal(signedOut.status,200);
  assert.equal(await readAccount(firstHeaders),null);

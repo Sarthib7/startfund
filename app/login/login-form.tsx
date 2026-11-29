@@ -17,7 +17,7 @@ export function LoginForm({next}:{next:string}){
   }catch(error){setError(error instanceof Error?error.message:"Unable to send a sign-in link.");}
   finally{setBusy(false);}
  }
- if(sent)return <p role="status">If you can sign in with those details, a one-time link is on its way. Check your inbox.</p>;
+ if(sent)return <p role="status">If you can sign in with those details, check your inbox for a one-time link. New members without a valid invite can <a href="/#waitlist">join the waitlist</a>.</p>;
  return <form className="login-form setup" onSubmit={submit}>
   <label>Email<input type="email" value={email} onChange={event=>setEmail(event.target.value)} autoComplete="email" maxLength={254} required/></label>
   <label>Invite code (if you have one)<input type="text" value={code} onChange={event=>setCode(formatInviteCode(event.target.value))} autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX" maxLength={19}/></label>

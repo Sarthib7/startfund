@@ -133,11 +133,13 @@ export async function issueAccountLink(input:{email:string;code?:string;next?:st
   const inviteHash=input.code?inviteCodeHash(input.code):null;
   if(!input.code&&registrationMode()==="invite")return "accepted";
   if(input.code&&(!inviteHash||!(await store.all("SELECT id FROM beta_invites WHERE code_hash=? AND used IS NULL AND expires>?",inviteHash,Date.now())).length))
-   return "invalid-invite";
+   return "accepted";
   const value=Number(process.env.STARTER_CREDITS??10);
   const credits=Number.isSafeInteger(value)&&value>=0?value:10;
   metadata={register:true,inviteHash,credits};
  }
- await instance.api.signInMagicLink({headers,body:{email,callbackURL:accountCallback(input.next),errorCallbackURL:"/login",metadata}});
+ try{
+  await instance.api.signInMagicLink({headers,body:{email,callbackURL:accountCallback(input.next),errorCallbackURL:"/login",metadata}});
+ }catch{console.warn("Account sign-in link could not be issued.");}
  return "accepted";
 }
