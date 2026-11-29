@@ -16,7 +16,9 @@ type Config=NonNullable<ReturnType<typeof billingConfig>>;
 type BrowserAction="checkout"|"confirm"|"portal"|"restore"|"claim";
 
 function siteOrigin(request:Request){
- const configured=process.env.RADAR_PUBLIC_ORIGIN ||
+ const requestOrigin=new URL(request.url).origin;
+ const browserOrigin=request.headers.get("origin")===requestOrigin?requestOrigin:null;
+ const configured=browserOrigin || process.env.RADAR_PUBLIC_ORIGIN ||
   (process.env.VERCEL_PROJECT_PRODUCTION_URL?`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`:request.url);
  const url=new URL(configured);
  if(url.protocol!=="https:"&&!(url.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(url.hostname)))throw new Error("Invalid billing origin");

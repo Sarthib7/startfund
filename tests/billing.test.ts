@@ -26,6 +26,8 @@ test("Stripe is disabled unless all billing settings are configured",async()=>{
 });
 
 test("signed Stripe events drive shared Pro quotas, one-time recovery, and Portal",async t=>{
+ const previousProductionHost=process.env.VERCEL_PROJECT_PRODUCTION_URL;
+ process.env.VERCEL_PROJECT_PRODUCTION_URL="canonical.startfund.example";
  process.env.STRIPE_SECRET_KEY=config.secretKey;
  process.env.STRIPE_WEBHOOK_SECRET=config.webhookSecret;
  process.env.STRIPE_PRICE_ID=config.priceId;
@@ -63,6 +65,9 @@ test("signed Stripe events drive shared Pro quotas, one-time recovery, and Porta
   return new Request(`${origin}/api/billing/webhook`,{method:"POST",headers:{"stripe-signature":signature},body:payload});
  };
  try{
+  const crossOrigin=request("checkout");
+  crossOrigin.headers.set("Origin","https://canonical.startfund.example");
+  assert.equal((await handlers.browser(crossOrigin,"checkout")).status,403);
   unitAmount=999;
   assert.equal((await handlers.browser(request("checkout"),"checkout")).status,502);
   assert.equal(customerCreates,0);
@@ -204,6 +209,8 @@ test("signed Stripe events drive shared Pro quotas, one-time recovery, and Porta
   assert.deepEqual(await usageIdentity(statusRequest(newRestoredCookie)),owner);
   assert.equal((await handlers.browser(request("claim",newRestoredCookie,{rotate:true}),"claim")).status,403);
  }finally{
+  if(previousProductionHost===undefined)delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  else process.env.VERCEL_PROJECT_PRODUCTION_URL=previousProductionHost;
   delete process.env.STRIPE_SECRET_KEY;
   delete process.env.STRIPE_WEBHOOK_SECRET;
   delete process.env.STRIPE_PRICE_ID;
