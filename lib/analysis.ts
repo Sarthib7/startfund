@@ -1,5 +1,6 @@
 import {Client} from "eve/client";
 import {z} from "zod";
+import {analysisAgentPassword,analysisAgentUsername} from "./analysis-agent-auth";
 import {db} from "./database";
 import {saved} from "./store";
 import {withUsage} from "./usage";
@@ -18,7 +19,7 @@ async function generate(input:Input){
  if(!secret||!process.env.ANTHROPIC_API_KEY?.trim())throw new Error("Haiku analysis is not configured.");
  const client=new Client({
   baseUrl:process.env.RADAR_EVE_URL||"http://127.0.0.1:3100",
-  auth:{basic:{username:"radar",password:secret}},
+  auth:{basic:{username:analysisAgentUsername,password:await analysisAgentPassword(secret)}},
  });
  const signal=AbortSignal.timeout(25000);
  const {delivery}=await client.sessions.create({
