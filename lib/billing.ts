@@ -59,14 +59,14 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
      const customer=account?.customer??await rememberBillingCustomer(mode,id,(await stripe.customers.create({
       email:user.email,metadata:{startfund_account:id},
      },{idempotencyKey:`startfund-account-${mode}-${id}`})).id);
+     const [latest]=(await stripe.checkout.sessions.list({customer,limit:1})).data;
      const subscriptions=await stripe.subscriptions.list({customer,status:"all",limit:100});
      if(subscriptions.data.some(s=>!canCheckout(s.status))||subscriptions.has_more)
       return json({error:"You already have a subscription. Use Manage billing."},409);
-     const [latest]=(await stripe.checkout.sessions.list({customer,limit:1})).data;
      if(latest?.status==="open"){
-      if(latest.client_reference_id!==id||latest.metadata?.startfund_price!==priceId)
-       return json({error:"Finish or expire the other checkout before starting a new one."},409);
-      return latest.url?json({url:latest.url}):failed();
+      if(latest.client_reference_id!==id)return json({error:"Finish the other checkout before starting a new one."},409);
+      if(latest.metadata?.startfund_price===priceId)return latest.url?json({url:latest.url}):failed();
+      await stripe.checkout.sessions.expire(latest.id);
      }
      const session=await stripe.checkout.sessions.create({
       mode:"subscription",customer,client_reference_id:id,line_items:[{price:priceId,quantity:1}],

@@ -200,6 +200,31 @@ test("signed accounts own Checkout, plan changes, recovery across browsers, and 
  assert.equal((await usageIdentity(bearer(newKey)))?.plan,"Premium");
 });
 
+test("switching paid tiers expires the abandoned checkout before starting a replacement",async t=>{
+ t.after(configure());
+ const account=await session("checkout-switch@example.test");
+ await rememberBillingCustomer("test",account.id,"cus_switch");
+ const calls:string[]=[];
+ const stripe={
+  prices:{async retrieve(id:string){assert.equal(id,config.prices.Premium);return {
+   active:true,livemode:false,currency:"usd",unit_amount:1900,recurring:{interval:"month",interval_count:1},
+  };}},
+  subscriptions:{async list(){return {data:[],has_more:false};}},
+  checkout:{sessions:{
+   async list(){return {data:[{id:"cs_old",status:"open",client_reference_id:account.id,metadata:{startfund_price:config.prices.Pro}}]};},
+   async expire(id:string){calls.push("expire:"+id);},
+   async create(input:Stripe.Checkout.SessionCreateParams,options:Stripe.RequestOptions){
+    calls.push("create:"+input.line_items?.[0].price);
+    assert.equal(options.idempotencyKey,"startfund-checkout-test-cus_switch-cs_old");
+    return {url:"https://checkout.stripe.test/premium"};
+   },
+  }},
+ } as unknown as Stripe;
+ const response=await billingHandlers(config,stripe).browser(request("checkout",account.cookie,{plan:"Premium"}),"checkout");
+ assert.deepEqual(await response.json(),{url:"https://checkout.stripe.test/premium"});
+ assert.deepEqual(calls,["expire:cs_old","create:price_premium"]);
+});
+
 test("legacy visitor data migrates as test-only and a legacy key can attach it only once",async t=>{
  t.after(configure());
  const first=await session("legacy-owner@example.test"), other=await session("legacy-other@example.test");
