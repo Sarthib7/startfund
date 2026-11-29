@@ -1,5 +1,5 @@
 import {clearBetaSessionCookie} from "../../../../lib/beta-auth";
-import {accountAuth,readAccount,validAccountOrigin} from "../../../../lib/accounts";
+import {accountAuth,clearProfileCookie,readAccount,validAccountOrigin} from "../../../../lib/accounts";
 
 export const runtime="nodejs";
 export async function POST(request:Request){
@@ -15,5 +15,6 @@ export async function POST(request:Request){
   for(const cookie of signedOut.headers.getSetCookie())response.headers.append("Set-Cookie",cookie);
  }
  response.headers.append("Set-Cookie",clearBetaSessionCookie(request));
+ response.headers.append("Set-Cookie",clearProfileCookie);
  return response;
 }

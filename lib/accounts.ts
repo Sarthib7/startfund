@@ -144,6 +144,8 @@ export async function readAccount(headers:Headers){
  return (await instance?.api.getSession({headers,query:{disableRefresh:true}}))?.user??null;
 }
 
+export const clearProfileCookie="startfund-profile=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0";
+
 export async function issueAccountLink(input:{email:string;code?:string;next?:string},headers:Headers){
  if(!testTransport()&&process.env.NODE_ENV!=="development"&&!mailConfig())return "unavailable";
  const instance=await accountAuth();

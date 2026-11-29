@@ -1,5 +1,5 @@
 import { encodeXML } from "entities";
-import { accountAuth,accountCallback,validAccountOrigin } from "../../../../../lib/accounts";
+import { accountAuth,accountCallback,clearProfileCookie,readAccount,validAccountOrigin } from "../../../../../lib/accounts";
 
 export const runtime="nodejs";
 
@@ -36,5 +36,10 @@ export async function POST(request:Request){
  if(!verified.ok)return invalidLink();
  const response=redirect(accountCallback(form?.get("next")));
  for(const cookie of verified.headers.getSetCookie())response.headers.append("Set-Cookie",cookie);
+ if(/(?:^|;\s*)startfund-profile=/.test(request.headers.get("cookie")??"")){
+  const previous=await readAccount(request.headers);
+  const {user}=await verified.json();
+  if(previous?.id!==user.id)response.headers.append("Set-Cookie",clearProfileCookie);
+ }
  return response;
 }

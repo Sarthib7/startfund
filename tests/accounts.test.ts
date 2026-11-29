@@ -77,10 +77,13 @@ test("invite registration verifies mail, atomically grants credits, and supports
  assert.equal(first?.plan,"Free");
 
  assert.equal(await issueAccountLink({email},new Headers()),"accepted");
- const signedIn=await verify(email);
+ const returning=takeCapturedAccountLink(email);
+ assert.ok(returning);
+ const signedIn=await submitLink(returning,{cookie:firstCookie+"; startfund-profile=old-profile"});
  const secondCookie=cookie(signedIn);
  assert.ok(secondCookie);
  assert.notEqual(secondCookie,firstCookie);
+ assert.ok(!signedIn.headers.getSetCookie().some(value=>value.startsWith("startfund-profile=")));
  const second=await usageIdentity(new Request(origin+"/api/radar",{headers:{cookie:secondCookie}}));
  assert.equal(second?.actor,first?.actor);
  assert.equal((await store.all("SELECT * FROM account_starter_credits WHERE user_id=?",user.id)).length,1);
@@ -92,6 +95,7 @@ test("invite registration verifies mail, atomically grants credits, and supports
  assert.ok(takeCapturedAccountLink(email));
  const signedOut=await logoutRoute(new Request("http://localhost:3100/api/auth/logout",{method:"POST",headers:{cookie:firstCookie,origin}}));
  assert.equal(signedOut.status,200);
+ assert.ok(signedOut.headers.getSetCookie().some(value=>value.startsWith("startfund-profile=;")&&value.includes("Max-Age=0")));
  assert.equal(await readAccount(firstHeaders),null);
  assert.equal(mailFetch.mock.callCount(),0);
 });
@@ -112,9 +116,14 @@ test("invite mode requires a code for new accounts, open mode does not, and a li
   assert.deepEqual(preview.headers.getSetCookie(),[]);
   assert.deepEqual(await store.all("SELECT id FROM auth_user WHERE email=?",email),[]);
   assert.equal((await submitLink(link,{origin:"https://outside.test"})).status,403);
-  const response=await submitLink(link);
+  const founder=await issueAccountLink({email:"founder@example.test"},new Headers());
+  assert.equal(founder,"accepted");
+  const existing=await verify("founder@example.test");
+  assert.ok(cookie(existing));
+  const response=await submitLink(link,{cookie:cookie(existing)+"; startfund-profile=old-profile"});
   assert.equal(response.headers.get("location"),"/app");
   assert.ok(cookie(response));
+  assert.ok(response.headers.getSetCookie().some(value=>value.startsWith("startfund-profile=;")&&value.includes("Max-Age=0")));
   const replayed=await submitLink(link);
   assert.equal(cookie(replayed),undefined);
   assert.equal(new URL(replayed.headers.get("location")!,origin).pathname,"/login");
