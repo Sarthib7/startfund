@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {streamText} from "ai";
 import {emptySessionView,foldEvents} from "eve/events";
 import {fundingModel} from "../agent/agent";
 
@@ -62,7 +63,7 @@ test("Eve spends only the remaining turn budget and stops using tools after six 
  assert.deepEqual((body?.tools as {name:string}[]).map(tool=>tool.name),["eve__reply"]);
 });
 
-test("Eve rejects a token-limited provider response in both streaming and non-streaming calls",async t=>{
+test("Eve surfaces truncated output as an error without dropping streaming usage",async t=>{
  const previous=process.env.ANTHROPIC_API_KEY;
  t.after(()=>{
   if(previous===undefined)delete process.env.ANTHROPIC_API_KEY;
@@ -93,9 +94,17 @@ test("Eve rejects a token-limited provider response in both streaming and non-st
   prompt:[{role:"user",content:[{type:"text",text:"Draft an application"}]}],
  };
  await assert.rejects(async()=>model.doGenerate(request),/output token limit before completing the reply/);
- const result=await model.doStream(request);
- const reader=result.stream.getReader();
- await assert.rejects(async()=>{
-  while(!(await reader.read()).done){}
- },/output token limit before completing the reply/);
+ let recordedUsage:{inputTokens:number|undefined;outputTokens:number|undefined}|undefined;
+ let streamError:unknown;
+ const result=streamText({
+  model,prompt:"Draft an application",onError:()=>{},
+  onLanguageModelCallEnd({usage}){
+   recordedUsage={inputTokens:usage.inputTokens,outputTokens:usage.outputTokens};
+  },
+ });
+ for await(const part of result.fullStream){
+  if(part.type==="error")streamError=part.error;
+ }
+ assert.deepEqual(recordedUsage,{inputTokens:20,outputTokens:1024});
+ assert.match(String(streamError),/output token limit before completing the reply/);
 });

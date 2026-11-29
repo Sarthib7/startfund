@@ -41,10 +41,9 @@ export function fundingModel(context?:Pick<DynamicModelContext,"turn"|"view">){
             ...result,
             stream:result.stream.pipeThrough(new TransformStream({
               transform(part,controller){
+                controller.enqueue(part);
                 if(part.type==="finish"&&part.finishReason.unified==="length"){
-                  controller.error(outputLimitError());
-                }else{
-                  controller.enqueue(part);
+                  controller.enqueue({type:"error",error:outputLimitError()});
                 }
               },
             })),
