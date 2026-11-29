@@ -54,7 +54,7 @@ test("signed Stripe events drive shared Pro quotas, one-time recovery, and Porta
    async retrieve(id:string){retrievals++;return {id,customer:"cus_mock",status:subscriptionStatus,items:{data:[{price:{id:config.priceId}}]}};},
   },
   billingPortal:{sessions:{async create(input:Stripe.BillingPortal.SessionCreateParams){
-   assert.deepEqual(input,{customer:"cus_mock",return_url:`${origin}/pricing`});
+   assert.deepEqual(input,{customer:"cus_mock",return_url:`${origin}/pricing?billing=portal`});
    return {url:"https://billing.stripe.test/manage"};
   }}},
  } as unknown as Stripe;

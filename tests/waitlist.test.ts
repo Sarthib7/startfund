@@ -8,7 +8,17 @@ const request=(body:unknown)=>new Request("https://startfund.test/api/waitlist",
  method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),
 });
 
-test("waitlist stores normalized emails once and exposes them only to operators",async()=>{
+test("waitlist stores normalized emails once and exposes them only to operators",async t=>{
+ const previousPath=process.env.RADAR_DB_PATH;
+ const previousToken=process.env.RADAR_ADMIN_TOKEN;
+ t.after(()=>{
+  if(previousPath===undefined)delete process.env.RADAR_DB_PATH;
+  else process.env.RADAR_DB_PATH=previousPath;
+  if(previousToken===undefined)delete process.env.RADAR_ADMIN_TOKEN;
+  else process.env.RADAR_ADMIN_TOKEN=previousToken;
+ });
+ process.env.RADAR_DB_PATH=":memory:";
+ delete process.env.RADAR_ADMIN_TOKEN;
  const valid=await waitlistRoute(request({email:"builder@example.com"}));
  assert.equal(valid.status,201);
  assert.deepEqual(await valid.json(),{state:"joined"});
@@ -27,5 +37,4 @@ test("waitlist stores normalized emails once and exposes them only to operators"
  assert.equal(allowed.status,200);
  const body=await allowed.json();
  assert.ok(body.entries.some((entry:{email:string})=>entry.email==="builder@example.com"));
- delete process.env.RADAR_ADMIN_TOKEN;
 });
