@@ -4,6 +4,8 @@ import { calls, runs } from "eve/events";
 import type { DynamicModelContext } from "eve/models";
 import { anthropic } from "eve/models/anthropic";
 
+const replyTool="eve__reply";
+
 export function fundingModel(context?:Pick<DynamicModelContext,"turn"|"view">){
   if(!process.env.ANTHROPIC_API_KEY?.trim())throw new Error("Set ANTHROPIC_API_KEY to run the Eve funding agent.");
   const maxTurnOutputTokens=1024;
@@ -18,11 +20,14 @@ export function fundingModel(context?:Pick<DynamicModelContext,"turn"|"view">){
       model:anthropic("claude-haiku-5-5"),
       middleware:{
         async transformParams({params}){
-          return {
+          const capped={
             ...params,
             maxOutputTokens:Math.min(remaining,params.maxOutputTokens??remaining),
-            ...(toolSteps>=maxToolSteps&&params.tools?.length?{toolChoice:{type:"none" as const}}:{}),
           };
+          if(toolSteps<maxToolSteps||!params.tools?.length)return capped;
+          const tools=params.tools.filter(tool=>tool.name===replyTool);
+          if(!tools.length)return {...capped,toolChoice:{type:"none"}};
+          return {...capped,tools,toolChoice:{type:"tool",toolName:replyTool}};
         },
       },
     }),

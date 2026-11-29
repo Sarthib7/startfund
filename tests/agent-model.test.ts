@@ -45,11 +45,19 @@ test("Eve spends only the remaining turn budget and stops using tools after six 
   body=JSON.parse(String(init.body));
   return Response.json({type:"error",error:{type:"invalid_request_error",message:"test response"}},{status:400});
  });
- await assert.rejects(async()=>model.doGenerate({
+ const request:Parameters<typeof model.doGenerate>[0]={
   prompt:[{role:"user",content:[{type:"text",text:"Find US grants"}]}],
   maxOutputTokens:2048,
   tools:[{type:"function",name:"us_grants",inputSchema:{type:"object",properties:{}}}],
- }));
+ };
+ await assert.rejects(async()=>model.doGenerate(request));
  assert.equal(body?.max_tokens,424);
  assert.deepEqual(body?.tool_choice,{type:"none"});
+ await assert.rejects(async()=>model.doGenerate({
+  ...request,tools:[
+   ...(request.tools??[]),{type:"function",name:"eve__reply",inputSchema:{type:"object",properties:{}}},
+  ],
+ }));
+ assert.deepEqual(body?.tool_choice,{type:"tool",name:"eve__reply"});
+ assert.deepEqual((body?.tools as {name:string}[]).map(tool=>tool.name),["eve__reply"]);
 });
