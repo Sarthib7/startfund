@@ -28,11 +28,33 @@ export function takeCapturedAccountLink(email:string){
  return link;
 }
 
-function authConfig(){
+function accountBaseURL(){
  const host=process.env.VERCEL_PROJECT_PRODUCTION_URL??process.env.VERCEL_URL;
- const url=process.env.BETTER_AUTH_URL||process.env.RADAR_PUBLIC_ORIGIN||(host?`https://${host}`:"http://localhost:3100");
+ return process.env.BETTER_AUTH_URL||process.env.RADAR_PUBLIC_ORIGIN||(host?`https://${host}`:"http://localhost:3100");
+}
+
+function accountOrigins(){
+ return [new URL(accountBaseURL()).origin,...(process.env.VERCEL==="1"?
+  [process.env.VERCEL_URL,process.env.VERCEL_BRANCH_URL,process.env.VERCEL_PROJECT_PRODUCTION_URL]
+   .filter(Boolean).map(host=>`https://${host}`):[])];
+}
+
+export function validAccountOrigin(request:Request,{requireOrigin=false}={}){
+ const origin=request.headers.get("origin");
+ if(request.headers.get("sec-fetch-site")==="cross-site")return false;
+ if(!origin)return !requireOrigin;
+ const origins=accountOrigins();
+ const forwarded=request.headers.get("x-forwarded-host");
+ const forwardedOrigin=process.env.VERCEL==="1"&&forwarded?`https://${forwarded}`:null;
+ const requestOrigin=new URL(request.url).origin;
+ const publicOrigin=forwardedOrigin&&origins.includes(forwardedOrigin)?forwardedOrigin:
+  process.env.VERCEL==="1"&&!origins.includes(requestOrigin)?origins[0]:requestOrigin;
+ return origin===publicOrigin||(!forwardedOrigin&&publicOrigin===requestOrigin&&!origins.includes(requestOrigin)&&origin===origins[0]);
+}
+
+function authConfig(){
  const secret=process.env.BETTER_AUTH_SECRET||(process.env.NODE_ENV!=="production"||testTransport()?localSecret:null);
- return secret?{url,secret}:null;
+ return secret?{url:accountBaseURL(),secret}:null;
 }
 
 function mailConfig(){
@@ -74,6 +96,7 @@ async function initAuth(config:NonNullable<ReturnType<typeof authConfig>>){
  });
  return betterAuth({
   baseURL:config.url,
+  trustedOrigins:accountOrigins(),
   secret:config.secret,
   database:{db:new Kysely({dialect}),type:"sqlite"},
   advanced:{cookiePrefix},

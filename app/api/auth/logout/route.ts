@@ -1,10 +1,9 @@
 import {clearBetaSessionCookie} from "../../../../lib/beta-auth";
-import {accountAuth,readAccount} from "../../../../lib/accounts";
+import {accountAuth,readAccount,validAccountOrigin} from "../../../../lib/accounts";
 
 export const runtime="nodejs";
 export async function POST(request:Request){
- const origin=request.headers.get("origin");
- if(request.headers.get("sec-fetch-site")==="cross-site"||(origin&&origin!==new URL(request.url).origin))
+ if(!validAccountOrigin(request))
   return Response.json({error:"Invalid request."},{status:403});
  const response=request.headers.get("accept")?.includes("text/html")?
   new Response(null,{status:303,headers:{Location:"/login","Cache-Control":"no-store"}}):

@@ -31,7 +31,7 @@ function verify(email:string){
  return verifyRoute(new Request(url));
 }
 function requestLink(email:string,code?:string){
- return linkRoute(new Request(origin+"/api/auth/link",{
+ return linkRoute(new Request("http://localhost:3100/api/auth/link",{
   method:"POST",headers:{origin,"content-type":"application/json"},
   body:JSON.stringify({email,code,next:"/catalog"}),
  }));
@@ -83,7 +83,7 @@ test("invite registration verifies mail, atomically grants credits, and supports
  assert.equal(await unknown.text(),await known.text());
  assert.equal(takeCapturedAccountLink("other@example.test"),undefined);
  assert.ok(takeCapturedAccountLink(email));
- const signedOut=await logoutRoute(new Request(origin+"/api/auth/logout",{method:"POST",headers:firstHeaders}));
+ const signedOut=await logoutRoute(new Request("http://localhost:3100/api/auth/logout",{method:"POST",headers:{cookie:firstCookie,origin}}));
  assert.equal(signedOut.status,200);
  assert.equal(await readAccount(firstHeaders),null);
  assert.equal(mailFetch.mock.callCount(),0);
