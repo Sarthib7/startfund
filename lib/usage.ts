@@ -9,7 +9,7 @@ const burstMs=60_000;
 const burst={scan:3,draft:5,lookup:4,assistant:8,agent:8,agent_updates:8,catalog:30,share:3,submission:2,checkout:3,auth:3} as const;
 const visitorCookie="startfund-visitor";
 type Action=keyof typeof burst;
-type Identity={actor:string;ip:string;plan:keyof typeof plans;cookie?:string};
+type Identity={actor:string;ip:string;plan:keyof typeof plans;cookie?:string;visitor?:string};
 type Bucket="daily"|"burst"|"network"|"global";
 type Decision={allowed:true}|{allowed:false;bucket:Bucket;retryAfter:number};
 const digest=(value:string)=>createHash("sha256").update(value).digest();
@@ -74,7 +74,9 @@ export async function usageIdentity(request:Request,serviceKey?:string):Promise<
  if(key)return {actor:"key:"+mac(secret,"key:"+key),ip,plan:"Pro"};
  const {id,cookie}=await readVisitor(request,secret);
  const pro=stripeEnabled&&!cookie&&(await billingAccount(id))?.pro;
- return {actor:"visitor:"+id,ip,plan:pro?"Pro":"Free",...(cookie?{cookie}:{})};
+ const hasAccountCookie=request.headers.get("cookie")?.includes("startfund-account.");
+ const account=hasAccountCookie?await (await import("./accounts")).readAccount(request.headers):null;
+ return {actor:account?"account:"+account.id:"visitor:"+id,visitor:id,ip,plan:pro?"Pro":"Free",...(cookie?{cookie}:{})};
 }
 
 function globalCap(){
