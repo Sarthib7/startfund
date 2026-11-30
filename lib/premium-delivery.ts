@@ -57,10 +57,16 @@ function matches(entry:JournalEntry,settings:DeliverySettings){
  return !settings.topics.length||settings.topics.some(topic=>catalogMatch(topic,`${item.title} ${topicText}`));
 }
 
-function render(entries:JournalEntry[],kind:string,unsubscribe:string){
+type DeliveryItem=Pick<JournalEntry,"deadline"|"closed"> & {item:Pick<JournalEntry["item"],"title"|"source"|"kind"|"url">};
+
+function stillOpen({closed,deadline}:DeliveryItem,now:number){
+ return !closed&&(!deadline||(deadline.includes("T")?!(Date.parse(deadline)<=now):deadline>=new Date(now).toISOString().slice(0,10)));
+}
+
+function render(entries:DeliveryItem[],kind:string,unsubscribe:string){
  const subject=kind==="digest"?"Your Startfund weekly digest":"Your Startfund funding alerts";
- const html=`<!doctype html><html lang="en"><body><main><h1>${subject}</h1><ul>${entries.map(({item})=>
-  `<li><a href="${esc(item.url)}">${esc(item.title)}</a> · ${esc(item.source)} · ${esc(item.kind)}${item.newDeadline?` · Due ${esc(item.newDeadline)}`:""}</li>`
+ const html=`<!doctype html><html lang="en"><body><main><h1>${subject}</h1><ul>${entries.map(({item,deadline})=>
+  `<li><a href="${esc(item.url)}">${esc(item.title)}</a> · ${esc(item.source)} · ${esc(item.kind)}${deadline?` · Due ${esc(deadline)}`:""}</li>`
  ).join("")}</ul><p><a href="${esc(unsubscribe)}">Unsubscribe from funding emails</a></p></main></body></html>`;
  return {subject,html};
 }
@@ -79,7 +85,7 @@ async function enqueue(mode:StripeMode,origin:string,now:number,deadline:number,
    const account=String(row.account_id),kind=String(row.kind),revision=String(row.revision),cursor=Number(row.cursor);
    const page=await fundingJournalPage(cursor,100);
    const settings=deliverySettings.parse(JSON.parse(String(row.settings)));
-   const eligible=page.events.filter(event=>matches(event,settings));
+   const eligible=page.events.filter(event=>matches(event,settings)&&stillOpen(event,now));
    const entries=eligible.slice(0,10);
    const through=eligible.length>entries.length?entries.at(-1)!.seq:Number(page.cursor);
    const nextAt=entries.length||!page.hasMore?(deliveryDay(now)+Number(row.interval_days))*deliveryDayMs:Number(row.next_at);
@@ -93,6 +99,9 @@ async function enqueue(mode:StripeMode,origin:string,now:number,deadline:number,
      (id,account_id,kind,revision,recipient,subject,html,unsubscribe_url,created_at)
      SELECT ?,?,?,?,?,?,?,?,? WHERE ${sameStream}`,
      args:[id,account,kind,revision,String(row.email),subject,html,unsubscribe,now,...identity]});
+    const items:DeliveryItem[]=entries.map(({deadline,closed,item:{title,source,kind,url}})=>({deadline,closed,item:{title,source,kind,url}}));
+    statements.push({sql:`INSERT OR IGNORE INTO premium_delivery_items
+     SELECT id,? FROM premium_delivery_outbox WHERE id=? AND ${sameStream}`,args:[JSON.stringify(items),id,...identity]});
    }
    statements.push({sql:`UPDATE premium_delivery_streams SET cursor=?,next_at=?
     WHERE account_id=? AND kind=? AND ${sameStream}`,args:[through,nextAt,account,kind,...identity]});
@@ -125,7 +134,8 @@ export async function runPremiumDelivery({
    const id=String(rawId);
    for(let retry=0;retry<2&&clock()<deadline;retry++){
     const now=clock();
-    const [row]=await store.all(`SELECT q.* FROM premium_delivery_outbox q
+    const [row]=await store.all(`SELECT q.*,items.entries FROM premium_delivery_outbox q
+     LEFT JOIN premium_delivery_items items ON items.outbox_id=q.id
      JOIN premium_delivery_preferences p ON p.account_id=q.account_id AND p.revision=q.revision
      JOIN auth_user u ON u.id=q.account_id AND u.email=q.recipient AND u.emailVerified=1
      WHERE q.id=? AND q.state='pending' AND q.account_id IN (${premiumAccountsSql})`,id,config.mode);
@@ -133,17 +143,31 @@ export async function runPremiumDelivery({
     if(row.first_attempt_at!==null&&now-Number(row.first_attempt_at)>=retryWindowMs){
      await store.run("UPDATE premium_delivery_outbox SET state='uncertain' WHERE id=?",id);failed++;break;
     }
+    let html=String(row.html);
+    if(typeof row.entries==="string"){
+     const open=(JSON.parse(row.entries) as DeliveryItem[]).filter(item=>stillOpen(item,now));
+     const current=render(open,String(row.kind),String(row.unsubscribe_url)).html;
+     if(row.first_attempt_at!==null&&current!==html){
+      await store.run("UPDATE premium_delivery_outbox SET state='uncertain' WHERE id=? AND state='pending'",id);
+      failed++;break;
+     }
+     if(!open.length){
+      await store.run("UPDATE premium_delivery_outbox SET state='canceled' WHERE id=? AND state='pending'",id);
+      break;
+     }
+     html=current;
+    }
     if(attempted>=budget)break outer;
     const [slot]=await store.all(`INSERT INTO premium_delivery_budget SELECT ?,1 WHERE ?>0
      ON CONFLICT(day) DO UPDATE SET attempts=attempts+1 WHERE attempts<? RETURNING attempts`,
      deliveryDay(now),budget,budget);
     if(!slot)break outer;
     attempted++;
-    const marked=await store.run("UPDATE premium_delivery_outbox SET first_attempt_at=coalesce(first_attempt_at,?) WHERE id=? AND state='pending'",now,id);
+    const marked=await store.run("UPDATE premium_delivery_outbox SET first_attempt_at=coalesce(first_attempt_at,?),html=? WHERE id=? AND state='pending'",now,html,id);
     if(!marked)break;
     let status:number|undefined;
     try{
-     status=await transport({to:String(row.recipient),subject:String(row.subject),html:String(row.html),unsubscribe:String(row.unsubscribe_url)},`premium-${id}`);
+     status=await transport({to:String(row.recipient),subject:String(row.subject),html,unsubscribe:String(row.unsubscribe_url)},`premium-${id}`);
     }catch{}
     if(status!==undefined&&status>=200&&status<300){
      await store.run("UPDATE premium_delivery_outbox SET state='sent' WHERE id=? AND state='pending'",id);sent++;

@@ -16,6 +16,9 @@ export const premiumDeliverySchema=[
   first_attempt_at INTEGER, state TEXT NOT NULL DEFAULT 'pending'
  )`,
  "CREATE INDEX IF NOT EXISTS premium_delivery_pending ON premium_delivery_outbox(state,created_at,id)",
+ `CREATE TABLE IF NOT EXISTS premium_delivery_items (
+  outbox_id TEXT PRIMARY KEY REFERENCES premium_delivery_outbox(id) ON DELETE CASCADE, entries TEXT NOT NULL
+ )`,
  "CREATE TABLE IF NOT EXISTS premium_delivery_budget (day INTEGER PRIMARY KEY, attempts INTEGER NOT NULL)",
  "CREATE TABLE IF NOT EXISTS premium_delivery_lease (id INTEGER PRIMARY KEY CHECK(id=1), token TEXT NOT NULL, expires_at INTEGER NOT NULL)",
 ];

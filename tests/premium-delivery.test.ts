@@ -187,6 +187,7 @@ test("an ambiguous send is retried with the identical delivery key and not repla
  assert.equal(attempts.length,2);
  const [job]=await (await db()).all("SELECT state FROM premium_delivery_outbox WHERE id=?",attempts[0].replace(/^premium-/,""));
  assert.equal(job.state,"uncertain");
+ await savePremiumPreferences(owner.id,{...settings,weeklyDigest:false,alertFrequency:"off"});
 });
 
 test("Germany-only preferences honor a tender's place of performance over its EU label",async()=>{
@@ -202,4 +203,26 @@ test("Germany-only preferences honor a tender's place of performance over its EU
  assert.match(messages[0],/EU-wide clean energy call/);
  assert.doesNotMatch(messages[0],/French clean energy tender/);
  await savePremiumPreferences(owner.id,{...settings,weeklyDigest:false,alertFrequency:"off"});
+});
+
+test("funding emails omit already closed entries and entries expiring in the queue",async()=>{
+ const owner=await account("deadline-premium",true),today=date+60*deliveryDayMs;
+ const queueAt=today+deliveryDayMs,sendAt=queueAt+deliveryDayMs;
+ await savePremiumPreferences(owner.id,{...settings,weeklyDigest:false},today);
+ await journal("closed","US","Closed clean energy grant",undefined,{deliveryClosed:true});
+ await journal("past-deadline","US","Already expired clean energy grant",undefined,{deliveryDeadline:new Date(today).toISOString().slice(0,10)});
+ await journal("expires-in-queue","US","Expires while queued clean energy grant",undefined,{deliveryDeadline:new Date(sendAt).toISOString()});
+ const lastDay=new Date(sendAt).toISOString().slice(0,10);
+ await journal("active-deadline","US","Still open clean energy grant",undefined,{deliveryDeadline:lastDay});
+ const queued=await runPremiumDelivery({clock:()=>queueAt,limit:0});
+ assert.equal(queued.queued,1);
+ const [draft]=await (await db()).all("SELECT html FROM premium_delivery_outbox WHERE account_id=? AND state='pending'",owner.id);
+ assert.match(String(draft.html),/Expires while queued/);
+ assert.doesNotMatch(String(draft.html),/Closed clean|Already expired/);
+ const messages:string[]=[];
+ await runPremiumDelivery({clock:()=>sendAt,pause:fast,send:async mail=>{messages.push(mail.html);return 200;}});
+ assert.equal(messages.length,1);
+ assert.match(messages[0],/Still open clean energy grant/);
+ assert.ok(messages[0].includes("Due "+lastDay));
+ assert.doesNotMatch(messages[0],/Closed clean|Already expired|Expires while queued/);
 });
