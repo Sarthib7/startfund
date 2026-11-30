@@ -107,8 +107,6 @@ export function BillingControls({success=false}:{success?:boolean}){
    </label>}
    {status.pro&&status.issued&&!key&&<p className="muted">Replacing your API key invalidates the old key.</p>}
    <div className="action-strip">
-    {!success&&status.signedIn&&!status.pro&&<button className="primary" disabled={busy} onClick={()=>void act("checkout",{plan:"Pro"})}>Upgrade to Pro ↗</button>}
-    {!success&&status.signedIn&&!status.pro&&status.premiumEnabled&&<button className="primary" disabled={busy} onClick={()=>void act("checkout",{plan:"Premium"})}>Upgrade to Premium ↗</button>}
     {success&&status.signedIn&&!status.pro&&!waiting&&<button className="secondary" onClick={()=>{setWaiting(true);setAttempt(previous=>previous+1);}}>Check again</button>}
     {status.pro&&!status.issued&&<button className="primary" disabled={busy} onClick={()=>void act("claim")}>Show my API key</button>}
     {status.pro&&status.issued&&!key&&<button className="secondary" disabled={busy} onClick={()=>void act("claim",{rotate:true})}>Replace API key</button>}
