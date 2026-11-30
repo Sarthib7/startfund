@@ -251,3 +251,21 @@ test("capped deliveries show one item per opportunity with its current deadline"
  assert.ok(messages[0].includes("Due "+extendedDeadline));
  assert.doesNotMatch(messages[0],/Shortened clean energy grant/);
 });
+
+test("funding alerts include matching funder directory and market trend events",async()=>{
+ const owner=await account("funder-alerts-premium",true),today=date+80*deliveryDayMs;
+ await savePremiumPreferences(owner.id,{...settings,weeklyDigest:false},today);
+ await journal("trending-market","Global","Clean energy fund raises new vehicle",undefined,{kind:"Market signal"});
+ await journal("new-funder","Global","New clean energy VC tracked",undefined,{kind:"Funder newly tracked",countries:["US"]});
+ await journal("funder-flip","Global","Clean energy investor registration status changed",undefined,{kind:"Funder status changed",countries:["US"]});
+ await journal("offtopic-market","Global","Student loan program news",undefined,{kind:"Market signal"});
+ await journal("wrong-region-funder","Global","Clean energy VC outside regions",undefined,{kind:"Funder newly tracked",countries:["CN"]});
+ await runPremiumDelivery({clock:()=>today+deliveryDayMs,limit:0});
+ const [draft]=await (await db()).all("SELECT html FROM premium_delivery_outbox WHERE account_id=? AND state='pending'",owner.id);
+ assert.ok(draft);
+ assert.match(String(draft.html),/Clean energy fund raises new vehicle/);
+ assert.match(String(draft.html),/New clean energy VC tracked/);
+ assert.match(String(draft.html),/registration status changed/);
+ assert.doesNotMatch(String(draft.html),/Student loan|outside regions/);
+ await savePremiumPreferences(owner.id,{...settings,weeklyDigest:false,alertFrequency:"off"});
+});
