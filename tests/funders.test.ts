@@ -93,10 +93,31 @@ test("syncFunders imports the directory quietly, caches lookups, and journals st
   const german = await listFunders({ region: "DE" });
   assert.ok(german.some((f) => f.id === "htgf"));
   assert.ok(german.some((f) => f.id === "cherry-ventures"));
+  assert.ok(german.some((f) => f.id === "hv-capital"));
+  assert.ok(german.some((f) => f.id === "exist-gruenderstipendium"));
   const hongKong = await listFunders({ region: "HK" });
   assert.ok(hongKong.some((f) => f.id === "hillhouse" || f.id === "hongshan"));
+  assert.ok(hongKong.some((f) => f.id === "gobi-partners"));
+  assert.ok(hongKong.some((f) => f.id === "cyberport-ccmf"));
+  const china = await listFunders({ region: "CN" });
+  assert.ok(china.some((f) => f.id === "zhenfund"));
+  assert.ok(china.some((f) => f.id === "miracleplus"));
   assert.ok((await listFunders({ kind: "Accelerator" })).every((f) => f.kind === "Accelerator"));
   assert.ok((await listFunders({ status: "Active" })).length > 0);
+
+  const grants = await listFunders({ kind: "Grant" });
+  assert.ok(grants.length >= 14);
+  assert.ok(grants.every((f) => f.kind === "Grant"));
+  const nsf = grants.find((f) => f.id === "nsf-sbir");
+  assert.match(nsf?.terms ?? "", /305,000/);
+  const eic = grants.find((f) => f.id === "eic-accelerator");
+  assert.match(eic?.awarded ?? "", /10\.1B/);
+  assert.ok(eic?.markets.includes("DE"));
+  const smart = grants.find((f) => f.id === "innovate-uk-smart");
+  assert.equal(smart?.status, "Inactive");
+  assert.match(smart?.evidence.map((e) => e.title).join(" ") ?? "", /Closure note/);
+  const ggvRow = (await listFunders({ status: "Inactive" })).find((f) => f.id === "ggv");
+  assert.ok(ggvRow);
 
   const cached = await syncFunders(() => t0 + 3600_000, { paceMs: 0 });
   assert.equal(cached.checked, 0);
@@ -113,8 +134,10 @@ test("syncFunders imports the directory quietly, caches lookups, and journals st
   assert.ok(signal.countries.includes("US"));
   const types = (await agentUpdates(0, 50)).events.map((event) => event.type);
   assert.deepEqual(types, ["funder.status_changed"]);
-  const inactive = (await listFunders({ status: "Inactive" })).find((f) => f.id === "sequoia");
-  assert.ok(inactive);
+  // A lapsed registration marks Unknown, never Inactive: it does not prove the firm stopped operating.
+  const lapsed = (await listFunders({ status: "Unknown" })).find((f) => f.id === "sequoia");
+  assert.ok(lapsed);
+  assert.equal(lapsed.registration?.scope, "INACTIVE");
 
   await store.run("DELETE FROM funders WHERE id=?", "pear");
   await syncFunders(() => t0 + 74 * 3600_000, { paceMs: 0 });
