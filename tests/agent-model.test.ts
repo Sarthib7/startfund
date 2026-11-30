@@ -3,6 +3,7 @@ import test from "node:test";
 import {streamText} from "ai";
 import {emptySessionView,foldEvents} from "eve/events";
 import {fundingModel} from "../agent/agent";
+import {analysisAgentUsername} from "../lib/analysis-agent-auth";
 
 test("Eve requires an Anthropic key and selects direct Claude Haiku",t=>{
  const previous=process.env.ANTHROPIC_API_KEY;
@@ -107,4 +108,35 @@ test("Eve surfaces truncated output as an error without dropping streaming usage
  }
  assert.deepEqual(recordedUsage,{inputTokens:20,outputTokens:1024});
  assert.match(String(streamError),/output token limit before completing the reply/);
+});
+
+test("the authenticated scan analysis uses only the structured reply tool within the Haiku cap",async t=>{
+ const previous=process.env.ANTHROPIC_API_KEY;
+ t.after(()=>{
+  if(previous===undefined)delete process.env.ANTHROPIC_API_KEY;
+  else process.env.ANTHROPIC_API_KEY=previous;
+ });
+ process.env.ANTHROPIC_API_KEY="test-only-anthropic-key";
+ let body:Record<string,unknown>|undefined;
+ t.mock.method(globalThis,"fetch",async (_url:unknown,init:RequestInit)=>{
+  body=JSON.parse(String(init.body));
+  return Response.json({type:"error",error:{type:"invalid_request_error",message:"test response"}},{status:400});
+ });
+ const view=emptySessionView(),turn=null;
+ const request:Parameters<ReturnType<typeof fundingModel>["model"]["doGenerate"]>[0]={
+  prompt:[{role:"user",content:[{type:"text",text:"Analyze the supplied funding scan"}]}],
+  tools:["us_grants","eve__reply"].map(name=>({type:"function",name,inputSchema:{type:"object",properties:{}}})),
+ };
+ const modelFor=(principalId:string)=>fundingModel({
+  view,turn,session:{id:"analysis-session",auth:{current:null,initiator:{
+   attributes:{},authenticator:"http-basic",principalId,principalType:"user",
+  }}},
+ }).model;
+ await assert.rejects(async()=>modelFor(analysisAgentUsername).doGenerate(request));
+ assert.equal(body?.max_tokens,1024);
+ assert.deepEqual(body?.tool_choice,{type:"tool",name:"eve__reply"});
+ assert.deepEqual((body?.tools as {name:string}[]).map(tool=>tool.name),["eve__reply"]);
+ assert.notDeepEqual(body?.thinking,{type:"adaptive"});
+ await assert.rejects(async()=>modelFor("radar").doGenerate(request));
+ assert.deepEqual((body?.tools as {name:string}[]).map(tool=>tool.name),["us_grants","eve__reply"]);
 });
