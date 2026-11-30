@@ -11,5 +11,5 @@ export default defineTool({
   status:z.enum(["Active","Inactive","Unknown"]).optional(),
   limit:z.number().int().min(1).max(40).optional(),
  }),
- async execute(input){return {funders:(await listFunders(input)).slice(0,Math.min(input.limit??12,12))};},
+ async execute(input){return {funders:(await listFunders(input)).slice(0,Math.min(input.limit??12,40))};},
 });
