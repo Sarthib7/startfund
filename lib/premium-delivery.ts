@@ -57,10 +57,24 @@ function matches(entry:JournalEntry,settings:DeliverySettings){
  return !settings.topics.length||settings.topics.some(topic=>catalogMatch(topic,`${item.title} ${topicText}`));
 }
 
-type DeliveryItem=Pick<JournalEntry,"deadline"|"closed"> & {item:Pick<JournalEntry["item"],"title"|"source"|"kind"|"url">};
+type DeliveryItem=Pick<JournalEntry,"opportunityId"|"deadline"|"closed"> & {item:Pick<JournalEntry["item"],"title"|"source"|"kind"|"url">};
 
 function stillOpen({closed,deadline}:DeliveryItem,now:number){
  return !closed&&(!deadline||(deadline.includes("T")?!(Date.parse(deadline)<=now):deadline>=new Date(now).toISOString().slice(0,10)));
+}
+
+async function currentDeliveryItems(store:Awaited<ReturnType<typeof db>>,entries:DeliveryItem[]){
+ const ids=[...new Set(entries.flatMap(entry=>entry.opportunityId?[entry.opportunityId]:[]))];
+ if(!ids.length)return entries;
+ const rows=await store.all(`SELECT id,source,json_extract(data,'$.deadline') AS deadline,
+  json_extract(data,'$.status') AS status,json_extract(data,'$.sourceClosed') AS sourceClosed
+  FROM opportunities WHERE id IN (SELECT value FROM json_each(?))`,JSON.stringify(ids));
+ const current=new Map(rows.map(row=>[row.id,row]));
+ return entries.map(entry=>{
+  const row=current.get(entry.opportunityId);
+  if(!row||row.source!==entry.item.source)return entry;
+  return {...entry,deadline:typeof row.deadline==="string"?row.deadline:null,closed:row.status==="Closed"||Number(row.sourceClosed)===1};
+ });
 }
 
 function render(entries:DeliveryItem[],kind:string,unsubscribe:string){
@@ -99,7 +113,7 @@ async function enqueue(mode:StripeMode,origin:string,now:number,deadline:number,
      (id,account_id,kind,revision,recipient,subject,html,unsubscribe_url,created_at)
      SELECT ?,?,?,?,?,?,?,?,? WHERE ${sameStream}`,
      args:[id,account,kind,revision,String(row.email),subject,html,unsubscribe,now,...identity]});
-    const items:DeliveryItem[]=entries.map(({deadline,closed,item:{title,source,kind,url}})=>({deadline,closed,item:{title,source,kind,url}}));
+    const items:DeliveryItem[]=entries.map(({opportunityId,deadline,closed,item:{title,source,kind,url}})=>({opportunityId,deadline,closed,item:{title,source,kind,url}}));
     statements.push({sql:`INSERT OR IGNORE INTO premium_delivery_items
      SELECT id,? FROM premium_delivery_outbox WHERE id=? AND ${sameStream}`,args:[JSON.stringify(items),id,...identity]});
    }
@@ -145,7 +159,8 @@ export async function runPremiumDelivery({
     }
     let html=String(row.html);
     if(typeof row.entries==="string"){
-     const open=(JSON.parse(row.entries) as DeliveryItem[]).filter(item=>stillOpen(item,now));
+     const entries=await currentDeliveryItems(store,JSON.parse(row.entries) as DeliveryItem[]);
+     const open=entries.filter(item=>stillOpen(item,clock()));
      const current=render(open,String(row.kind),String(row.unsubscribe_url)).html;
      if(row.first_attempt_at!==null&&current!==html){
       await store.run("UPDATE premium_delivery_outbox SET state='uncertain' WHERE id=? AND state='pending'",id);

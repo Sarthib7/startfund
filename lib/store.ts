@@ -50,7 +50,7 @@ export async function sourceRows(name: Source) {
           writes.push({sql:"INSERT INTO signals VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET observed=excluded.observed,data=excluded.data",
             args:[id,name,observed,signalJson({id,title:item.title,kind:change,source:name,url:item.url,observed,postedAt:item.postedAt,fetchedAt:at,rights:rights[name],
              region:item.region,countries:item.countries,topicText:[item.kind,...(item.focusTopics??[]),item.description??""].join(" ").slice(0,1500),
-             deliveryDeadline:item.deadline,deliveryClosed:item.status==="Closed"||item.sourceClosed===true,
+             opportunityId:item.id,deliveryDeadline:item.deadline,deliveryClosed:item.status==="Closed"||item.sourceClosed===true,
              ...(change==="Deadline changed"?{deadline:item.deadline}:{})})]});
         }
       }
@@ -93,7 +93,7 @@ export function refreshFacts(name:FactSource):Promise<string|undefined>{
   ongoing.set(name,task);return task;
 }
 type Signal={id:string;title:string;kind:string;source:string;url:string;observed:string;rights:string;postedAt?:string;fetchedAt?:string;deadline?:string|null;
- region?:Opportunity["region"];countries?:string[];topicText?:string;deliveryDeadline?:string|null;deliveryClosed?:boolean};
+ region?:Opportunity["region"];countries?:string[];topicText?:string;opportunityId?:string;deliveryDeadline?:string|null;deliveryClosed?:boolean};
 const signalJson=(signal:Signal)=>JSON.stringify({...signal,searchText:" "+catalogWords(signal.title).join(" ")+" "});
 const updateTypes:Record<string,string>={
  "Newly observed":"opportunity.new",
@@ -124,6 +124,7 @@ export async function fundingJournalPage(cursor:number,limit:number,typeFilter?:
   const countries=Array.isArray(value.countries)?value.countries.filter(code=>typeof code==="string"&&/^[A-Z]{2}$/.test(code)):[];
   const deadline=value.deliveryDeadline??value.deadline;
   return [{seq:Number(row.seq),region:value.region,countries,topicText:typeof value.topicText==="string"?value.topicText:"",
+   opportunityId:typeof value.opportunityId==="string"?value.opportunityId:null,
    deadline:typeof deadline==="string"?deadline:null,closed:value.deliveryClosed===true,
    item:{id:value.id,type,observedAt,source,title:value.title,url,kind:value.kind,
    ...(typeof value.postedAt==="string"?{postedAt:value.postedAt}:{}),

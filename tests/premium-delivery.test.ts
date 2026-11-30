@@ -225,4 +225,27 @@ test("funding emails omit already closed entries and entries expiring in the que
  assert.match(messages[0],/Still open clean energy grant/);
  assert.ok(messages[0].includes("Due "+lastDay));
  assert.doesNotMatch(messages[0],/Closed clean|Already expired|Expires while queued/);
+ await savePremiumPreferences(owner.id,{...settings,weeklyDigest:false,alertFrequency:"off"});
+});
+
+test("capped deliveries use extended and shortened deadlines from the latest source snapshot",async()=>{
+ const owner=await account("extended-deadline-premium",true),today=date+70*deliveryDayMs;
+ const queueAt=today+deliveryDayMs,sendAt=queueAt+deliveryDayMs;
+ await savePremiumPreferences(owner.id,{...settings,weeklyDigest:false},today);
+ const oldDeadline=new Date(queueAt).toISOString().slice(0,10);
+ const extendedDeadline=new Date(sendAt+deliveryDayMs).toISOString().slice(0,10);
+ await journal("extended-event","US","Extended clean energy grant",undefined,{opportunityId:"extended",deliveryDeadline:oldDeadline});
+ await journal("shortened-event","US","Shortened clean energy grant",undefined,{opportunityId:"shortened",deliveryDeadline:extendedDeadline});
+ const write=(id:string,deadline:string)=>({sql:`INSERT INTO opportunities VALUES (?,?,NULL,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data`,
+  args:[id,"Official source",JSON.stringify({deadline,status:"Open"})]});
+ const store=await db();
+ await store.batch([write("extended",oldDeadline),write("shortened",extendedDeadline)]);
+ assert.equal((await runPremiumDelivery({clock:()=>queueAt,limit:0})).queued,1);
+ await store.batch([write("extended",extendedDeadline),write("shortened",oldDeadline)]);
+ const messages:string[]=[];
+ await runPremiumDelivery({clock:()=>sendAt,pause:fast,send:async mail=>{messages.push(mail.html);return 200;}});
+ assert.equal(messages.length,1);
+ assert.match(messages[0],/Extended clean energy grant/);
+ assert.ok(messages[0].includes("Due "+extendedDeadline));
+ assert.doesNotMatch(messages[0],/Shortened clean energy grant/);
 });

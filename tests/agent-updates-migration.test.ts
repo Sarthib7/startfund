@@ -34,7 +34,7 @@ test("existing signal rows are backfilled into the durable event journal",async 
  assert.equal(initial.hasMore,false);
 
  await store.run(`UPDATE signals SET data=json_set(data,'$.region','Global','$.topicText','Market signal',
-  '$.countries',json('[]'),'$.deliveryDeadline',NULL,'$.deliveryClosed',json('false')) WHERE id='older-signal'`);
+  '$.countries',json('[]'),'$.opportunityId','older-signal','$.deliveryDeadline',NULL,'$.deliveryClosed',json('false')) WHERE id='older-signal'`);
  assert.deepEqual(await agentUpdates(Number(initial.cursor),10),{cursor:"2",hasMore:false,events:[]});
 
  await store.run("INSERT INTO signals VALUES (?,?,?,?)","after-migration","Test source","2025-01-03T00:00:00.000Z",data("after-migration"));
