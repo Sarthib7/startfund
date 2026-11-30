@@ -6,13 +6,21 @@ import {catalogMatch} from "./domain";
 import {deliveryDay,deliveryDayMs,deliverySettings,premiumUnsubscribeUrl,type DeliverySettings} from "./premium-preferences";
 import {fundingJournalPage} from "./store";
 
-const cap=100;
+const defaultCap=70;
+const resendDailyCap=100;
 const paceMs=600;
 const retryWindowMs=23*60*60*1000;
 const esc=(value:string)=>value.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]??c));
 type JournalEntry=Awaited<ReturnType<typeof fundingJournalPage>>["events"][number];
 type Mail={to:string;subject:string;html:string;unsubscribe:string};
 type Send=(mail:Mail,id:string)=>Promise<number>;
+
+function dailySendCap(){
+ const configured=process.env.PREMIUM_DAILY_SEND_CAP?.trim();
+ if(!configured||!/^\d+$/.test(configured))return defaultCap;
+ const cap=Number(configured);
+ return Number.isSafeInteger(cap)&&cap<=resendDailyCap?cap:defaultCap;
+}
 
 export function premiumMailPayload(from:string,mail:Mail){
  return {from,to:[mail.to],subject:mail.subject,html:mail.html,headers:{
@@ -95,7 +103,7 @@ async function enqueue(mode:StripeMode,origin:string,now:number,deadline:number,
 }
 
 export async function runPremiumDelivery({
- clock=Date.now,send,pause=delay,limit=cap,
+ clock=Date.now,send,pause=delay,limit=resendDailyCap,
 }: {clock?:()=>number;send?:Send;pause?:(ms:number)=>Promise<unknown>;limit?:number}={}){
  const config=configuration();
  if(!config)return {state:"unconfigured" as const};
@@ -107,7 +115,7 @@ export async function runPremiumDelivery({
  if(!lock)return {state:"busy" as const};
  try{
   const queued=await enqueue(config.mode,config.origin,start,Math.min(deadline,start+60_000),clock);
-  const budget=Math.min(cap,Math.max(0,Math.floor(limit)));
+  const budget=Math.min(dailySendCap(),Math.max(0,Math.floor(limit)));
   let sent=0,failed=0,attempted=0,rateLimited=false;
   const pending=await store.all(`SELECT id FROM premium_delivery_outbox WHERE state='pending'
    ORDER BY created_at,id LIMIT 500`);

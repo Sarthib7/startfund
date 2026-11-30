@@ -26,6 +26,7 @@ process.env.STRIPE_WEBHOOK_SECRET="whsec_mock";
 process.env.STRIPE_PRICE_ID="price_pro";
 process.env.STRIPE_PREMIUM_PRICE_ID="price_premium";
 process.env.CRON_SECRET="test-cron-secret";
+delete process.env.PREMIUM_DAILY_SEND_CAP;
 
 async function account(name:string,premium:boolean){
  const email=name+"@example.test";
@@ -134,7 +135,7 @@ test("daily job filters the journal and entitlement, queues excess, and resumes 
  await savePremiumPreferences(premium.id,{...settings,weeklyDigest:false,alertFrequency:"off"});
 });
 
-test("cron rejects missing credentials and the real daily cap leaves the 101st delivery queued",async()=>{
+test("cron rejects missing credentials and the default and configured daily caps leave excess queued",async t=>{
  const owner=await account("quota-premium",true);
  const runUrl=origin+"/api/cron/premium-delivery";
  assert.equal((await cron(new Request(runUrl))).status,401);
@@ -143,7 +144,7 @@ test("cron rejects missing credentials and the real daily cap leaves the 101st d
  await savePremiumPreferences(owner.id,settings,today);
  const store=await db();
  const [{revision}]=await store.all("SELECT revision FROM premium_delivery_preferences WHERE account_id=?",owner.id);
- await store.batch(Array.from({length:101},(_,i)=>({
+ await store.batch(Array.from({length:72},(_,i)=>({
   sql:`INSERT INTO premium_delivery_outbox (id,account_id,kind,revision,recipient,subject,html,unsubscribe_url,created_at)
    VALUES (?,?,'alert',?,?,'Test','Test','https://example.test/unsubscribe',?)`,
   args:[`quota-${i}`,owner.id,String(revision),owner.email,today],
@@ -153,15 +154,21 @@ test("cron rejects missing credentials and the real daily cap leaves the 101st d
  const run=()=>runPremiumDelivery({clock:()=>today,pause:fast,send});
  const [a,b]=await Promise.all([run(),run()]);
  assert.deepEqual([a.state,b.state].sort(),["busy","ran"]);
- assert.equal(ids.size,100);
+ assert.equal(ids.size,70);
  assert.equal((await run()).attempted,0);
  const pending=await store.all("SELECT id FROM premium_delivery_outbox WHERE account_id=? AND state='pending'",owner.id);
- assert.equal(pending.length,1);
+ assert.equal(pending.length,2);
+ t.after(()=>{delete process.env.PREMIUM_DAILY_SEND_CAP;});
+ process.env.PREMIUM_DAILY_SEND_CAP="1";
  const limited=await runPremiumDelivery({clock:()=>today+deliveryDayMs,pause:fast,send:async()=>429});
  assert.equal(limited.rateLimited,true);
- assert.equal((await store.all("SELECT first_attempt_at FROM premium_delivery_outbox WHERE id=?",String(pending[0].id)))[0].first_attempt_at,null);
+ assert.ok((await store.all("SELECT first_attempt_at FROM premium_delivery_outbox WHERE account_id=? AND state='pending'",owner.id))
+  .every(row=>row.first_attempt_at===null));
  assert.equal((await runPremiumDelivery({clock:()=>today+2*deliveryDayMs,pause:fast,send})).sent,1);
- assert.equal(ids.size,101);
+ assert.equal((await runPremiumDelivery({clock:()=>today+2*deliveryDayMs,pause:fast,send})).attempted,0);
+ assert.equal(ids.size,71);
+ assert.equal((await runPremiumDelivery({clock:()=>today+3*deliveryDayMs,pause:fast,send})).sent,1);
+ assert.equal(ids.size,72);
  await savePremiumPreferences(owner.id,{...settings,weeklyDigest:false,alertFrequency:"off"});
 });
 
