@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {createElement} from "react";
+import {renderToStaticMarkup} from "react-dom/server";
+import {ExploreDate} from "../app/catalog/results-ui";
 import {matchesCatalogFilters,parseCatalogQuery} from "../lib/catalog-input";
 import type {Match} from "../lib/domain";
 import {visibleCatalog,visibleRadar} from "../lib/visibility";
@@ -7,6 +10,12 @@ import {visibleCatalog,visibleRadar} from "../lib/visibility";
 const asOf="2030-04-01T12:00:00.000Z";
 const tender:Match={id:"1",title:"Energy retrofit",region:"EU",countries:["DE"],status:"Open",kind:"Tender",source:"TED",
  url:"https://example.com",amount:80000,currency:"EUR",deadline:"2030-04-08",eligibility:null,fetchedAt:asOf,score:85,reason:"Relevant"};
+
+test("Explore shows the time and zone for a deadline that crosses the UTC date boundary",()=>{
+ const render=(value:string)=>renderToStaticMarkup(createElement(ExploreDate,{value}));
+ assert.match(render("2030-11-29T23:59:00-08:00"),/Nov 30, 2030, 7:59:00 AM UTC/);
+ assert.match(render("2030-11-29"),/>2030-11-29<\/time>/);
+});
 
 test("Explore combines filters without mislabeling tender countries, deadlines, or currencies",()=>{
  const params=new URLSearchParams("kind=Tender&region=DE&deadline=week&amount=mid&currency=EUR");
