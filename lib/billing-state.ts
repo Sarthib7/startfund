@@ -9,9 +9,10 @@ export function billingConfig(){
  const webhookSecret=process.env.STRIPE_WEBHOOK_SECRET?.trim();
  const pro=process.env.STRIPE_PRICE_ID?.trim();
  const premium=process.env.STRIPE_PREMIUM_PRICE_ID?.trim();
+ const portalConfiguration=process.env.STRIPE_PORTAL_CONFIGURATION_ID?.trim();
  const mode=secretKey?.match(/^(?:sk|rk)_(test|live)_./)?.[1] as StripeMode|undefined;
  return secretKey&&mode&&webhookSecret&&pro&&pro!==premium?
-  {secretKey,mode,webhookSecret,prices:{Pro:pro,Premium:premium}}:null;
+  {secretKey,mode,webhookSecret,prices:{Pro:pro,Premium:premium},...(portalConfiguration?{portalConfiguration}:{})}:null;
 }
 
 const entitlement="s.status IN ('active','trialing')";

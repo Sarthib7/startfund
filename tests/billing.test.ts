@@ -47,7 +47,7 @@ function configure(key:string=config.secretKey){
  process.env.STRIPE_WEBHOOK_SECRET=config.webhookSecret;
  process.env.STRIPE_PRICE_ID=config.prices.Pro;
  process.env.STRIPE_PREMIUM_PRICE_ID=config.prices.Premium;
- return ()=>{for(const name of ["STRIPE_SECRET_KEY","STRIPE_WEBHOOK_SECRET","STRIPE_PRICE_ID","STRIPE_PREMIUM_PRICE_ID"])delete process.env[name];};
+ return ()=>{for(const name of ["STRIPE_SECRET_KEY","STRIPE_WEBHOOK_SECRET","STRIPE_PRICE_ID","STRIPE_PREMIUM_PRICE_ID","STRIPE_PORTAL_CONFIGURATION_ID"])delete process.env[name];};
 }
 const signer=new Stripe(config.secretKey).webhooks;
 function event(id:string,type:string,created:number,object:object,{valid=true,livemode=false}={}){
@@ -66,6 +66,8 @@ test("billing configuration requires a recognized Stripe mode and distinct price
   assert.equal(billingConfig(),null);
   process.env.STRIPE_SECRET_KEY="rk_live_mock";
   assert.equal(billingConfig()?.mode,"live");
+  process.env.STRIPE_PORTAL_CONFIGURATION_ID="bpc_mock";
+  assert.equal(billingConfig()?.portalConfiguration,"bpc_mock");
   process.env.STRIPE_PREMIUM_PRICE_ID=config.prices.Pro;
   assert.equal(billingConfig(),null);
  }finally{cleanup();}
@@ -101,11 +103,11 @@ test("signed accounts own Checkout, plan changes, recovery across browsers, and 
    async retrieve(id:string){retrievals++;return {id,livemode:false,customer:"cus_mock",status:subscriptionStatus,items:{data:[{price:{id:priceId}}]}};},
   },
   billingPortal:{sessions:{async create(input:Stripe.BillingPortal.SessionCreateParams){
-   assert.deepEqual(input,{customer:"cus_mock",return_url:`${origin}/pricing?billing=portal`});
+   assert.deepEqual(input,{customer:"cus_mock",return_url:`${origin}/pricing?billing=portal`,configuration:"bpc_mock"});
    return {url:"https://billing.stripe.test/manage"};
   }}},
  } as unknown as Stripe;
- const handlers=billingHandlers(config,stripe);
+ const handlers=billingHandlers({...config,portalConfiguration:"bpc_mock"},stripe);
  const call=(action:"checkout"|"confirm"|"portal"|"restore"|"claim",cookie?:string,body:object={})=>handlers.browser(request(action,cookie,body),action);
  const crossOrigin=request("checkout",first.cookie);
  crossOrigin.headers.set("origin","https://outside.example");

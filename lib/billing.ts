@@ -119,7 +119,8 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
      const key=await claimProKey(mode,id,rotate);
      return key?json({key}):json({error:rotate?"Couldn’t replace your Pro API key. Check your billing status and try again.":"A Pro API key has already been issued."},409);
     }
-    const portal=await stripe.billingPortal.sessions.create({customer:account.customer,return_url:`${siteOrigin(request)}/pricing?billing=portal`});
+    const portal=await stripe.billingPortal.sessions.create({customer:account.customer,return_url:`${siteOrigin(request)}/pricing?billing=portal`,
+     ...(config.portalConfiguration?{configuration:config.portalConfiguration}:{})});
     return json({url:portal.url});
    }catch{
     return failed();
