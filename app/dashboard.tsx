@@ -33,6 +33,7 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
  const [prompt,setPrompt]=useState(""),[looking,setLooking]=useState(false),[turns,setTurns]=useState<{question:string;answer:string}[]>([]);
  const [selected,setSelected]=useState<Match|null>(null),[draft,setDraft]=useState<Draft|null>(null),[draftError,setDraftError]=useState(""),[copy,setCopy]=useState("");
  const [digest,setDigest]=useState(false),[digestEligible,setDigestEligible]=useState<boolean|null>(null);
+ const [digestPending,setDigestPending]=useState(false),[digestBusy,setDigestBusy]=useState(false),[digestError,setDigestError]=useState("");
  const resultsRef=useRef<HTMLElement>(null),digestRef=useRef<HTMLElement>(null),companyRef=useRef<HTMLInputElement>(null);
  const lastListing=useRef<Match|null>(null);
  const setupRef=useRef<HTMLElement>(null);
@@ -46,11 +47,22 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
  useEffect(()=>{
   if(!digest)return;
   scrollTo(digestRef.current);
-  const refresh=()=>fetch("/api/digest").then(r=>r.json()).then(data=>setDigestEligible(data.eligible===true)).catch(()=>{});
+  const refresh=()=>fetch("/api/digest").then(r=>r.json()).then(data=>{
+   setDigestEligible(data.eligible===true);setDigestPending(data.pending===true);
+  }).catch(()=>{});
   void refresh();
   window.addEventListener("focus",refresh);
   return ()=>window.removeEventListener("focus",refresh);
  },[digest]);
+ async function cancelDigest(){
+  setDigestBusy(true);setDigestError("");
+  try{
+   const response=await fetch("/api/digest",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"unsubscribe"})});
+   if(!response.ok)throw new Error();
+   setDigestPending(false);
+  }catch{setDigestError("Couldn’t cancel the request. Try again.");}
+  finally{setDigestBusy(false);}
+ }
  useEffect(()=>{
   if(!selected)return;
   const controller=new AbortController();
@@ -171,6 +183,8 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
    {digest&&<section className="panel detail" ref={digestRef} tabIndex={-1} aria-label="Newsletter and alerts"><h2>Newsletter and alerts</h2>
     <p aria-live="polite">{digestEligible===null?"Checking plan…":digestEligible?"Your Premium plan includes delivery when it launches.":"Newsletter and alerts are included with Premium."}</p>
     {digestEligible===false&&<Link href="/pricing">View Premium ↗</Link>}
+    {digestPending&&<div className="action-strip"><span className="muted">Check your inbox to confirm</span><button className="secondary" disabled={digestBusy} onClick={()=>void cancelDigest()}>Cancel request</button></div>}
+    {digestError&&<p className="error" role="alert">{digestError}</p>}
     {digestEligible===true&&<iframe title="Weekly radar preview" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={digestHtml(saved,radar)}/>}
    </section>}
    {selected&&<div className="modal" onClick={()=>setSelected(null)}><section className="panel detail dialog" role="dialog" aria-modal="true" aria-labelledby="listing" onClick={e=>e.stopPropagation()} onKeyDown={e=>{if(e.key==="Escape")setSelected(null);}}>

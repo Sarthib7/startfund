@@ -1,4 +1,5 @@
-import { confirmSubscription, removeSubscription, unsubscribeDigest } from "../../../lib/store";
+import { radarProfileId } from "../../../lib/accounts";
+import { confirmSubscription, digestSubscription, removeSubscription, unsubscribeDigest } from "../../../lib/store";
 import { usageIdentity } from "../../../lib/usage";
 
 const tokenPattern=/^[a-f0-9]{64}$/;
@@ -17,7 +18,9 @@ export async function GET(request:Request) {
     page("Unsubscribe from the weekly digest","Unsubscribe");
   const identity=await usageIdentity(request);
   const eligible=Boolean(identity?.accountId&&identity.plan==="Premium");
-  return Response.json({eligible,available:false},{headers:{"cache-control":"no-store"}});
+  const profile=radarProfileId(request.headers,identity?.accountId);
+  const pending=profile&&await digestSubscription(profile)==="pending";
+  return Response.json({eligible,available:false,...(pending?{pending:true}:{})},{headers:{"cache-control":"no-store"}});
 }
 export async function POST(request:Request) {
   if (request.headers.get("sec-fetch-site")==="cross-site") return new Response(null,{status:403});
@@ -29,8 +32,9 @@ export async function POST(request:Request) {
   if (!request.headers.get("content-type")?.startsWith("application/json")) return new Response(null,{status:415});
   const identity=await usageIdentity(request);
   const input=await request.json().catch(()=>null);
-  if (input?.action==="unsubscribe"&&identity?.accountId) {
-    await removeSubscription("account:"+identity.accountId);
+  const profile=radarProfileId(request.headers,identity?.accountId);
+  if (input?.action==="unsubscribe"&&profile) {
+    await removeSubscription(profile);
     return Response.json({state:"off"});
   }
   if(!identity?.accountId||identity.plan!=="Premium")return Response.json({error:"Premium is required for newsletters and funding alerts."},{status:403});

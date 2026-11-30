@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { GET,POST } from "../app/api/digest/route";
 import { demo } from "../lib/domain";
 import { confirmSubscription, digestSubscription, requestSubscription, save, saved, subscriptions, unsubscribeDigest, updateDigest } from "../lib/store";
 import { weekly } from "../lib/weekly";
@@ -49,4 +50,18 @@ test("saving an allowlisted email and requesting confirmation do not enable week
  assert.equal(await unsubscribeDigest(unsubscribe),true);
  await weekly();
  assert.equal(fetchMock.mock.callCount(),0);
+});
+
+test("legacy profiles can cancel pending digest requests without Premium",async()=>{
+ const id=randomUUID(),email="legacy@example.com",token="c".repeat(64);
+ await save(id,{...demo,email},{matches:[],warnings:[],scannedAt:"2026-11-25T12:00:00Z"});
+ assert.equal(await requestSubscription(id,email,token,"d".repeat(64)),true);
+ const url="https://example.com/api/digest",headers={cookie:`startfund-profile=${id}`};
+ assert.deepEqual(await (await GET(new Request(url,{headers}))).json(),{eligible:false,available:false,pending:true});
+ const cancel=(cookie?:string)=>new Request(url,{method:"POST",headers:{"content-type":"application/json",...(cookie?{cookie}:{})},
+  body:JSON.stringify({action:"unsubscribe"})});
+ assert.equal((await POST(cancel())).status,403);
+ assert.deepEqual(await (await POST(cancel(headers.cookie))).json(),{state:"off"});
+ assert.equal(await confirmSubscription(token),false);
+ assert.deepEqual(await (await GET(new Request(url,{headers}))).json(),{eligible:false,available:false});
 });
