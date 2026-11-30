@@ -313,8 +313,8 @@ export async function requestSubscription(id:string,email:string,token:string,un
 export async function confirmSubscription(token:string) {
   return (await (await db()).run("UPDATE digest_subscriptions SET confirmed=? WHERE confirmation=? AND expires>? AND confirmed IS NULL",Date.now(),tokenHash(token),Date.now()))>0;
 }
-export async function removeSubscription(id:string) {
-  await (await db()).run("DELETE FROM digest_subscriptions WHERE profile_id=?",id);
+export async function cancelPendingSubscription(id:string) {
+  return (await (await db()).run("DELETE FROM digest_subscriptions WHERE profile_id=? AND confirmed IS NULL AND expires>?",id,Date.now()))>0;
 }
 export async function unsubscribeDigest(token:string) {
   return (await (await db()).run("DELETE FROM digest_subscriptions WHERE unsubscribe=?",token))>0;

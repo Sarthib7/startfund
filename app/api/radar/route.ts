@@ -10,11 +10,11 @@ export async function POST(request:Request){
  const profile=profileSchema.safeParse(raw);
  if(!profile.success) return NextResponse.json({error:"Check your startup profile and select at least one need."},{status:400});
  return withUsage(request,"scan","scan",async identity=>{
-  const id=radarProfileId(request.headers,identity.actor)??randomUUID();
+  const id=radarProfileId(request.headers,identity.accountId)??randomUUID();
   const result={...await completedRadar(profile.data,identity.actor),scanId:randomUUID()};
   await save(id,profile.data,result);
   const response=NextResponse.json(result);
-  if(!identity.actor.startsWith("account:"))
+  if(!identity.accountId)
    response.cookies.set(profileCookie,id,{httpOnly:true,sameSite:"lax",path:"/",secure:request.headers.get("x-forwarded-proto")==="https" || new URL(request.url).protocol==="https:",maxAge:60*60*24*90});
   return response;
  });

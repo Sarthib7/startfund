@@ -1,6 +1,6 @@
 import {createHash,createHmac,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
 import {isIP} from "node:net";
-import {billingAccount,billingConfig,currentProKeyHash,proKeyHash,visitorForProKey} from "./billing-state";
+import {billingAccount,billingConfig,billingKeyIdentity} from "./billing-state";
 import {db} from "./database";
 import {plans} from "./plans";
 
@@ -9,7 +9,7 @@ const burstMs=60_000;
 const burst={scan:3,draft:5,lookup:4,assistant:8,agent:8,agent_updates:8,catalog:30,share:3,submission:2,checkout:3,auth:3} as const;
 const visitorCookie="startfund-visitor";
 type Action=keyof typeof burst;
-type Identity={actor:string;ip:string;plan:keyof typeof plans;cookie?:string;visitor?:string};
+type Identity={actor:string;ip:string;plan:keyof typeof plans;cookie?:string;accountId?:string};
 type Bucket="daily"|"burst"|"network"|"global";
 type Decision={allowed:true}|{allowed:false;bucket:Bucket;retryAfter:number};
 const digest=(value:string)=>createHash("sha256").update(value).digest();
@@ -28,37 +28,22 @@ export function usageSecret(){
 const bearer=(request:Request)=>request.headers.get("authorization")?.match(/^Bearer ([^\s]+)$/i)?.[1];
 const visitorMatch=(cookies:string|null)=>cookies?.match(/(?:^|;\s*)startfund-visitor=([a-f0-9-]{36})\.([\w-]{43})(?:\.r\.([a-f0-9-]{36}))?(?:;|$)/);
 const ownerSignature=(secret:string,id:string)=>mac(secret,"visitor:"+id);
-const restoredSignature=(secret:string,id:string,keyHash:string,nonce:string)=>mac(secret,"restored-visitor:"+id+":"+keyHash+":"+nonce);
+function ownerVisitorId(request:Request,secret:string){
+ const value=visitorMatch(request.headers.get("cookie"));
+ if(value&&!value[3]&&sameSecret(value[2],ownerSignature(secret,value[1])))return value[1];
+}
+export async function legacyOwnerVisitor(request:Request){
+ return ownerVisitorId(request,await usageSecret());
+}
 function signedVisitorCookie(request:Request,value:string){
  const secure=new URL(request.url).protocol==="https:"?"; Secure":"";
  return `${visitorCookie}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=7776000${secure}`;
 }
-export async function ownerVisitorCookie(request:Request,id:string){
- return signedVisitorCookie(request,`${id}.${ownerSignature(await usageSecret(),id)}`);
-}
-export function checkoutBrowserProof(cookies:string|null){
- const value=visitorMatch(cookies);
- return value?digest(value[2]).toString("hex"):null;
-}
-export async function restoreVisitorCookie(request:Request,id:string,key:string){
- const nonce=randomUUID();
- return signedVisitorCookie(request,`${id}.${restoredSignature(await usageSecret(),id,proKeyHash(key),nonce)}.r.${nonce}`);
-}
-async function readVisitor(request:Request,secret:string){
- const value=visitorMatch(request.headers.get("cookie"));
- if(value){
-  const [,id,signature,nonce]=value;
-  if(!nonce&&sameSecret(signature,ownerSignature(secret,id)))return {id,restored:false};
-  if(nonce){
-   const keyHash=await currentProKeyHash(id);
-   if(keyHash&&sameSecret(signature,restoredSignature(secret,id,keyHash,nonce)))return {id,restored:true};
-  }
- }
+function readVisitor(request:Request,secret:string){
+ const owner=ownerVisitorId(request,secret);
+ if(owner)return {id:owner};
  const id=randomUUID();
- return {id,cookie:signedVisitorCookie(request,`${id}.${ownerSignature(secret,id)}`),restored:false};
-}
-export async function browserVisitor(request:Request){
- return readVisitor(request,await usageSecret());
+ return {id,cookie:signedVisitorCookie(request,`${id}.${ownerSignature(secret,id)}`)};
 }
 function networkIdentity(request:Request,secret:string){
  const forwarded=process.env.VERCEL==="1"?request.headers.get("x-vercel-forwarded-for")?.split(",")[0].trim():undefined;
@@ -67,19 +52,22 @@ function networkIdentity(request:Request,secret:string){
 export async function usageIdentity(request:Request,serviceKey?:string):Promise<Identity|null>{
  const supplied=bearer(request);
  const configured=supplied&&process.env.RADAR_API_KEYS?.split(",").map(key=>key.trim()).some(key=>key.length>=24&&sameSecret(key,supplied));
- const stripeEnabled=Boolean(billingConfig());
- const paidVisitor=supplied&&!configured&&stripeEnabled?await visitorForProKey(supplied):null;
- if(supplied&&!configured&&!paidVisitor)return null;
+ const billing=billingConfig();
+ const paid=supplied&&!configured&&billing?await billingKeyIdentity(billing.mode,supplied):null;
+ if(supplied&&!configured&&!paid)return null;
  const secret=await usageSecret();
  const ip=networkIdentity(request,secret);
- if(paidVisitor&&!serviceKey)return {actor:"visitor:"+paidVisitor,ip,plan:"Pro"};
+ if(paid&&!serviceKey)return {...paid,ip};
  const key=serviceKey??supplied;
  if(key)return {actor:"key:"+mac(secret,"key:"+key),ip,plan:"Pro"};
- const {id,cookie}=await readVisitor(request,secret);
- const pro=stripeEnabled&&!cookie&&(await billingAccount(id))?.pro;
  const hasAccountCookie=request.headers.get("cookie")?.includes("startfund-account.");
  const account=hasAccountCookie?await (await import("./accounts")).readAccount(request.headers):null;
- return {...(account?{actor:"account:"+account.id,visitor:id}:{actor:"visitor:"+id}),ip,plan:pro?"Pro":"Free",...(cookie?{cookie}:{})};
+ if(account){
+  const plan=billing?(await billingAccount(billing.mode,account.id))?.plan??"Free":"Free";
+  return {actor:"account:"+account.id,accountId:account.id,ip,plan};
+ }
+ const {id,cookie}=readVisitor(request,secret);
+ return {actor:"visitor:"+id,ip,plan:"Free",...(cookie?{cookie}:{})};
 }
 
 function globalCap(){
@@ -110,7 +98,7 @@ function pruneUsage(day:number,store:Awaited<ReturnType<typeof db>>){
 export async function meterUsage(identity:Identity,action:Action,endpoint:string,now=Date.now(),recipient?:string):Promise<Decision>{
  const store=await db();
  const {ip,plan}=identity;
- const actor=action==="catalog"&&identity.cookie&&!identity.visitor?"network:"+ip:identity.actor;
+ const actor=action==="catalog"&&identity.cookie?"network:"+ip:identity.actor;
  const day=firstOfDay(now);
  await pruneUsage(day,store);
  const daily=action==="catalog"?0:plans[plan][action];
@@ -158,10 +146,11 @@ export function usageError(action:Action,plan:keyof typeof plans,decision:Extrac
  });
 }
 
-export async function withUsage(request:Request,action:Action,endpoint:string,handler:(identity:Identity)=>Promise<Response>,options:{proOnly?:boolean}={}){
+export async function withUsage(request:Request,action:Action,endpoint:string,handler:(identity:Identity)=>Promise<Response>,options:{proOnly?:boolean;accountOnly?:boolean}={}){
  const identity=await usageIdentity(request);
  if(!identity)return Response.json({error:"Invalid API key."},{status:401});
- if(options.proOnly&&identity.plan!=="Pro")return Response.json({error:"Pro API access required."},{status:403});
+ if(options.accountOnly&&!identity.accountId)return Response.json({error:"Sign in to continue."},{status:401});
+ if(options.proOnly&&identity.plan==="Free")return Response.json({error:"Pro or Premium API access required."},{status:403});
  const decision=await meterUsage(identity,action,request.headers.get("x-startfund-client")==="mcp"?"mcp:"+endpoint:endpoint);
  const response=!decision.allowed?usageError(action,identity.plan,decision):await handler(identity);
  if(identity.cookie)response.headers.append("Set-Cookie",identity.cookie);

@@ -10,7 +10,7 @@ export async function POST(request:Request){
  if(typeof scanId!=="string"||!/^[0-9a-f-]{36}$/.test(scanId))
   return Response.json({error:"Run a scan before sharing."},{status:400});
  return withUsage(request,"share","share",async identity=>{
-  const id=radarProfileId(request.headers,identity.actor);
+  const id=radarProfileId(request.headers,identity.accountId);
   const record=id?await saved(id):null;
   if(!record?.digest)return Response.json({error:"Run a scan before sharing."},{status:404});
   if(record.digest.scanId!==scanId)

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { BrandMark } from "./brand-mark";
 import { kinds, listingStatus, opportunityLocation, regions, selectProfileRegion, type Profile, type Radar, type Match, type Opportunity } from "../lib/domain";
@@ -9,12 +9,13 @@ import { SuggestOpportunity } from "./suggest-opportunity";
 import { MatchAnalytics } from "./match-analytics";
 import { plans } from "../lib/plans";
 import { ReportSummary } from "./report-summary";
+import { AgentAnalysis } from "./agent-analysis";
 
 type Draft={why:string;subject:string;body:string;mode:string};
 class UsageLimitError extends Error {}
 function requestError(res:Response,data:{error?:string;pricing?:string},fallback:string){
  const message=data.error??fallback;
- return res.status===429 ? new UsageLimitError(message+(data.pricing?" Pro is coming soon.":"")) : new Error(message);
+ return res.status===429 ? new UsageLimitError(message+(data.pricing?" See plans for higher limits.":"")) : new Error(message);
 }
 const names={Grant:"Grants",Tender:"Tenders",Accelerator:"Accelerators",VC:"Investors",Perks:"Free builder bundle",Growth:"Growth"} as const;
 const formatDate=(value:string)=>new Intl.DateTimeFormat("en",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"}).format(new Date(value));
@@ -22,7 +23,7 @@ const money=(value:number,m:Match)=>new Intl.NumberFormat("en",{style:"currency"
 const dueLabel=(m:Match)=>m.noticeExpires?"Next due":listingStatus(m)==="Late applications"?"On-time deadline":"Due";
 const initialClean=(p:Profile)=>selectProfileRegion({...p,name:"",description:"",sector:"",email:"",companyCountry:undefined,developerCountries:undefined,companySubdivision:undefined,developerSubdivisions:undefined,priorNihAward:undefined,plansClinicalTrial:undefined});
 
-export default function Dashboard({initialProfile,initialRadar,initialSample,initialNow}:{initialProfile:Profile;initialRadar:Radar;initialSample:boolean;initialNow:string}){
+export default function Dashboard({initialProfile,initialRadar,initialSample,initialNow,signedIn}:{initialProfile:Profile;initialRadar:Radar;initialSample:boolean;initialNow:string;signedIn:boolean}){
  const [profile,setProfile]=useState(initialProfile),[saved,setSaved]=useState(initialProfile),[radar,setRadar]=useState(initialRadar);
  const [teamCountries,setTeamCountries]=useState(initialProfile.developerCountries?.join(", ")??"");
  const [teamSubdivisions,setTeamSubdivisions]=useState(initialProfile.developerSubdivisions?.join(", ")??"");
@@ -31,8 +32,9 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
  const [bundle,setBundle]=useState<Opportunity[]|null>(null);
  const [prompt,setPrompt]=useState(""),[looking,setLooking]=useState(false),[turns,setTurns]=useState<{question:string;answer:string}[]>([]);
  const [selected,setSelected]=useState<Match|null>(null),[draft,setDraft]=useState<Draft|null>(null),[draftError,setDraftError]=useState(""),[copy,setCopy]=useState("");
- const [digest,setDigest]=useState(false),[digestState,setDigestState]=useState("off"),[digestEmail,setDigestEmail]=useState(""),
- [digestError,setDigestError]=useState(""),[digestBusy,setDigestBusy]=useState(false),[emailAvailable,setEmailAvailable]=useState<boolean|null>(null);
+ const [digest,setDigest]=useState(false),[digestEligible,setDigestEligible]=useState<boolean|null>(null);
+ const [digestPending,setDigestPending]=useState(false),[digestBusy,setDigestBusy]=useState(false),[digestError,setDigestError]=useState("");
+ const digestRefresh=useRef(0);
  const resultsRef=useRef<HTMLElement>(null),digestRef=useRef<HTMLElement>(null),companyRef=useRef<HTMLInputElement>(null);
  const lastListing=useRef<Match|null>(null);
  const setupRef=useRef<HTMLElement>(null);
@@ -43,14 +45,35 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
   setEdit(true);
   requestAnimationFrame(()=>scrollTo(setupRef.current?.querySelector<HTMLElement>(`[name="${name}"]`)??null));
  }
+ const refreshDigest=useCallback(async ()=>{
+  const refresh=++digestRefresh.current;
+  try{
+   const response=await fetch("/api/digest");
+   if(!response.ok)return;
+   const data=await response.json();
+   if(refresh===digestRefresh.current){
+    setDigestEligible(data.eligible===true);setDigestPending(data.pending===true);
+   }
+  }catch{}
+ },[]);
  useEffect(()=>{
   if(!digest)return;
   scrollTo(digestRef.current);
-  const refresh=()=>fetch("/api/digest").then(r=>r.json()).then(data=>{setDigestState(data.state);setEmailAvailable(data.available);}).catch(()=>{});
-  void refresh();
-  window.addEventListener("focus",refresh);
-  return ()=>window.removeEventListener("focus",refresh);
- },[digest]);
+  void refreshDigest();
+  window.addEventListener("focus",refreshDigest);
+  return ()=>window.removeEventListener("focus",refreshDigest);
+ },[digest,refreshDigest]);
+ async function cancelDigest(){
+  setDigestBusy(true);setDigestError("");
+  try{
+   const response=await fetch("/api/digest",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"unsubscribe"})});
+   if(!response.ok&&response.status!==409)throw new Error();
+   setDigestPending(false);
+   if(response.status===409)setDigestError("This request is no longer pending.");
+   await refreshDigest();
+  }catch{setDigestError("Couldn’t cancel the request. Try again.");}
+  finally{setDigestBusy(false);}
+ }
  useEffect(()=>{
   if(!selected)return;
   const controller=new AbortController();
@@ -105,14 +128,6 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
   }catch(e){answer=e instanceof UsageLimitError?e.message:"I couldn’t complete that request. Try again or enter your company details.";}
   finally{setTurns(previous=>[...previous.slice(-4),{question,answer}]);setLooking(false);}
  }
- async function digestAction(action:"subscribe"|"unsubscribe"){
-  setDigestBusy(true);setDigestError("");
-  try{
-   const res=await fetch("/api/digest",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,email:digestEmail})});
-   const data=await res.json();if(!res.ok)throw new Error(data.error);setDigestState(data.state);
-  }catch(e){setDigestError(e instanceof Error?e.message:"Couldn’t update the subscription.");}
-  finally{setDigestBusy(false);}
- }
  async function copyDraft(){
   if(!draft)return;
   try{await navigator.clipboard.writeText(draft.subject+"\n\n"+draft.body);setCopy("Copied");}
@@ -156,6 +171,7 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
      <p className="meta">For {saved.name} <span>·</span> Scanned {formatDate(radar.scannedAt)} UTC</p>
      {!shownBundle&&<ReportSummary score={radar.matches.length?Math.max(...radar.matches.map(m=>m.score)):null} total={radar.matches.length}/>}
      <div className="action-strip">{!sample&&radar.scanId&&<ShareControls key={radar.scanId} scanId={radar.scanId}/>}<SuggestOpportunity/></div>
+     {!sample&&radar.scanId&&radar.matches.length>0&&<AgentAnalysis key={radar.scanId} scanId={radar.scanId} hidden={Boolean(shownBundle)} signedIn={signedIn}/>}
      {!shownBundle&&<MatchAnalytics radar={radar} initialNow={initialNow}/>}
      <nav className="filters" aria-label="Filter opportunities">{(["All",...kinds] as const).map(x=><button type="button" key={x} className={filter===x?"selected":""} aria-pressed={filter===x} onClick={()=>setFilter(x)}>{x==="All"?x:names[x]}</button>)}</nav>
      {radar.warnings.length>0&&<p className="warning">{radar.warnings.join(" · ")}</p>}
@@ -175,11 +191,12 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
      {!!radar.evidence?.length&&<details><summary>Related past funding ({radar.evidence.length})</summary><ul className="fact-list">{radar.evidence.map(f=><li key={f.id}><a href={f.url} target="_blank" rel="noreferrer">{f.title} ↗</a><small>{f.source} · {f.kind} · Not open for applications</small></li>)}</ul></details>}
     </section>
    </div>
-   {digest&&<section className="panel detail" ref={digestRef} tabIndex={-1} aria-label="Digest preview"><h2>Weekly digest preview</h2><p className="muted">Top five matches · Mondays at 13:00 UTC</p>
-    <p aria-live="polite">{digestState==="subscribed"?"Subscribed":digestState==="pending"?"Check your inbox to confirm":"Not subscribed"}</p>
-    {digestState==="off"?<>{sample&&<button className="secondary" onClick={()=>editField("scan")}>Scan first</button>}{emailAvailable===false?<p className="muted">Email delivery isn’t set up yet — preview below.</p>:!sample&&emailAvailable&&<form className="ask" onSubmit={e=>{e.preventDefault();void digestAction("subscribe");}}><input aria-label="Email for weekly digest" type="email" required value={digestEmail} onChange={e=>setDigestEmail(e.target.value)} placeholder="you@company.com"/><button className="secondary" disabled={digestBusy}>Subscribe</button></form>}</>:<button className="secondary" disabled={digestBusy} onClick={()=>digestAction("unsubscribe")}>{digestState==="pending"?"Cancel request":"Unsubscribe"}</button>}
+   {digest&&<section className="panel detail" ref={digestRef} tabIndex={-1} aria-label="Newsletter and alerts"><h2>Newsletter and alerts</h2>
+    <p aria-live="polite">{digestEligible===null?"Checking plan…":digestEligible?"Your Premium plan includes delivery when it launches.":"Newsletter and alerts are included with Premium."}</p>
+    {digestEligible===false&&<Link href="/pricing">View Premium ↗</Link>}
+    {digestPending&&<div className="action-strip"><span className="muted">Check your inbox to confirm</span><button className="secondary" disabled={digestBusy} onClick={()=>void cancelDigest()}>Cancel request</button></div>}
     {digestError&&<p className="error" role="alert">{digestError}</p>}
-    <iframe title="Weekly radar email" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={digestHtml(saved,radar)}/>
+    {digestEligible===true&&<iframe title="Weekly radar preview" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={digestHtml(saved,radar)}/>}
    </section>}
    {selected&&<div className="modal" onClick={()=>setSelected(null)}><section className="panel detail dialog" role="dialog" aria-modal="true" aria-labelledby="listing" onClick={e=>e.stopPropagation()} onKeyDown={e=>{if(e.key==="Escape")setSelected(null);}}>
     <div className="result-title"><div className="section-kicker">{selected.kind} · {selected.source}</div><button autoFocus className="secondary" onClick={()=>setSelected(null)} aria-label="Close draft">Close ×</button></div>

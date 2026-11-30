@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import {useEffect,useState,type FormEvent} from "react";
+import type {Plan} from "../../lib/plans";
 import {shouldRetryBillingStatus} from "./billing-refresh";
 
-type BillingStatus={enabled:boolean;pro:boolean;issued:boolean;customer:boolean;restored?:boolean};
+type BillingStatus={enabled:boolean;signedIn:boolean;plan:Plan;pro:boolean;issued:boolean;customer:boolean;premiumEnabled:boolean;legacyRestore:boolean};
 const statusError="Could not check billing status. Try refreshing this page.";
 
 export function BillingControls({success=false}:{success?:boolean}){
@@ -98,24 +99,27 @@ export function BillingControls({success=false}:{success?:boolean}){
   {!status&&!error&&<p className="muted" role="status">Checking billing status…</p>}
   {status&&!status.enabled&&<p className="badge">Coming soon</p>}
   {status?.enabled&&<>
-   {status.pro?<p className="badge" role="status">Pro is active</p>:
-    success?<p className="muted" role="status">{waiting?"Waiting for Stripe to confirm your subscription…":"Pro hasn’t been confirmed on this device yet. Check again or restore using your existing key."}</p>:null}
-   {key&&<label>Save this Pro API key now. It won’t be shown again.
+   {!status.signedIn?<Link href="/login?next=/pricing" className="primary nav-link">Sign in to manage billing ↗</Link>:null}
+   {status.pro?<p className="badge" role="status">{status.plan} is active</p>:
+    success&&status.signedIn?<p className="muted" role="status">{waiting?"Waiting for Stripe to confirm your subscription…":"Your subscription hasn’t been confirmed yet."}</p>:null}
+   {key&&<label>Save this API key now. It won’t be shown again.
     <input type="text" value={key} readOnly onFocus={event=>event.currentTarget.select()}/>
    </label>}
-   {status.pro&&status.issued&&!key&&<p className="muted">{status.restored?"To replace the key, use the browser you used for Checkout.":"Replacing your key invalidates the old key and signs out browsers restored with it."}</p>}
+   {status.pro&&status.issued&&!key&&<p className="muted">Replacing your API key invalidates the old key.</p>}
    <div className="action-strip">
-    {!success&&!status.pro&&<button className="primary" disabled={busy} onClick={()=>void act("checkout")}>Upgrade to Pro ↗</button>}
-    {success&&!status.pro&&!waiting&&<button className="secondary" onClick={()=>{setWaiting(true);setAttempt(previous=>previous+1);}}>Check again</button>}
-    {status.pro&&!status.restored&&!status.issued&&<button className="primary" disabled={busy} onClick={()=>void act("claim")}>Show my Pro API key</button>}
-    {status.pro&&!status.restored&&status.issued&&!key&&<button className="secondary" disabled={busy} onClick={()=>void act("claim",{rotate:true})}>Replace Pro API key</button>}
+    {!success&&status.signedIn&&!status.pro&&<button className="primary" disabled={busy} onClick={()=>void act("checkout",{plan:"Pro"})}>Upgrade to Pro ↗</button>}
+    {!success&&status.signedIn&&!status.pro&&status.premiumEnabled&&<button className="primary" disabled={busy} onClick={()=>void act("checkout",{plan:"Premium"})}>Upgrade to Premium ↗</button>}
+    {success&&status.signedIn&&!status.pro&&!waiting&&<button className="secondary" onClick={()=>{setWaiting(true);setAttempt(previous=>previous+1);}}>Check again</button>}
+    {status.pro&&!status.issued&&<button className="primary" disabled={busy} onClick={()=>void act("claim")}>Show my API key</button>}
+    {status.pro&&status.issued&&!key&&<button className="secondary" disabled={busy} onClick={()=>void act("claim",{rotate:true})}>Replace API key</button>}
     {status.customer&&<button className="secondary" disabled={busy} onClick={()=>void act("portal")}>Manage billing ↗</button>}
-    {!status.pro&&<button className="secondary" aria-expanded={restore} onClick={()=>setRestore(!restore)}>Restore Pro</button>}
+    {status.signedIn&&status.legacyRestore&&<button className="secondary" aria-expanded={restore} onClick={()=>setRestore(!restore)}>Restore a test subscription</button>}
     {success&&status.pro&&<Link className="secondary nav-link pricing-link" href="/app">Open funding radar ↗</Link>}
    </div>
    {restore&&<form onSubmit={restorePro}>
-    <label>Pro API key<input name="proKey" type="password" required maxLength={50} autoComplete="off"/></label>
-    <button className="secondary" disabled={busy}>Restore on this device</button>
+    <label>Legacy Pro key<input name="proKey" type="password" required maxLength={50} autoComplete="off"/></label>
+    <button className="secondary" disabled={busy}>Attach to my account</button>
+    <button className="secondary" type="button" disabled={busy} onClick={()=>void act("restore")}>Restore from original browser instead</button>
    </form>}
   </>}
   {error&&<p className="error" role="alert">{error}</p>}

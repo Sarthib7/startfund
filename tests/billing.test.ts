@@ -1,47 +1,93 @@
 import assert from "node:assert/strict";
-import {createHash} from "node:crypto";
+import {randomUUID} from "node:crypto";
 import test from "node:test";
 import Stripe from "stripe";
+import {POST as verifyLink} from "../app/api/auth/magic-link/verify/route";
+import {GET as digestStatus,POST as digestAction} from "../app/api/digest/route";
+import {issueAccountLink,readAccount,takeCapturedAccountLink} from "../lib/accounts";
+import {handleAnalysis} from "../lib/analysis";
+import {createBetaInvite} from "../lib/beta-auth";
 import {billingHandlers} from "../lib/billing";
-import {billingAccount,billingConfig} from "../lib/billing-state";
+import {billingSchema} from "../lib/billing-schema";
+import {billingAccount,billingConfig,proKeyHash,recordBillingEvent,rememberBillingCustomer} from "../lib/billing-state";
 import {db} from "../lib/database";
+import {demo,type Match} from "../lib/domain";
+import {save} from "../lib/store";
 import {meterUsage,usageIdentity} from "../lib/usage";
 
-process.env.RADAR_DB_PATH=":memory:";
 const origin="https://startfund.example";
-const config={secretKey:"sk_test_mock",webhookSecret:"whsec_mock",priceId:"price_mock"};
-const request=(action:string,cookie?:string,body:object={})=>new Request(`${origin}/api/billing/${action}`,{
- method:"POST",headers:{"Content-Type":"application/json","Origin":origin,...(cookie?{Cookie:cookie}:{})},body:JSON.stringify(body),
-});
-const statusRequest=(cookie?:string)=>new Request(`${origin}/api/billing/status`,{headers:cookie?{Cookie:cookie}:{}});
+const config={secretKey:"sk_test_mock",mode:"test",webhookSecret:"whsec_mock",prices:{Pro:"price_pro",Premium:"price_premium"}} as const;
+const live={...config,secretKey:"sk_live_mock",mode:"live"} as const;
+process.env.RADAR_DB_PATH=":memory:";
+process.env.BETTER_AUTH_URL=origin;
+process.env.BETTER_AUTH_SECRET="test-only-better-auth-secret-with-32-bytes";
+process.env.REGISTRATION_MODE="open";
 
-test("Stripe is disabled unless all billing settings are configured",async()=>{
+const request=(action:string,cookie?:string,body:object={})=>new Request(`${origin}/api/billing/${action}`,{
+ method:"POST",headers:{"Content-Type":"application/json",Origin:origin,...(cookie?{Cookie:cookie}:{})},body:JSON.stringify(body),
+});
+const browser=(cookie?:string)=>new Request(origin,{headers:cookie?{Cookie:cookie}:{}});
+const bearer=(key:string)=>new Request(origin,{headers:{Authorization:"Bearer "+key}});
+async function session(email:string,code?:string){
+ assert.equal(await issueAccountLink({email,code},new Headers()),"accepted");
+ const link=takeCapturedAccountLink(email);
+ assert.ok(link);
+ const response=await verifyLink(new Request(origin+"/api/auth/magic-link/verify",{
+  method:"POST",headers:{origin},body:new URLSearchParams({token:new URL(link).searchParams.get("token")!}),
+ }));
+ const cookie=response.headers.getSetCookie().find(x=>x.includes("startfund-account.session_token="))?.split(";")[0];
+ assert.ok(cookie);
+ const user=await readAccount(browser(cookie).headers);
+ assert.ok(user);
+ return {cookie,id:user.id};
+}
+function configure(key:string=config.secretKey){
+ process.env.STRIPE_SECRET_KEY=key;
+ process.env.STRIPE_WEBHOOK_SECRET=config.webhookSecret;
+ process.env.STRIPE_PRICE_ID=config.prices.Pro;
+ process.env.STRIPE_PREMIUM_PRICE_ID=config.prices.Premium;
+ return ()=>{for(const name of ["STRIPE_SECRET_KEY","STRIPE_WEBHOOK_SECRET","STRIPE_PRICE_ID","STRIPE_PREMIUM_PRICE_ID"])delete process.env[name];};
+}
+const signer=new Stripe(config.secretKey).webhooks;
+function event(id:string,type:string,created:number,object:object,{valid=true,livemode=false}={}){
+ const payload=JSON.stringify({id,type,created,livemode,data:{object}});
+ const signature=signer.generateTestHeaderString({payload,secret:valid?config.webhookSecret:"whsec_invalid"});
+ return new Request(`${origin}/api/billing/webhook`,{method:"POST",headers:{"stripe-signature":signature},body:payload});
+}
+
+test("billing configuration requires a recognized Stripe mode and distinct prices",async()=>{
  assert.equal(billingConfig(),null);
  assert.equal((await billingHandlers().browser(request("checkout"),"checkout")).status,503);
  assert.equal((await billingHandlers().webhook(request("webhook"))).status,503);
- assert.deepEqual(await (await billingHandlers().status(statusRequest())).json(),{enabled:false,pro:false,issued:false,customer:false});
- process.env.STRIPE_SECRET_KEY=config.secretKey;
- try{assert.equal(billingConfig(),null);}
- finally{delete process.env.STRIPE_SECRET_KEY;}
+ assert.deepEqual(await (await billingHandlers().status(browser())).json(),{enabled:false,plan:"Free",pro:false,issued:false,customer:false});
+ const cleanup=configure("pk_test_not_a_secret");
+ try{
+  assert.equal(billingConfig(),null);
+  process.env.STRIPE_SECRET_KEY="rk_live_mock";
+  assert.equal(billingConfig()?.mode,"live");
+  process.env.STRIPE_PREMIUM_PRICE_ID=config.prices.Pro;
+  assert.equal(billingConfig(),null);
+ }finally{cleanup();}
 });
 
-test("signed Stripe events drive shared Pro quotas, one-time recovery, and Portal",async t=>{
- const previousProductionHost=process.env.VERCEL_PROJECT_PRODUCTION_URL;
- process.env.VERCEL_PROJECT_PRODUCTION_URL="canonical.startfund.example";
- process.env.STRIPE_SECRET_KEY=config.secretKey;
- process.env.STRIPE_WEBHOOK_SECRET=config.webhookSecret;
- process.env.STRIPE_PRICE_ID=config.priceId;
- const signer=new Stripe(config.secretKey).webhooks;
+test("signed accounts own Checkout, plan changes, recovery across browsers, and Portal",async t=>{
+ t.after(configure());
+ const first=await session("billing@example.test"), second=await session("billing@example.test"), other=await session("other@example.test");
  let checkout:Stripe.Checkout.SessionCreateParams|undefined;
- let customerCreates=0,retrievals=0,subscriptionStatus="trialing";
- let unitAmount=900;
- let latestSession:{id:string;status:string;url:string|null;metadata?:Stripe.MetadataParam|null}|undefined;
+ let customerCreates=0,retrievals=0,subscriptionStatus="trialing",unitAmount=999;
+ let priceId:string=config.prices.Pro;
+ let latestSession:Partial<Stripe.Checkout.Session>|undefined;
  let confirmedSession:Partial<Stripe.Checkout.Session>|undefined;
  const checkoutKeys:(string|undefined)[]=[];
  const stripe={
   webhooks:signer,
-  customers:{async create(){customerCreates++;return {id:"cus_mock"};}},
-  prices:{async retrieve(){return {active:true,currency:"usd",unit_amount:unitAmount,recurring:{interval:"month",interval_count:1}};}},
+  customers:{async create(input:Stripe.CustomerCreateParams){
+   customerCreates++;
+   assert.ok(input.metadata);
+   assert.equal(input.metadata.startfund_account,first.id);
+   return {id:"cus_mock"};
+  }},
+  prices:{async retrieve(id:string){assert.equal(id,priceId);return {active:true,livemode:false,currency:"usd",unit_amount:unitAmount,recurring:{interval:"month",interval_count:1}};}},
   checkout:{sessions:{
    async list(){return {data:latestSession?[latestSession]:[]};},
    async retrieve(id:string){assert.equal(id,"cs_test_recovered");return confirmedSession;},
@@ -51,7 +97,7 @@ test("signed Stripe events drive shared Pro quotas, one-time recovery, and Porta
   }},
   subscriptions:{
    async list(){return {data:[],has_more:false};},
-   async retrieve(id:string){retrievals++;return {id,customer:"cus_mock",status:subscriptionStatus,items:{data:[{price:{id:config.priceId}}]}};},
+   async retrieve(id:string){retrievals++;return {id,livemode:false,customer:"cus_mock",status:subscriptionStatus,items:{data:[{price:{id:priceId}}]}};},
   },
   billingPortal:{sessions:{async create(input:Stripe.BillingPortal.SessionCreateParams){
    assert.deepEqual(input,{customer:"cus_mock",return_url:`${origin}/pricing?billing=portal`});
@@ -59,160 +105,244 @@ test("signed Stripe events drive shared Pro quotas, one-time recovery, and Porta
   }}},
  } as unknown as Stripe;
  const handlers=billingHandlers(config,stripe);
- const event=(id:string,type:string,created:number,object:object,valid=true)=>{
-  const payload=JSON.stringify({id,type,created,data:{object}});
-  const signature=signer.generateTestHeaderString({payload,secret:valid?config.webhookSecret:"whsec_invalid"});
-  return new Request(`${origin}/api/billing/webhook`,{method:"POST",headers:{"stripe-signature":signature},body:payload});
+ const call=(action:"checkout"|"confirm"|"portal"|"restore"|"claim",cookie?:string,body:object={})=>handlers.browser(request(action,cookie,body),action);
+ const crossOrigin=request("checkout",first.cookie);
+ crossOrigin.headers.set("origin","https://outside.example");
+ assert.equal((await handlers.browser(crossOrigin,"checkout")).status,403);
+ assert.equal((await call("checkout")).status,401);
+ assert.equal((await call("portal")).status,401);
+ assert.equal((await call("checkout",first.cookie)).status,502);
+ assert.equal(customerCreates,0);
+ unitAmount=900;
+ const checkoutResponse=await call("checkout",first.cookie);
+ assert.deepEqual(await checkoutResponse.json(),{url:"https://checkout.stripe.test/start"});
+ assert.equal(checkoutResponse.headers.has("set-cookie"),false);
+ assert.deepEqual(checkout,{mode:"subscription",customer:"cus_mock",client_reference_id:first.id,
+  line_items:[{price:priceId,quantity:1}],metadata:{startfund_price:priceId},
+  success_url:`${origin}/pricing/success?session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${origin}/pricing`});
+ latestSession={id:"cs_mock",status:"open",url:"https://checkout.stripe.test/reuse",client_reference_id:first.id,metadata:{startfund_price:priceId}};
+ assert.deepEqual(await (await call("checkout",second.cookie)).json(),{url:"https://checkout.stripe.test/reuse"});
+ assert.deepEqual(checkoutKeys,["startfund-checkout-test-cus_mock-first"]);
+ assert.equal(customerCreates,1);
+ assert.equal((await usageIdentity(browser(first.cookie)))?.plan,"Free");
+ assert.equal((await call("claim",first.cookie)).status,409);
+ assert.equal((await call("portal",other.cookie)).status,404);
+
+ const completed={mode:"subscription" as const,customer:"cus_mock",subscription:"sub_mock",client_reference_id:first.id};
+ assert.equal((await handlers.webhook(event("evt_checkout","checkout.session.completed",100,completed,{valid:false}))).status,400);
+ assert.equal((await handlers.webhook(event("evt_checkout","checkout.session.completed",100,completed,{livemode:true}))).status,400);
+ assert.equal((await handlers.webhook(event("evt_unrelated","checkout.session.completed",100,{...completed,client_reference_id:"different"}))).status,200);
+ assert.equal(retrievals,0);
+ for(let i=0;i<2;i++)assert.equal((await handlers.webhook(event("evt_checkout","checkout.session.completed",101,completed))).status,200);
+ assert.equal(retrievals,1);
+ const owner=(await usageIdentity(browser(first.cookie)))!;
+ assert.equal(owner.plan,"Pro");
+ assert.deepEqual(await usageIdentity(browser(second.cookie)),owner);
+ const now=Date.UTC(2026,10,25);
+ for(let i=0;i<6;i++)assert.equal((await meterUsage(owner,"scan","radar",now+i*60_000)).allowed,true);
+ assert.deepEqual(await (await call("portal",second.cookie)).json(),{url:"https://billing.stripe.test/manage"});
+
+ const claims=await Promise.all([call("claim",first.cookie),call("claim",second.cookie)]);
+ assert.deepEqual(claims.map(response=>response.status).sort(),[200,409]);
+ const response=claims.find(r=>r.ok)!;
+ assert.equal(response.headers.get("cache-control"),"no-store");
+ const {key}=await response.json();
+ const [stored]=await (await db()).all("SELECT key_hash FROM billing_customers_v2 WHERE stripe_mode='test' AND account_id=?",first.id);
+ assert.equal(stored.key_hash,proKeyHash(key));
+ const api=await usageIdentity(bearer(key));
+ assert.equal(api?.actor,owner.actor);
+ assert.equal(api?.plan,"Pro");
+ assert.equal(api?.accountId,undefined);
+ assert.equal((await call("restore",other.cookie,{key})).status,401);
+
+ const sub={id:"sub_mock",customer:"cus_mock"};
+ const invoice={customer:"cus_mock",parent:{subscription_details:{subscription:"sub_mock"}}};
+ subscriptionStatus="past_due";
+ assert.equal((await handlers.webhook(event("evt_failed","invoice.payment_failed",102,invoice))).status,200);
+ assert.equal((await usageIdentity(browser(second.cookie)))?.plan,"Free");
+ assert.equal(await usageIdentity(bearer(key)),null);
+ priceId=config.prices.Premium;
+ subscriptionStatus="active";
+ assert.equal((await handlers.webhook(event("evt_active","customer.subscription.updated",103,sub))).status,200);
+ assert.equal((await billingAccount("test",first.id))?.plan,"Premium");
+ assert.equal((await usageIdentity(bearer(key)))?.plan,"Premium");
+ subscriptionStatus="canceled";
+ assert.equal((await handlers.webhook(event("evt_cancel","customer.subscription.deleted",105,sub))).status,200);
+ subscriptionStatus="active";
+ assert.equal((await handlers.webhook(event("evt_late","customer.subscription.updated",104,sub))).status,200);
+ assert.equal((await billingAccount("test",first.id))?.plan,"Free");
+ assert.equal((await call("claim",second.cookie,{rotate:true})).status,409);
+ const [count]=await (await db()).all("SELECT count(*) AS n FROM billing_events_v2 WHERE stripe_mode='test'");
+ assert.equal(Number(count.n),5);
+
+ const checkoutTime=Date.now()+60_000;
+ t.mock.method(Date,"now",()=>checkoutTime);
+ unitAmount=1900;
+ latestSession={id:"cs_mock",status:"complete",url:null};
+ assert.equal((await call("checkout",second.cookie,{plan:"Premium"})).status,200);
+ assert.deepEqual(checkout?.line_items,[{price:config.prices.Premium,quantity:1}]);
+ assert.deepEqual(checkoutKeys,["startfund-checkout-test-cus_mock-first","startfund-checkout-test-cus_mock-cs_mock"]);
+ const confirm=(cookie:string,sessionId="cs_test_recovered")=>call("confirm",cookie,{sessionId});
+ confirmedSession={...completed,livemode:false,status:"open",payment_status:"unpaid"};
+ assert.equal((await confirm(second.cookie)).status,403);
+ confirmedSession.status="complete";
+ confirmedSession.payment_status="paid";
+ assert.equal((await confirm(other.cookie)).status,404);
+ assert.equal((await confirm(second.cookie,"cs_live_recovered")).status,403);
+ assert.equal((await confirm(second.cookie)).status,200);
+ assert.equal((await confirm(second.cookie)).headers.has("set-cookie"),false);
+ assert.equal((await handlers.webhook(event("evt_restarted","customer.subscription.updated",106,sub))).status,200);
+ const replacement=await call("claim",second.cookie,{rotate:true});
+ assert.equal(replacement.status,200);
+ const {key:newKey}=await replacement.json();
+ assert.notEqual(newKey,key);
+ assert.equal(await usageIdentity(bearer(key)),null);
+ assert.equal((await usageIdentity(bearer(newKey)))?.plan,"Premium");
+});
+
+test("switching paid tiers expires the abandoned checkout before starting a replacement",async t=>{
+ t.after(configure());
+ const account=await session("checkout-switch@example.test");
+ const nextMinute=Date.now()+60_000;
+ t.mock.method(Date,"now",()=>nextMinute);
+ await rememberBillingCustomer("test",account.id,"cus_switch");
+ const calls:string[]=[];
+ const stripe={
+  prices:{async retrieve(id:string){assert.equal(id,config.prices.Premium);return {
+   active:true,livemode:false,currency:"usd",unit_amount:1900,recurring:{interval:"month",interval_count:1},
+  };}},
+  subscriptions:{async list(){return {data:[],has_more:false};}},
+  checkout:{sessions:{
+   async list(){return {data:[{id:"cs_old",status:"open",client_reference_id:account.id,metadata:{startfund_price:config.prices.Pro}}]};},
+   async expire(id:string){calls.push("expire:"+id);},
+   async create(input:Stripe.Checkout.SessionCreateParams,options:Stripe.RequestOptions){
+    calls.push("create:"+input.line_items?.[0].price);
+    assert.equal(options.idempotencyKey,"startfund-checkout-test-cus_switch-cs_old");
+    return {url:"https://checkout.stripe.test/premium"};
+   },
+  }},
+ } as unknown as Stripe;
+ const response=await billingHandlers(config,stripe).browser(request("checkout",account.cookie,{plan:"Premium"}),"checkout");
+ assert.deepEqual(await response.json(),{url:"https://checkout.stripe.test/premium"});
+ assert.deepEqual(calls,["expire:cs_old","create:price_premium"]);
+});
+
+test("legacy visitor data migrates as test-only and a legacy key can attach it only once",async t=>{
+ t.after(configure());
+ const first=await session("legacy-owner@example.test"), other=await session("legacy-other@example.test");
+ const visitor="old-visitor",customer="cus_legacy",key="sf_pro_"+"a".repeat(43);
+ const store=await db();
+ await store.run("INSERT INTO billing_customers VALUES (?,?,?)",visitor,customer,proKeyHash(key));
+ await store.run("INSERT INTO billing_events VALUES (?,?,?,?,?)","evt_legacy",100,customer,"sub_legacy","active");
+ await store.batch(billingSchema.map(sql=>({sql})));
+ assert.equal(await billingAccount("test",first.id),null);
+ assert.equal((await usageIdentity(bearer(key)))?.actor,"visitor:"+visitor);
+ let alreadySubscribed=true;
+ const expired:string[]=[];
+ const lateCheckout={id:"cs_test_late",mode:"subscription",customer:"cus_abandoned",subscription:"sub_late",
+  client_reference_id:first.id,livemode:false,status:"complete",payment_status:"paid"} as const;
+ const stripe={
+  webhooks:signer,
+  subscriptions:{
+   async list(){return {data:alreadySubscribed?[{id:"sub_pending"}]:[],has_more:false};},
+   async retrieve(id:string){
+    assert.equal(id,lateCheckout.subscription);
+    return {id,livemode:false,customer:lateCheckout.customer,status:"active",items:{data:[{price:{id:config.prices.Premium}}]}};
+   },
+  },
+  checkout:{sessions:{
+   async list(params:Stripe.Checkout.SessionListParams){
+    assert.deepEqual(params,{customer:"cus_abandoned",status:"open",limit:100});
+    return {data:[{id:"cs_abandoned",client_reference_id:first.id}],has_more:false};
+   },
+   async expire(id:string){expired.push(id);},
+   async retrieve(id:string){assert.equal(id,lateCheckout.id);return lateCheckout;},
+  }},
+ } as unknown as Stripe;
+ const handlers=billingHandlers(config,stripe), liveHandlers=billingHandlers(live,{} as Stripe);
+ assert.equal((await handlers.browser(request("restore",undefined,{key}),"restore")).status,401);
+ assert.equal((await liveHandlers.browser(request("restore",first.cookie,{key}),"restore")).status,401);
+ await rememberBillingCustomer("test",first.id,"cus_abandoned");
+ assert.equal((await (await handlers.status(browser(first.cookie))).json()).legacyRestore,true);
+ assert.equal((await handlers.browser(request("restore",first.cookie,{key}),"restore")).status,401);
+ assert.deepEqual(expired,[]);
+ assert.equal((await billingAccount("test",first.id))?.customer,"cus_abandoned");
+ alreadySubscribed=false;
+ const recovery=await handlers.browser(request("restore",first.cookie,{key}),"restore");
+ assert.equal(recovery.status,200);
+ assert.deepEqual(expired,["cs_abandoned"]);
+ assert.equal((await billingAccount("test",first.id))?.customer,customer);
+ assert.equal(recovery.headers.has("set-cookie"),false);
+ assert.equal((await handlers.browser(request("restore",first.cookie,{key}),"restore")).status,200);
+ assert.equal((await handlers.browser(request("restore",other.cookie,{key}),"restore")).status,401);
+ assert.equal((await billingAccount("test",first.id))?.plan,"Pro");
+ assert.equal((await usageIdentity(bearer(key)))?.actor,"account:"+first.id);
+ const original=await usageIdentity(browser());
+ assert.ok(original?.cookie);
+ const legacyCookie=original.cookie.split(";")[0];
+ await store.run("INSERT INTO billing_customers VALUES (?,?,NULL)",original.actor.slice("visitor:".length),"cus_original");
+ await store.run("INSERT INTO billing_events VALUES (?,?,?,?,?)","evt_original",100,"cus_original","sub_original","past_due");
+ await store.batch(billingSchema.map(sql=>({sql})));
+ assert.equal((await handlers.browser(request("restore",other.cookie),"restore")).status,401);
+ assert.equal((await handlers.browser(request("restore",other.cookie+"; "+legacyCookie),"restore")).status,200);
+ assert.deepEqual(await billingAccount("test",other.id),{customer:"cus_original",plan:"Free",issued:false});
+ process.env.STRIPE_SECRET_KEY=live.secretKey;
+ assert.equal(await usageIdentity(bearer(key)),null);
+ assert.equal((await usageIdentity(browser(first.cookie)))?.plan,"Free");
+ assert.equal((await liveHandlers.browser(request("portal",first.cookie),"portal")).status,404);
+ assert.equal(await rememberBillingCustomer("live",other.id,customer),customer);
+ assert.equal((await billingAccount("live",other.id))?.plan,"Free");
+ const mock={webhooks:signer,subscriptions:{async retrieve(){return {
+  livemode:true,customer,status:"trialing",items:{data:[{price:{id:config.prices.Premium}}]},
+ };}}} as unknown as Stripe;
+ assert.equal((await billingHandlers(live,mock).webhook(event("evt_legacy","customer.subscription.updated",100,{
+  id:"sub_legacy",customer,
+ },{livemode:true}))).status,200);
+ assert.equal((await billingAccount("live",other.id))?.plan,"Premium");
+ assert.equal((await billingAccount("test",first.id))?.plan,"Pro");
+ process.env.STRIPE_SECRET_KEY=config.secretKey;
+ assert.equal((await handlers.browser(request("confirm",first.cookie,{sessionId:lateCheckout.id}),"confirm")).status,200);
+ assert.equal((await handlers.webhook(event("evt_checkout_after_restore","checkout.session.completed",101,lateCheckout))).status,200);
+ assert.deepEqual(await billingAccount("test",first.id),{customer:"cus_abandoned",plan:"Premium",issued:false});
+ assert.equal((await usageIdentity(bearer(key)))?.actor,"account:"+first.id);
+});
+
+test("Haiku analyses debit only successful Free runs and Premium alone gets delivery entitlement",async t=>{
+ t.after(configure());
+ process.env.STARTER_CREDITS="1";
+ t.after(()=>{delete process.env.STARTER_CREDITS;});
+ const credit=await session("credit@example.test",(await createBetaInvite()).code);
+ const paid=await session("paid@example.test",(await createBetaInvite()).code);
+ const scanId=randomUUID();
+ const match:Match={id:"grant",title:"Seed grant",kind:"Grant",region:"Global",source:"Funding organization",
+  url:"https://example.com/grant",deadline:null,amount:null,currency:"USD",score:90,reason:"Early-stage fit",eligibility:"Seed-stage companies",fetchedAt:"2026-11-25"};
+ const scan={scanId,scannedAt:"2026-11-25",matches:[match],warnings:[]};
+ for(const account of [credit,paid])await save("account:"+account.id,{...demo,email:"private@example.test"},scan);
+ const inputs=(cookie?:string,selectedScan:string=scanId)=>request("analyze",cookie,{scanId:selectedScan});
+ const model=async (input:Parameters<NonNullable<Parameters<typeof handleAnalysis>[1]>>[0])=>{
+  assert.equal("email" in input.company,false);
+  assert.equal(input.matches[0].id,match.id);
+  return {summary:"One useful lead.",priorities:[{id:match.id,reason:"Fits the company."}]};
  };
- try{
-  const crossOrigin=request("checkout");
-  crossOrigin.headers.set("Origin","https://canonical.startfund.example");
-  assert.equal((await handlers.browser(crossOrigin,"checkout")).status,403);
-  unitAmount=999;
-  assert.equal((await handlers.browser(request("checkout"),"checkout")).status,502);
-  assert.equal(customerCreates,0);
-  unitAmount=900;
-  const checkoutResponse=await handlers.browser(request("checkout"),"checkout");
-  assert.equal(checkoutResponse.status,200);
-  assert.deepEqual(await checkoutResponse.json(),{url:"https://checkout.stripe.test/start"});
-  const cookie=checkoutResponse.headers.get("set-cookie")!.split(";")[0];
-  assert.ok(checkout);
-  const visitor=checkout.client_reference_id!;
-  assert.ok(cookie.includes(visitor+"."));
-  assert.match(String(checkout.metadata?.startfund_browser??""),/^[a-f0-9]{64}$/);
-  assert.deepEqual(checkout,{mode:"subscription",customer:"cus_mock",client_reference_id:visitor,
-   line_items:[{price:config.priceId,quantity:1}],metadata:{startfund_browser:checkout.metadata?.startfund_browser},
-   success_url:`${origin}/pricing/success?session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${origin}/pricing`});
-  latestSession={id:"cs_mock",status:"open",url:"https://checkout.stripe.test/reuse",metadata:checkout.metadata};
-  const repeated=await handlers.browser(request("checkout",cookie),"checkout");
-  assert.deepEqual(await repeated.json(),{url:"https://checkout.stripe.test/reuse"});
-  assert.deepEqual(checkoutKeys,["startfund-checkout-cus_mock-first"]);
-  assert.equal(customerCreates,1);
-  assert.equal((await usageIdentity(statusRequest(cookie)))?.plan,"Free");
-  assert.equal((await handlers.browser(request("claim",cookie),"claim")).status,409);
-  assert.equal((await handlers.browser(request("portal"),"portal")).status,404);
+ assert.equal((await handleAnalysis(inputs(),model)).status,401);
+ assert.equal((await handleAnalysis(inputs(credit.cookie,"wrong-scan"),model)).status,409);
+ assert.equal((await handleAnalysis(inputs(credit.cookie),async()=>({summary:"Wrong",priorities:[{id:"made-up",reason:"Wrong"}]}))).status,502);
+ const attempts=await Promise.all([handleAnalysis(inputs(credit.cookie),model),handleAnalysis(inputs(credit.cookie),model)]);
+ assert.deepEqual(attempts.map(reply=>reply.status).sort(),[200,403]);
+ const analysis=await attempts.find(reply=>reply.ok)!.json();
+ assert.equal(analysis.creditsRemaining,0);
+ assert.equal(analysis.priorities[0].url,match.url);
 
-  const completed={mode:"subscription",customer:"cus_mock",subscription:"sub_mock",client_reference_id:visitor};
-  assert.equal((await handlers.webhook(event("evt_checkout","checkout.session.completed",100,completed,false))).status,400);
-  assert.equal(retrievals,0);
-  assert.equal((await handlers.webhook(event("evt_unrelated","checkout.session.completed",100,{...completed,client_reference_id:"different"}))).status,200);
-  assert.equal(retrievals,0);
-  for(let i=0;i<2;i++)assert.equal((await handlers.webhook(event("evt_checkout","checkout.session.completed",101,completed))).status,200);
-  assert.equal(retrievals,1);
-  const owner=(await usageIdentity(statusRequest(cookie)))!;
-  assert.equal(owner.plan,"Pro");
-  const now=Date.UTC(2026,10,25);
-  for(let i=0;i<6;i++)assert.equal((await meterUsage(owner,"scan","radar",now+i*60_000)).allowed,true);
-
-  const claims=await Promise.all([handlers.browser(request("claim",cookie),"claim"),handlers.browser(request("claim",cookie),"claim")]);
-  assert.deepEqual(claims.map(response=>response.status).sort(),[200,409]);
-  const response=claims.find(r=>r.ok)!;
-  assert.equal(response.headers.get("cache-control"),"no-store");
-  const {key}=await response.json();
-  const [stored]=await (await db()).all("SELECT key_hash FROM billing_customers WHERE visitor=?",visitor);
-  assert.ok(stored.key_hash===createHash("sha256").update(key).digest("hex"));
-  const apiRequest=new Request(origin,{headers:{Authorization:"Bearer "+key}});
-  assert.deepEqual(await usageIdentity(apiRequest),owner);
-  const restored=await handlers.browser(request("restore",undefined,{key}),"restore");
-  assert.equal(restored.status,200);
-  const restoredCookie=restored.headers.get("set-cookie")!.split(";")[0];
-  assert.deepEqual(await usageIdentity(statusRequest(restoredCookie)),owner);
-  assert.equal((await (await handlers.status(statusRequest(restoredCookie))).json()).restored,true);
-  assert.equal((await handlers.browser(request("claim",restoredCookie,{rotate:true}),"claim")).status,403);
-  assert.match(restoredCookie,/\.r\.[a-f0-9-]{36}$/);
-  assert.equal((await handlers.browser(request("claim",restoredCookie.split(".r.")[0],{rotate:true}),"claim")).status,404);
-  const portal=await handlers.browser(request("portal",restoredCookie),"portal");
-  assert.deepEqual(await portal.json(),{url:"https://billing.stripe.test/manage"});
-
-  const sub={id:"sub_mock",customer:"cus_mock"};
-  const invoice={customer:"cus_mock",parent:{subscription_details:{subscription:"sub_mock"}}};
-  subscriptionStatus="past_due";
-  assert.equal((await handlers.webhook(event("evt_failed","invoice.payment_failed",102,invoice))).status,200);
-  assert.equal((await usageIdentity(statusRequest(cookie)))?.plan,"Free");
-  assert.equal(await usageIdentity(apiRequest),null);
-  const ownerRestore=await handlers.browser(request("restore",cookie,{key}),"restore");
-  assert.equal(ownerRestore.status,200);
-  assert.equal(ownerRestore.headers.has("set-cookie"),false);
-  let otherBrowser="";
-  for(const status of ["past_due","unpaid"]){
-   if(status==="unpaid"){
-    subscriptionStatus=status;
-    assert.equal((await handlers.webhook(event("evt_unpaid","customer.subscription.updated",102,sub))).status,200);
-   }
-   const recovery=await handlers.browser(request("restore",undefined,{key}),"restore");
-   assert.equal(recovery.status,200,status);
-   const billingCookie=recovery.headers.get("set-cookie")!.split(";")[0];
-   otherBrowser=billingCookie;
-   const identity=await usageIdentity(statusRequest(billingCookie));
-   assert.equal(identity?.actor,owner.actor,status);
-   assert.equal(identity?.plan,"Free",status);
-   assert.equal(await usageIdentity(apiRequest),null,status);
-   assert.deepEqual(await (await handlers.browser(request("portal",billingCookie),"portal")).json(),{url:"https://billing.stripe.test/manage"});
-  }
-  subscriptionStatus="active";
-  assert.equal((await handlers.webhook(event("evt_active","customer.subscription.updated",103,sub))).status,200);
-  assert.equal((await billingAccount(visitor))?.pro,true);
-  subscriptionStatus="canceled";
-  assert.equal((await handlers.webhook(event("evt_cancel","customer.subscription.deleted",105,sub))).status,200);
-  subscriptionStatus="active";
-  assert.equal((await handlers.webhook(event("evt_late","customer.subscription.updated",104,sub))).status,200);
-  assert.equal((await billingAccount(visitor))?.pro,false);
-  assert.equal((await usageIdentity(statusRequest(restoredCookie)))?.plan,"Free");
-  assert.equal((await handlers.browser(request("restore",undefined,{key}),"restore")).status,401);
-  assert.equal((await handlers.browser(request("claim",cookie,{rotate:true}),"claim")).status,409);
-  const [count]=await (await db()).all("SELECT count(*) AS n FROM billing_events");
-  assert.equal(Number(count.n),6);
-
-  const checkoutTime=Date.now()+60_000;
-  t.mock.method(Date,"now",()=>checkoutTime);
-  latestSession={id:"cs_mock",status:"complete",url:null};
-  assert.equal((await handlers.browser(request("checkout",restoredCookie),"checkout")).status,200);
-  assert.deepEqual(checkoutKeys,["startfund-checkout-cus_mock-first","startfund-checkout-cus_mock-cs_mock"]);
-  latestSession={id:"cs_test_recovered",status:"open",url:"https://checkout.stripe.test/start",metadata:checkout.metadata};
-  assert.equal((await handlers.browser(request("checkout",otherBrowser),"checkout")).status,409);
-  const confirm=(browser:string)=>handlers.browser(request("confirm",browser,{sessionId:"cs_test_recovered"}),"confirm");
-  confirmedSession={...completed,mode:"subscription",status:"open",payment_status:"unpaid",metadata:{startfund_browser:String(checkout.metadata?.startfund_browser??"")}};
-  assert.equal((await confirm(restoredCookie)).status,403);
-  confirmedSession.status="complete";
-  confirmedSession.payment_status="paid";
-  assert.equal((await confirm(otherBrowser)).status,403);
-  const renewed=await confirm(restoredCookie);
-  assert.equal(renewed.status,200);
-  const renewedCookie=renewed.headers.get("set-cookie")!.split(";")[0];
-  assert.equal(renewedCookie,cookie);
-  const retryConfirmation=await confirm(renewedCookie);
-  assert.equal(retryConfirmation.status,200);
-  assert.equal(retryConfirmation.headers.has("set-cookie"),false);
-  t.mock.restoreAll();
-  assert.equal((await handlers.webhook(event("evt_restarted","customer.subscription.updated",106,sub))).status,200);
-  assert.equal((await handlers.browser(request("claim",undefined,{rotate:true}),"claim")).status,404);
-  assert.equal((await handlers.browser(request("claim",cookie),"claim")).status,409);
-  const replacement=await handlers.browser(request("claim",renewedCookie,{rotate:true}),"claim");
-  assert.equal(replacement.status,200);
-  assert.equal(replacement.headers.get("cache-control"),"no-store");
-  const {key:newKey}=await replacement.json();
-  assert.notEqual(newKey,key);
-  const [updated]=await (await db()).all("SELECT key_hash FROM billing_customers WHERE visitor=?",visitor);
-  assert.equal(updated.key_hash,createHash("sha256").update(newKey).digest("hex"));
-  assert.equal(await usageIdentity(apiRequest),null);
-  const revokedIdentity=await usageIdentity(statusRequest(restoredCookie));
-  assert.equal(revokedIdentity?.plan,"Free");
-  assert.notEqual(revokedIdentity?.actor,owner.actor);
-  assert.equal((await (await handlers.status(statusRequest(restoredCookie))).json()).customer,false);
-  assert.equal((await handlers.browser(request("portal",restoredCookie),"portal")).status,404);
-  assert.deepEqual(await usageIdentity(statusRequest(cookie)),owner);
-  assert.equal((await handlers.browser(request("restore",undefined,{key}),"restore")).status,401);
-  assert.deepEqual(await usageIdentity(new Request(origin,{headers:{Authorization:"Bearer "+newKey}})),owner);
-  const newRestore=await handlers.browser(request("restore",undefined,{key:newKey}),"restore");
-  assert.equal(newRestore.status,200);
-  const newRestoredCookie=newRestore.headers.get("set-cookie")!.split(";")[0];
-  assert.deepEqual(await usageIdentity(statusRequest(newRestoredCookie)),owner);
-  assert.equal((await handlers.browser(request("claim",newRestoredCookie,{rotate:true}),"claim")).status,403);
- }finally{
-  if(previousProductionHost===undefined)delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
-  else process.env.VERCEL_PROJECT_PRODUCTION_URL=previousProductionHost;
-  delete process.env.STRIPE_SECRET_KEY;
-  delete process.env.STRIPE_WEBHOOK_SECRET;
-  delete process.env.STRIPE_PRICE_ID;
- }
+ assert.deepEqual(await (await digestStatus(browser(credit.cookie))).json(),{eligible:false,available:false});
+ assert.equal((await digestAction(request("digest",credit.cookie,{action:"subscribe"}))).status,403);
+ await rememberBillingCustomer("test",paid.id,"cus_paid");
+ await recordBillingEvent("test","evt_pro",100,"cus_paid","sub_paid","active","Pro");
+ assert.deepEqual(await (await digestStatus(browser(paid.cookie))).json(),{eligible:false,available:false});
+ assert.equal((await handleAnalysis(inputs(paid.cookie),model)).status,200);
+ await recordBillingEvent("test","evt_premium",101,"cus_paid","sub_paid","active","Premium");
+ assert.deepEqual(await (await digestStatus(browser(paid.cookie))).json(),{eligible:true,available:false});
+ assert.equal((await digestAction(request("digest",paid.cookie,{action:"subscribe"}))).status,503);
+ assert.equal((await handleAnalysis(inputs(paid.cookie),model)).status,200);
+ const [balance]=await (await db()).all("SELECT remaining FROM account_starter_credits WHERE user_id=?",paid.id);
+ assert.equal(Number(balance.remaining),1);
 });
