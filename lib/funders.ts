@@ -2,17 +2,21 @@ import { z } from "zod";
 import { db, type Statement } from "./database";
 import { euCountryCodes, type Opportunity } from "./domain";
 
-// Tracked funder directory: venture capital firms and accelerators, normalized with
-// headquarters region, markets served, focus topics, stages and regulator-verified status.
-// Registration facts come only from official regulator lookups (SEC IAPD); they are
-// operational facts about the adviser entity, not an endorsement or a reputation score.
+// Tracked funder directory: venture capital firms, accelerators and grant programs,
+// normalized with headquarters region, markets served, focus topics, stages, published
+// amounts (what a startup can receive and, where officially published, total awarded),
+// intake cadence and verified status. Registration facts come only from official regulator
+// lookups (SEC IAPD); they are operational facts about the adviser entity, not an
+// endorsement or a reputation score. Amounts are quoted from official program pages
+// (linked under evidence), never estimated.
 
 export type FunderStage = Exclude<import("./domain").Profile["stage"], "Not sure">;
 export type FunderStatus = "Active" | "Inactive" | "Unknown";
+export type FunderKind = "VC" | "Accelerator" | "Grant";
 export type Funder = {
   id: string;
   name: string;
-  kind: "VC" | "Accelerator";
+  kind: FunderKind;
   url: string;
   status: FunderStatus;
   hq: { country: string; city?: string } | null;
@@ -20,6 +24,8 @@ export type Funder = {
   focusTopics: string[];
   stages: FunderStage[];
   terms?: string;
+  awarded?: string;
+  intake?: string;
   registration: {
     authority: "SEC IAPD";
     crd: string;
@@ -39,16 +45,25 @@ export type Funder = {
 type Seed = {
   id: string;
   name: string;
-  kind: "VC" | "Accelerator";
+  kind: FunderKind;
   url: string;
   hq: { country: string; city: string };
   markets: string[];
   focusTopics: string[];
   stages: FunderStage[];
+  // terms: what a startup receives (ticket size / funding caps) as officially published.
   terms?: string;
+  // awarded: total given out / program budget, only where an official figure is published.
+  awarded?: string;
+  // intake: application cadence (rolling, cohorts, call deadlines) as officially published.
+  intake?: string;
+  // closed: evidence-linked closure/replacement note; the only non-regulator path to Inactive.
+  closed?: string;
   iapd?: { query: string; expect: RegExp };
   evidence: { title: string; url: string }[];
 };
+
+const eu27 = ["AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "HR", "HU", "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK"];
 
 const stages = (...s: FunderStage[]) => s;
 const ev = (title: string, url: string) => ({ title, url });
@@ -201,6 +216,87 @@ export const funderSeeds: Seed[] = [
     focusTopics: ["software", "AI", "fintech", "healthcare", "deep tech"],
     stages: stages("Seed", "Growth"),
     evidence: [ev("Official site", "https://www.lakestar.com/")] },
+  // — Germany & Europe (extended) —
+  { id: "hv-capital", name: "HV Capital", kind: "VC", url: "https://www.hvcapital.com/",
+    hq: { country: "DE", city: "Munich" }, markets: ["DE", "AT", "CH", "NL"],
+    focusTopics: ["software", "consumer", "fintech", "climate", "deep tech"],
+    stages: stages("Seed", "Growth"),
+    iapd: { query: "hv capital", expect: /^hv capital adviser gmbh/ },
+    evidence: [ev("Official site", "https://www.hvcapital.com/")] },
+  { id: "point-nine", name: "Point Nine Capital", kind: "VC", url: "https://www.pointnine.com/",
+    hq: { country: "DE", city: "Berlin" }, markets: ["DE", "GB", "ES", "NL", "PL"],
+    focusTopics: ["B2B SaaS", "marketplaces", "AI", "developer tools"],
+    stages: stages("Pre-seed", "Seed"),
+    evidence: [ev("Official site", "https://www.pointnine.com/")] },
+  { id: "cavalry", name: "Cavalry Ventures", kind: "VC", url: "https://www.cavalry.vc/",
+    hq: { country: "DE", city: "Berlin" }, markets: ["DE", "AT", "NL", "GB"],
+    focusTopics: ["software", "AI", "fintech", "consumer", "deep tech"],
+    stages: stages("Pre-seed", "Seed"),
+    evidence: [ev("Official site", "https://www.cavalry.vc/")] },
+  { id: "btov", name: "btov Partners", kind: "VC", url: "https://www.btov.vc/",
+    hq: { country: "DE", city: "Berlin" }, markets: ["DE", "CH", "AT"],
+    focusTopics: ["software", "deep tech", "climate", "health", "consumer"],
+    stages: stages("Pre-seed", "Seed", "Growth"),
+    evidence: [ev("Official site", "https://www.btov.vc/")] },
+  { id: "picus-capital", name: "Picus Capital", kind: "VC", url: "https://www.picuscap.com/",
+    hq: { country: "DE", city: "Munich" }, markets: ["DE", "GB", "US", "IN"],
+    focusTopics: ["fintech", "insurance tech", "HR tech", "climate", "health"],
+    stages: stages("Pre-seed", "Seed"),
+    evidence: [ev("Official site", "https://www.picuscap.com/")] },
+  { id: "creandum", name: "Creandum", kind: "VC", url: "https://www.creandum.com/",
+    hq: { country: "SE", city: "Stockholm" }, markets: ["SE", "DE", "GB", "US"],
+    focusTopics: ["software", "consumer", "fintech", "climate", "AI"],
+    stages: stages("Pre-seed", "Seed", "Growth"),
+    iapd: { query: "creandum", expect: /^creandum/ },
+    evidence: [ev("Official site", "https://www.creandum.com/")] },
+  { id: "eqt-ventures", name: "EQT Ventures", kind: "VC", url: "https://eqtventures.com/",
+    hq: { country: "SE", city: "Stockholm" }, markets: ["SE", "DE", "GB", "FR", "US"],
+    focusTopics: ["software", "AI", "climate", "health", "deep tech"],
+    stages: stages("Seed", "Growth"),
+    evidence: [ev("Official site", "https://eqtventures.com/")] },
+  { id: "heartcore", name: "Heartcore Capital", kind: "VC", url: "https://heartcore.vc/",
+    hq: { country: "DK", city: "Copenhagen" }, markets: ["DK", "SE", "DE", "FR", "GB"],
+    focusTopics: ["consumer", "software", "health", "climate", "AI"],
+    stages: stages("Pre-seed", "Seed"),
+    evidence: [ev("Official site", "https://heartcore.vc/")] },
+  { id: "byfounders", name: "byFounders", kind: "VC", url: "https://www.byfounders.vc/",
+    hq: { country: "DK", city: "Copenhagen" }, markets: ["DK", "SE", "NO", "FI", "EE"],
+    focusTopics: ["software", "climate", "fintech", "health"],
+    stages: stages("Pre-seed", "Seed"),
+    evidence: [ev("Official site", "https://www.byfounders.vc/")] },
+  { id: "hoxton", name: "Hoxton Ventures", kind: "VC", url: "https://www.hoxtonventures.com/",
+    hq: { country: "GB", city: "London" }, markets: ["GB", "DE", "FR", "SE"],
+    focusTopics: ["software", "AI", "consumer", "marketplaces"],
+    stages: stages("Pre-seed", "Seed"),
+    evidence: [ev("Official site", "https://www.hoxtonventures.com/")] },
+  { id: "notion-capital", name: "Notion Capital", kind: "VC", url: "https://www.notion.vc/",
+    hq: { country: "GB", city: "London" }, markets: ["GB", "DE", "FR", "NL", "US"],
+    focusTopics: ["B2B SaaS", "cloud", "fintech", "AI"],
+    stages: stages("Seed", "Growth"),
+    iapd: { query: "notion capital", expect: /^notion capital$/ },
+    evidence: [ev("Official site", "https://www.notion.vc/")] },
+  { id: "octopus-ventures", name: "Octopus Ventures", kind: "VC", url: "https://octopusventures.com/",
+    hq: { country: "GB", city: "London" }, markets: ["GB", "US", "DE"],
+    focusTopics: ["health", "fintech", "climate", "deep tech", "consumer"],
+    stages: stages("Pre-seed", "Seed", "Growth"),
+    evidence: [ev("Official site", "https://octopusventures.com/")] },
+  { id: "seedcamp", name: "Seedcamp", kind: "VC", url: "https://seedcamp.com/",
+    hq: { country: "GB", city: "London" }, markets: ["GB", "DE", "FR", "NL", "ES", "SE"],
+    focusTopics: ["software", "fintech", "AI", "health", "consumer"],
+    stages: stages("Pre-seed", "Seed"),
+    iapd: { query: "seedcamp", expect: /^seedcamp/ },
+    evidence: [ev("Official site", "https://seedcamp.com/")] },
+  { id: "partech", name: "Partech", kind: "VC", url: "https://partechpartners.com/",
+    hq: { country: "FR", city: "Paris" }, markets: ["FR", "DE", "GB", "US", "SN"],
+    focusTopics: ["software", "fintech", "climate", "health", "consumer"],
+    stages: stages("Seed", "Growth"),
+    iapd: { query: "partech partners", expect: /^partech partners$/ },
+    evidence: [ev("Official site", "https://partechpartners.com/")] },
+  { id: "kima", name: "Kima Ventures", kind: "VC", url: "https://kimaventures.com/",
+    hq: { country: "FR", city: "Paris" }, markets: ["FR", "GB", "DE", "US"],
+    focusTopics: ["software", "AI", "consumer", "fintech"],
+    stages: stages("Pre-seed", "Seed"),
+    evidence: [ev("Official site", "https://kimaventures.com/")] },
   // — Asia —
   { id: "hongshan", name: "HongShan (Sequoia China successor)", kind: "VC", url: "https://www.hongshan.com/en",
     hq: { country: "CN", city: "Beijing" }, markets: ["CN", "HK"],
@@ -223,14 +319,70 @@ export const funderSeeds: Seed[] = [
     hq: { country: "US", city: "Menlo Park" }, markets: ["US", "CN", "SG"],
     focusTopics: ["software", "consumer internet", "fintech", "e-commerce"],
     stages: stages("Seed", "Growth"),
+    closed: "GGV Capital split in March 2024 into Granite Asia (Asia) and Notable Capital (US); the GGV brand no longer invests.",
     iapd: { query: "ggv capital llc", expect: /^ggv capital llc$/ },
     evidence: [ev("Official site", "https://www.ggvc.com/")] },
+  // — China, Hong Kong & Asia (extended) —
+  { id: "zhenfund", name: "ZhenFund", kind: "VC", url: "https://www.zhenfund.com/",
+    hq: { country: "CN", city: "Beijing" }, markets: ["CN"],
+    focusTopics: ["technology", "consumer", "enterprise", "education", "AI"],
+    stages: stages("Idea", "Pre-seed", "Seed"),
+    evidence: [ev("Official site", "https://www.zhenfund.com/")] },
+  { id: "legend-capital", name: "Legend Capital", kind: "VC", url: "https://www.legendcapital.com.cn/",
+    hq: { country: "CN", city: "Beijing" }, markets: ["CN"],
+    focusTopics: ["technology", "healthcare", "consumer", "enterprise"],
+    stages: stages("Seed", "Growth"),
+    iapd: { query: "legend capital", expect: /^legend capital$/ },
+    evidence: [ev("Official site", "https://www.legendcapital.com.cn/")] },
+  { id: "shunwei", name: "Shunwei Capital", kind: "VC", url: "https://www.shunwei.com/",
+    hq: { country: "CN", city: "Beijing" }, markets: ["CN", "HK"],
+    focusTopics: ["consumer internet", "deep tech", "enterprise", "smart hardware"],
+    stages: stages("Seed", "Growth"),
+    evidence: [ev("Official site", "https://www.shunwei.com/")] },
+  { id: "source-code", name: "Source Code Capital", kind: "VC", url: "https://www.sourcecodecap.com/en/",
+    hq: { country: "CN", city: "Beijing" }, markets: ["CN"],
+    focusTopics: ["AI", "enterprise software", "consumer", "robotics"],
+    stages: stages("Seed", "Growth"),
+    evidence: [ev("Official site", "https://www.sourcecodecap.com/en/")] },
+  { id: "linear-capital", name: "Linear Capital", kind: "VC", url: "https://www.linear.vc/",
+    hq: { country: "CN", city: "Shanghai" }, markets: ["CN"],
+    focusTopics: ["AI", "data infrastructure", "robotics", "deep tech"],
+    stages: stages("Pre-seed", "Seed"),
+    evidence: [ev("Official site", "https://www.linear.vc/")] },
+  { id: "granite-asia", name: "Granite Asia (GGV Asia successor)", kind: "VC", url: "https://graniteasia.com/",
+    hq: { country: "SG", city: "Singapore" }, markets: ["SG", "CN", "IN", "ID"],
+    focusTopics: ["technology", "consumer", "fintech", "healthcare"],
+    stages: stages("Seed", "Growth"),
+    iapd: { query: "granite asia capital", expect: /^granite asia capital/ },
+    evidence: [ev("Official site", "https://graniteasia.com/")] },
+  { id: "notable-capital", name: "Notable Capital (GGV US successor)", kind: "VC", url: "https://www.notablecap.com/",
+    hq: { country: "US", city: "Menlo Park" }, markets: ["US", "IL"],
+    focusTopics: ["software", "fintech", "e-commerce", "AI"],
+    stages: stages("Seed", "Growth"),
+    iapd: { query: "notable capital", expect: /^notable capital/ },
+    evidence: [ev("Official site", "https://www.notablecap.com/")] },
+  { id: "gobi-partners", name: "Gobi Partners", kind: "VC", url: "https://gobivc.com/",
+    hq: { country: "HK", city: "Hong Kong" }, markets: ["HK", "CN", "MY", "SG", "ID", "PH"],
+    focusTopics: ["technology", "fintech", "consumer", "logistics", "climate"],
+    stages: stages("Seed", "Growth"),
+    evidence: [ev("Official site", "https://gobivc.com/")] },
+  { id: "mindworks-capital", name: "MindWorks Capital", kind: "VC", url: "https://www.mindworks.vc/",
+    hq: { country: "HK", city: "Hong Kong" }, markets: ["HK", "CN", "SG", "ID"],
+    focusTopics: ["technology", "logistics", "consumer", "enterprise"],
+    stages: stages("Seed", "Growth"),
+    evidence: [ev("Official site", "https://www.mindworks.vc/")] },
+  { id: "beyond-ventures", name: "Beyond Ventures", kind: "VC", url: "https://www.beyondventures.hk/",
+    hq: { country: "HK", city: "Hong Kong" }, markets: ["HK"],
+    focusTopics: ["technology", "deep tech", "smart city", "fintech"],
+    stages: stages("Pre-seed", "Seed", "Growth"),
+    evidence: [ev("Official site", "https://www.beyondventures.hk/")] },
   // — Accelerators and global multi-region programs —
   { id: "yc", name: "Y Combinator", kind: "Accelerator", url: "https://www.ycombinator.com/",
     hq: { country: "US", city: "San Francisco" }, markets: ["US", "GB", "DE", "IN", "FR", "CA"],
     focusTopics: ["software", "AI", "B2B", "consumer", "fintech", "healthcare", "hard tech"],
     stages: stages("Idea", "Pre-seed", "Seed"),
     terms: "Official standard deal published on the apply page; verify current terms at source.",
+    intake: "Two batches per year (winter and summer), rolling applications.",
     iapd: { query: "y combinator", expect: /^y combinator/ },
     evidence: [ev("Apply / terms", "https://www.ycombinator.com/apply"), ev("Companies directory", "https://www.ycombinator.com/companies")] },
   { id: "techstars", name: "Techstars", kind: "Accelerator", url: "https://www.techstars.com/",
@@ -238,6 +390,7 @@ export const funderSeeds: Seed[] = [
     focusTopics: ["software", "fintech", "health", "climate", "space", "deep tech"],
     stages: stages("Pre-seed", "Seed"),
     terms: "Standard investment terms are published per program; verify the current offer at source.",
+    intake: "Cohort programs with published application deadlines per city and vertical.",
     iapd: { query: "techstars", expect: /^techstars$/ },
     evidence: [ev("Accelerator directory", "https://www.techstars.com/accelerators")] },
   { id: "antler", name: "Antler", kind: "Accelerator", url: "https://www.antler.co/",
@@ -290,6 +443,149 @@ export const funderSeeds: Seed[] = [
     focusTopics: ["clean energy", "energy efficiency", "industrial decarbonisation", "batteries"],
     stages: stages("Pre-seed", "Seed", "Growth"),
     evidence: [ev("Startup program", "https://innoenergy.com/startups/")] },
+  { id: "miracleplus", name: "MiraclePlus (YC China successor)", kind: "Accelerator", url: "https://www.miracleplus.com/",
+    hq: { country: "CN", city: "Beijing" }, markets: ["CN"],
+    focusTopics: ["technology", "AI", "consumer", "enterprise"],
+    stages: stages("Idea", "Pre-seed", "Seed"),
+    terms: "Standard accelerator investment published per cohort on the program site.",
+    intake: "Cohort camps announced on the program site.",
+    iapd: { query: "miracleplus", expect: /^miracleplus/ },
+    evidence: [ev("Official site", "https://www.miracleplus.com/")] },
+  { id: "startup-wise-guys", name: "Startup Wise Guys", kind: "Accelerator", url: "https://startupwiseguys.com/",
+    hq: { country: "EE", city: "Tallinn" }, markets: ["EE", "LV", "LT", "PL", "DE", "IT"],
+    focusTopics: ["B2B SaaS", "fintech", "AI", "cybersecurity", "sustainability"],
+    stages: stages("Idea", "Pre-seed", "Seed"),
+    intake: "Vertical accelerator batches with published application windows.",
+    evidence: [ev("Programs", "https://startupwiseguys.com/accelerators/")] },
+  { id: "masschallenge", name: "MassChallenge", kind: "Accelerator", url: "https://masschallenge.org/",
+    hq: { country: "US", city: "Boston" }, markets: ["US", "CH", "IL", "MX", "IE"],
+    focusTopics: ["software", "health", "climate", "fintech", "deep tech"],
+    stages: stages("Idea", "Pre-seed", "Seed"),
+    terms: "Non-dilutive accelerator; cash prizes awarded per program (published per cohort).",
+    intake: "Annual programs with published application windows.",
+    evidence: [ev("Programs", "https://masschallenge.org/programs/")] },
+  // — Grant programs (amounts only where officially published; verify at source) —
+  { id: "nsf-sbir", name: "NSF SBIR/STTR (America's Seed Fund)", kind: "Grant", url: "https://seedfund.nsf.gov/",
+    hq: { country: "US", city: "Alexandria" }, markets: ["US"],
+    focusTopics: ["deep tech", "science", "hardware", "AI", "climate", "health"],
+    stages: stages("Idea", "Pre-seed", "Seed"),
+    terms: "Non-dilutive: Phase I up to $305,000, Phase II up to $1,000,000 per published program guidelines.",
+    intake: "Rolling submissions with published windows.",
+    evidence: [ev("Program site", "https://seedfund.nsf.gov/"), ev("Apply", "https://seedfund.nsf.gov/apply/")] },
+  { id: "nih-sbir", name: "NIH SBIR/STTR", kind: "Grant", url: "https://sbir.nih.gov/",
+    hq: { country: "US", city: "Bethesda" }, markets: ["US"],
+    focusTopics: ["health", "biotech", "medical devices", "digital health"],
+    stages: stages("Idea", "Pre-seed", "Seed"),
+    terms: "Statutory award caps published annually in the omnibus solicitation.",
+    intake: "Three standard receipt dates per year.",
+    evidence: [ev("Program site", "https://sbir.nih.gov/"), ev("Funding opportunities", "https://sbir.nih.gov/funding")] },
+  { id: "doe-sbir", name: "DOE SBIR/STTR", kind: "Grant", url: "https://science.osti.gov/sbir",
+    hq: { country: "US", city: "Washington" }, markets: ["US"],
+    focusTopics: ["clean energy", "energy efficiency", "nuclear", "advanced manufacturing"],
+    stages: stages("Idea", "Pre-seed", "Seed"),
+    terms: "Phase I/II award caps published in each funding opportunity announcement.",
+    intake: "Annual calls with published deadlines.",
+    evidence: [ev("Program site", "https://science.osti.gov/sbir")] },
+  { id: "eic-accelerator", name: "EIC Accelerator", kind: "Grant", url: "https://eic.ec.europa.eu/eic-funding-opportunities/eic-accelerator_en",
+    hq: { country: "BE", city: "Brussels" }, markets: eu27,
+    focusTopics: ["deep tech", "breakthrough innovation", "climate", "health", "AI"],
+    stages: stages("Seed", "Growth"),
+    terms: "Grant component up to €2.5M; optional EIC Fund equity investment per the EIC Work Programme.",
+    awarded: "Part of the €10.1B European Innovation Council budget for 2021–2027 (European Commission).",
+    intake: "Published cut-off dates, several per year.",
+    evidence: [ev("Program page", "https://eic.ec.europa.eu/eic-funding-opportunities/eic-accelerator_en")] },
+  { id: "horizon-europe", name: "Horizon Europe", kind: "Grant", url: "https://research-and-innovation.ec.europa.eu/funding/funding-opportunities/funding-programmes-and-open-calls/horizon-europe_en",
+    hq: { country: "BE", city: "Brussels" }, markets: eu27,
+    focusTopics: ["research", "innovation", "climate", "health", "digital", "energy"],
+    stages: stages("Idea", "Pre-seed", "Seed", "Growth"),
+    terms: "Consortium R&D grants; funding rates published per call.",
+    awarded: "€95.5B total programme budget 2021–2027 (European Commission).",
+    intake: "Calls with deadlines in the Work Programme.",
+    evidence: [ev("Programme page", "https://research-and-innovation.ec.europa.eu/funding/funding-opportunities/funding-programmes-and-open-calls/horizon-europe_en")] },
+  { id: "eurostars", name: "Eurostars (Eureka)", kind: "Grant", url: "https://www.eurekanetwork.org/programmes/eurostars/",
+    hq: { country: "BE", city: "Brussels" }, markets: [...eu27, "GB", "CH", "NO", "TR"],
+    focusTopics: ["SME R&D", "international collaboration", "deep tech", "health", "manufacturing"],
+    stages: stages("Seed", "Growth"),
+    terms: "Public co-funding of project costs via national agencies (rates published per country).",
+    intake: "Two cut-off dates per year.",
+    evidence: [ev("Programme page", "https://www.eurekanetwork.org/programmes/eurostars/")] },
+  { id: "exist-gruenderstipendium", name: "EXIST Gründerstipendium", kind: "Grant", url: "https://www.exist.de/EN/Home/",
+    hq: { country: "DE", city: "Berlin" }, markets: ["DE"],
+    focusTopics: ["university spin-offs", "technology", "software", "any sector"],
+    stages: stages("Idea", "Pre-seed"),
+    terms: "Stipend up to €3,000/month for 12 months plus up to €30,000 for materials and coaching (published).",
+    intake: "Rolling applications via universities.",
+    evidence: [ev("EXIST program portal", "https://www.exist.de/EN/Home/")] },
+  { id: "exist-forschungstransfer", name: "EXIST Forschungstransfer", kind: "Grant", url: "https://www.exist.de/EN/Home/",
+    hq: { country: "DE", city: "Berlin" }, markets: ["DE"],
+    focusTopics: ["research-based spin-offs", "deep tech", "science"],
+    stages: stages("Idea", "Pre-seed", "Seed"),
+    terms: "Two-phase funding for research transfer (published caps on the program page).",
+    intake: "Rolling applications via research institutions.",
+    evidence: [ev("EXIST program portal", "https://www.exist.de/EN/Home/")] },
+  { id: "invest-zuschuss", name: "INVEST – Zuschuss für Wagniskapital", kind: "Grant", url: "https://www.bafa.de/DE/Unternehmen/Finanzierung/INVEST/invest_node.html",
+    hq: { country: "DE", city: "Eschborn" }, markets: ["DE"],
+    focusTopics: ["innovative startups", "any sector"],
+    stages: stages("Pre-seed", "Seed"),
+    terms: "25% tax-free grant on qualifying angel investments (published by BAFA).",
+    intake: "Rolling applications.",
+    evidence: [ev("BAFA program page", "https://www.bafa.de/DE/Unternehmen/Finanzierung/INVEST/invest_node.html")] },
+  { id: "zim", name: "ZIM (Zentrales Innovationsprogramm Mittelstand)", kind: "Grant", url: "https://www.zim.de/",
+    hq: { country: "DE", city: "Berlin" }, markets: ["DE"],
+    focusTopics: ["SME R&D", "cooperation projects", "manufacturing", "technology"],
+    stages: stages("Seed", "Growth"),
+    terms: "R&D cooperation grants for SMEs; funding rates published per call.",
+    intake: "Rolling applications.",
+    evidence: [ev("Program site", "https://www.zim.de/")] },
+  { id: "innovate-uk-smart", name: "Innovate UK Smart Grants", kind: "Grant", url: "https://www.ukri.org/councils/innovate-uk/",
+    hq: { country: "GB", city: "Swindon" }, markets: ["GB"],
+    focusTopics: ["innovation", "any sector"],
+    stages: stages("Seed", "Growth"),
+    terms: "Historic rounds funded up to £2M per project.",
+    closed: "Paused since April 2023 — no new rounds; replaced by competition-specific Innovate UK grants listed on Find a Grant.",
+    evidence: [ev("Innovate UK", "https://www.ukri.org/councils/innovate-uk/")] },
+  { id: "innovate-uk-competitions", name: "Innovate UK innovation competitions", kind: "Grant", url: "https://apply-for-innovation-funding.service.gov.uk/competition/search",
+    hq: { country: "GB", city: "Swindon" }, markets: ["GB"],
+    focusTopics: ["innovation", "net zero", "health", "AI", "manufacturing"],
+    stages: stages("Seed", "Growth"),
+    terms: "Grant amounts and funding rates published per competition.",
+    intake: "Continuous competitions with published deadlines.",
+    evidence: [ev("Competition search", "https://apply-for-innovation-funding.service.gov.uk/competition/search")] },
+  { id: "cyberport-ccmf", name: "Cyberport Creative Micro Fund", kind: "Grant", url: "https://www.cyberport.hk/en/cyberport-creative-micro-fund",
+    hq: { country: "HK", city: "Hong Kong" }, markets: ["HK"],
+    focusTopics: ["digital tech", "creative tech", "software", "AI"],
+    stages: stages("Idea", "Pre-seed"),
+    terms: "HK$100,000 seed grant (published).",
+    intake: "Cohort intake with published deadlines.",
+    evidence: [ev("Program page", "https://www.cyberport.hk/en/cyberport-creative-micro-fund")] },
+  { id: "cyberport-incubation", name: "Cyberport Incubation Programme", kind: "Grant", url: "https://www.cyberport.hk/en/incubation",
+    hq: { country: "HK", city: "Hong Kong" }, markets: ["HK"],
+    focusTopics: ["digital tech", "fintech", "AI", "web3", "smart living"],
+    stages: stages("Idea", "Pre-seed", "Seed"),
+    terms: "Up to HK$500,000 financial assistance plus workspace and support (published).",
+    intake: "Cohort intake with published deadlines.",
+    evidence: [ev("Program page", "https://www.cyberport.hk/en/incubation")] },
+  { id: "hkstp-ideation", name: "HKSTP Ideation", kind: "Grant", url: "https://www.hkstp.org/en/programmes/ideation",
+    hq: { country: "HK", city: "Hong Kong" }, markets: ["HK"],
+    focusTopics: ["deep tech", "biotech", "AI", "robotics", "greentech"],
+    stages: stages("Idea", "Pre-seed"),
+    terms: "HK$100,000 seed support (published).",
+    intake: "Cohort intake with published deadlines.",
+    evidence: [ev("Program page", "https://www.hkstp.org/en/programmes/ideation")] },
+  { id: "hkstp-incubation", name: "HKSTP Incubation Programmes", kind: "Grant", url: "https://www.hkstp.org/en/programmes/incubation",
+    hq: { country: "HK", city: "Hong Kong" }, markets: ["HK"],
+    focusTopics: ["deep tech", "biotech", "AI", "robotics", "greentech"],
+    stages: stages("Pre-seed", "Seed"),
+    terms: "Financial aid packages published per program track.",
+    intake: "Cohort intake with published deadlines.",
+    evidence: [ev("Incubation programmes", "https://www.hkstp.org/en/programmes/incubation")] },
+  { id: "tvp-hk", name: "Technology Voucher Programme (ITF)", kind: "Grant", url: "https://tvp.itf.gov.hk/en-US",
+    hq: { country: "HK", city: "Hong Kong" }, markets: ["HK"],
+    focusTopics: ["SME digitalization", "technology adoption"],
+    stages: stages("Growth"),
+    terms: "75% funding of technology adoption projects, cumulative ceiling HK$600,000 (published).",
+    intake: "Rolling applications.",
+    evidence: [ev("Program site", "https://tvp.itf.gov.hk/en-US")] },
 ];
 
 // — SEC IAPD (api.adviserinfo.sec.gov): free official regulator lookup, no key. —
@@ -366,17 +662,26 @@ const regionOf = (country: string | undefined): Opportunity["region"] =>
 
 const signalRights = "SEC IAPD is a public regulator database; registration facts describe the adviser entity, not an endorsement. Curated focus and markets come from the firm's official pages.";
 
+// A lapsed or missing registration never proves a firm stopped operating (many active
+// non-US investors hold no current SEC registration), so it marks Unknown, never Inactive.
+// Inactive requires documented closure (curated, evidence-linked) or proven unreachability.
 const buildFunder = (seed: Seed, hit: IapdHit | null, linkLive: boolean | null, at: string): Funder => {
   const registration = registrationOf(hit);
   const hq = seed.hq;
   const scope = registration?.scope;
-  const status: FunderStatus = scope === "ACTIVE" ? "Active" : scope === "INACTIVE" || scope === "CEASED" ? "Inactive"
+  const status: FunderStatus = seed.closed ? "Inactive"
+    : scope === "ACTIVE" ? "Active"
+    : scope ? "Unknown"
     : linkLive === false ? "Unknown" : "Active";
   return {
     id: seed.id, name: seed.name, kind: seed.kind, url: seed.url, status,
     hq, markets: seed.markets, focusTopics: seed.focusTopics, stages: seed.stages,
     ...(seed.terms ? { terms: seed.terms } : {}),
-    registration, linkLive, evidence: seed.evidence, checkedAt: at, fetchedAt: at,
+    ...(seed.awarded ? { awarded: seed.awarded } : {}),
+    ...(seed.intake ? { intake: seed.intake } : {}),
+    registration, linkLive,
+    evidence: seed.closed ? [...seed.evidence, { title: `Closure note: ${seed.closed}`, url: seed.url }] : seed.evidence,
+    checkedAt: at, fetchedAt: at,
   };
 };
 
