@@ -6,6 +6,7 @@ import {POST as verifyLink} from "../app/api/auth/magic-link/verify/route";
 import {GET as digestStatus,POST as digestAction} from "../app/api/digest/route";
 import {issueAccountLink,readAccount,takeCapturedAccountLink} from "../lib/accounts";
 import {handleAnalysis} from "../lib/analysis";
+import {analysisBalance,reserveAnalysis} from "../lib/analysis-allowance";
 import {createBetaInvite} from "../lib/beta-auth";
 import {billingHandlers} from "../lib/billing";
 import {billingSchema} from "../lib/billing-schema";
@@ -328,8 +329,12 @@ test("Haiku analyses debit only successful Free runs and Premium alone gets deli
  assert.equal((await handleAnalysis(inputs(credit.cookie,"wrong-scan"),model)).status,409);
  assert.equal((await handleAnalysis(inputs(credit.cookie),async()=>({summary:"Wrong",priorities:[{id:"made-up",reason:"Wrong"}]}))).status,502);
  const attempts=await Promise.all([handleAnalysis(inputs(credit.cookie),model),handleAnalysis(inputs(credit.cookie),model)]);
- assert.deepEqual(attempts.map(reply=>reply.status).sort(),[200,403]);
- const analysis=await attempts.find(reply=>reply.ok)!.json();
+ assert.deepEqual(attempts.map(reply=>reply.status).sort(),[200,200]);
+ assert.equal((await handleAnalysis(inputs(credit.cookie),model)).status,403);
+ const remaining=await analysisBalance(credit.id,"Free");
+ assert.deepEqual(remaining,{plan:"Free",remaining:0,limit:1,inviteRemaining:0});
+ const analyses=await Promise.all(attempts.map(reply=>reply.json()));
+ const analysis=analyses.find(result=>result.creditsRemaining===0)!;
  assert.equal(analysis.creditsRemaining,0);
  assert.equal(analysis.priorities[0].url,match.url);
 
@@ -346,4 +351,16 @@ test("Haiku analyses debit only successful Free runs and Premium alone gets deli
  assert.equal((await handleAnalysis(inputs(paid.cookie),model)).status,200);
  const [balance]=await (await db()).all("SELECT remaining FROM account_starter_credits WHERE user_id=?",paid.id);
  assert.equal(Number(balance.remaining),1);
+
+ const april=new Date("2030-04-30T23:59:59.999Z"),may=new Date("2030-05-01T00:00:00.000Z");
+ const proSlots=await Promise.all(Array.from({length:11},()=>reserveAnalysis(paid.id,"Pro",april)));
+ assert.equal(proSlots.filter(Boolean).length,10);
+ assert.equal((await analysisBalance(paid.id,"Pro",april)).remaining,0);
+ assert.equal((await analysisBalance(paid.id,"Premium",april)).remaining,20);
+ const premiumSlots=await Promise.all(Array.from({length:21},()=>reserveAnalysis(paid.id,"Premium",april)));
+ assert.equal(premiumSlots.filter(Boolean).length,20);
+ await premiumSlots.find(Boolean)!();
+ assert.equal((await analysisBalance(paid.id,"Premium",april)).remaining,1);
+ assert.deepEqual(await analysisBalance(paid.id,"Pro",may),{plan:"Pro",remaining:10,limit:10,inviteRemaining:0,resetAt:"2030-06-01T00:00:00.000Z"});
+ assert.equal((await analysisBalance(credit.id,"Free",may)).remaining,0);
 });

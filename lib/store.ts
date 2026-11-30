@@ -8,6 +8,7 @@ import { perkScore } from "./programs";
 import { approvedOpportunities, communityRevision, communitySource } from "./suggestions";
 
 import { db, type Statement } from "./database";
+import { matchesCatalogFilters,type CatalogInput } from "./catalog-input";
 
 const ttl = 20*60*1000;
 const inFlight = new Map<Source,Promise<{items: Opportunity[]; warning?: string}>>();
@@ -217,7 +218,7 @@ function queriedEu(q:string){return topicalRows("EU Funding & Tenders","keyword:
 function opportunityText(o:Opportunity){
   return [o.title,o.source,o.kind,o.description,o.programme,o.eligibility,o.kind==="VC"?"venture capital investor":"",o.id].join(" ");
 }
-export async function catalog(query:{q?:string; source?:string; limit?:number}={}){
+export async function catalog(query:CatalogInput={}){
   const term=query.q?.trim()??"", queryTerm=term.toLowerCase().match(/[a-z0-9][a-z0-9-]*/g)?.slice(0,6).join(" ")??"";
   const topical = queryTerm && !/^(?:accelerator|grant|tender|vc|perks|growth|nsf)$/i.test(queryTerm) ?
     [...(!query.source||query.source==="Grants.gov"?[queriedUs(queryTerm)]:[]),...(!query.source||query.source==="EU Funding & Tenders"?[queriedEu(queryTerm)]:[])] : [];
@@ -238,10 +239,14 @@ export async function catalog(query:{q?:string; source?:string; limit?:number}={
        AND catalog_match(?2,json_extract(data,'$.title')) ORDER BY observed DESC LIMIT ?3`,query.source??null,term,limit),
     filter(communitySource)?approvedOpportunities():Promise.resolve([]),
   ]);
+  const asOf=new Date().toISOString();
+  const results=mergeOpportunities([...community,...[...general,...extra].flatMap(x=>x.items)])
+   .filter(x=>!x.signal && (term || listingStatus(x,asOf)!=="Closed") && isMatch(opportunityText(x))&&matchesCatalogFilters(x,query,asOf)).sort(byListingStatus);
+  const offset=query.offset??0;
   const funders=filter("Funder directory") ? (await listFunders())
     .filter(f=>isMatch([f.name,f.kind,f.status,...f.focusTopics,f.hq?.country??"",...f.markets].join(" "))).slice(0,limit) : [];
   return {
-    opportunities:mergeOpportunities([...community,...[...general,...extra].flatMap(x=>x.items)]).filter(x=>!x.signal && (term || listingStatus(x)!=="Closed") && isMatch(opportunityText(x))).sort(byListingStatus).slice(0,limit),
+    opportunities:results.slice(offset,offset+limit),totalOpportunities:results.length,
     evidence:evidence.map(row=>JSON.parse(String(row.data)) as Fact).filter(x=>filter(x.source)&&isMatch([x.source,x.entity,x.title].join(" "))).sort((a,b)=>(b.observed??"").localeCompare(a.observed??"")).slice(0,limit),
     signals:signals.map(row=>JSON.parse(String(row.data)) as Signal),
     funders,

@@ -9,6 +9,7 @@ export const accountSchema=[
  'CREATE TABLE IF NOT EXISTS account_registrations (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, invite_hash TEXT, credits INTEGER NOT NULL, expires INTEGER NOT NULL)',
  'CREATE INDEX IF NOT EXISTS account_registrations_expiration ON account_registrations(expires)',
  'CREATE TABLE IF NOT EXISTS account_starter_credits (user_id TEXT PRIMARY KEY REFERENCES auth_user(id) ON DELETE CASCADE, invite_id TEXT NOT NULL UNIQUE REFERENCES beta_invites(id), granted INTEGER NOT NULL CHECK(granted>=0), remaining INTEGER NOT NULL CHECK(remaining BETWEEN 0 AND granted))',
+ 'CREATE TABLE IF NOT EXISTS account_analysis_usage (user_id TEXT NOT NULL REFERENCES auth_user(id) ON DELETE CASCADE, period TEXT NOT NULL, used INTEGER NOT NULL CHECK(used>=0), PRIMARY KEY(user_id,period))',
  `CREATE TRIGGER IF NOT EXISTS auth_user_registration_guard BEFORE INSERT ON auth_user BEGIN
   SELECT RAISE(ABORT,'Registration authorization is invalid or expired') WHERE NOT EXISTS (
    SELECT 1 FROM account_registrations r LEFT JOIN beta_invites i ON i.code_hash=r.invite_hash

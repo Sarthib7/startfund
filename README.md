@@ -26,6 +26,8 @@ If Vercel serves additional browser aliases not in its system URL variables, lis
 
 `REGISTRATION_MODE=invite` is the default. New members need a one-time invite code; returning members only need their email. Set `REGISTRATION_MODE=open` to open signup. The public waitlist stores only an email address and creation time. Operators can list entries at `/api/admin/waitlist` and mint 30-day invites from the admin dashboard or `POST /api/admin/invites` using `RADAR_ADMIN_TOKEN`. On the first verified sign-in with an invite, the new account receives a separate starter balance of `STARTER_CREDITS` agent analyses (default 10); the invite is consumed in the same database write. Open registrations without an invite do not receive credits.
 
+Free accounts see the top `FREE_VISIBLE_OPPORTUNITIES` listings per Explore search or ranked scan (default 5). On Free, `FREE_ANALYSIS_TRIAL` is a lifetime Haiku allowance (default 1) used before invite credits. Pro and Premium see full results and include `PRO_MONTHLY_ANALYSES` (10) or `PREMIUM_MONTHLY_ANALYSES` (30) per UTC calendar month. Paid plans share the month’s usage when switching tiers. Daily usage limits still apply.
+
 Account sessions protect browser pages and most API routes. Existing seven-day beta cookies remain valid until they expire; keep their signing secret unchanged during the transition. New accounts are not created from old beta cookies. The landing page, waitlist, login routes, static assets, Stripe webhook, and read-only shared reports under `/s/` stay public. API clients still authenticate at each endpoint.
 
 ### Plans and usage

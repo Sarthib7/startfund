@@ -4,6 +4,7 @@ import { radarProfileId } from "../../../lib/accounts";
 import { demo, template, type Match, type Profile } from "../../../lib/domain";
 import { completedRadar, saved } from "../../../lib/store";
 import { withUsage } from "../../../lib/usage";
+import { visibleOpportunities } from "../../../lib/visibility";
 const schema=z.object({why:z.string().min(1).max(700),subject:z.string().min(1).max(160),body:z.string().min(1).max(2000)});
 type Draft=z.infer<typeof schema>&{mode:string};
 const memo=new Map<string,{expires:number;draft:Draft}>();
@@ -47,7 +48,7 @@ export async function POST(request:Request){
   const record=id ? await saved(id) : null;
   const profile=record?.profile ?? demo;
   const snapshot=record?.digest?.evidence ? record.digest : await completedRadar(profile,record?identity.actor:"demo");
-  const match=snapshot.matches.find(m=>m.id===input.data.id);
+  const match=visibleOpportunities(snapshot.matches,identity.plan).visible.find(m=>m.id===input.data.id);
   if(!match) return Response.json({error:"Listing not found. Scan again."},{status:404});
   return Response.json(await generate(profile,match,record&&identity.accountId&&identity.plan!=="Free"?identity.actor:null));
  });

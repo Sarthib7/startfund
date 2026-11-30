@@ -56,7 +56,7 @@ export type Opportunity = {
   openSourceEligibility?:"direct"|"startup-dependent";
 };
 export type Match = Opportunity & { score: number; reason: string; regionNote?: string; matchedTerms?:string[]; localGovernmentGrant?: true };
-export type Radar = { matches: Match[]; warnings: string[]; scannedAt: string; evidence?: Fact[]; scanId?:string };
+export type Radar = { matches: Match[]; warnings: string[]; scannedAt: string; evidence?: Fact[]; scanId?:string; lockedCount?:number };
 const minimumRadarScore = 30;
 const nonTopicalWords = new Set([
   "with","that","their","from","help","this","and","for","the","use",
