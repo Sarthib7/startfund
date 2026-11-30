@@ -64,4 +64,11 @@ test("legacy profiles can cancel pending digest requests without Premium",async(
  assert.deepEqual(await (await POST(cancel(headers.cookie))).json(),{state:"off"});
  assert.equal(await confirmSubscription(token),false);
  assert.deepEqual(await (await GET(new Request(url,{headers}))).json(),{eligible:false,available:false});
+ const replacement="e".repeat(64),unsubscribe="f".repeat(64);
+ assert.equal(await requestSubscription(id,email,replacement,unsubscribe),true);
+ assert.equal(await confirmSubscription(replacement),true);
+ assert.equal((await POST(cancel(headers.cookie))).status,409);
+ assert.equal(await digestSubscription(id),"subscribed");
+ assert.deepEqual(await (await GET(new Request(url,{headers}))).json(),{eligible:false,available:false});
+ assert.equal(await unsubscribeDigest(unsubscribe),true);
 });

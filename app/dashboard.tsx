@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { BrandMark } from "./brand-mark";
 import { kinds, listingStatus, opportunityLocation, regions, selectProfileRegion, type Profile, type Radar, type Match, type Opportunity } from "../lib/domain";
@@ -34,6 +34,7 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
  const [selected,setSelected]=useState<Match|null>(null),[draft,setDraft]=useState<Draft|null>(null),[draftError,setDraftError]=useState(""),[copy,setCopy]=useState("");
  const [digest,setDigest]=useState(false),[digestEligible,setDigestEligible]=useState<boolean|null>(null);
  const [digestPending,setDigestPending]=useState(false),[digestBusy,setDigestBusy]=useState(false),[digestError,setDigestError]=useState("");
+ const digestRefresh=useRef(0);
  const resultsRef=useRef<HTMLElement>(null),digestRef=useRef<HTMLElement>(null),companyRef=useRef<HTMLInputElement>(null);
  const lastListing=useRef<Match|null>(null);
  const setupRef=useRef<HTMLElement>(null);
@@ -44,22 +45,32 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
   setEdit(true);
   requestAnimationFrame(()=>scrollTo(setupRef.current?.querySelector<HTMLElement>(`[name="${name}"]`)??null));
  }
+ const refreshDigest=useCallback(async ()=>{
+  const refresh=++digestRefresh.current;
+  try{
+   const response=await fetch("/api/digest");
+   if(!response.ok)return;
+   const data=await response.json();
+   if(refresh===digestRefresh.current){
+    setDigestEligible(data.eligible===true);setDigestPending(data.pending===true);
+   }
+  }catch{}
+ },[]);
  useEffect(()=>{
   if(!digest)return;
   scrollTo(digestRef.current);
-  const refresh=()=>fetch("/api/digest").then(r=>r.json()).then(data=>{
-   setDigestEligible(data.eligible===true);setDigestPending(data.pending===true);
-  }).catch(()=>{});
-  void refresh();
-  window.addEventListener("focus",refresh);
-  return ()=>window.removeEventListener("focus",refresh);
- },[digest]);
+  void refreshDigest();
+  window.addEventListener("focus",refreshDigest);
+  return ()=>window.removeEventListener("focus",refreshDigest);
+ },[digest,refreshDigest]);
  async function cancelDigest(){
   setDigestBusy(true);setDigestError("");
   try{
    const response=await fetch("/api/digest",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"unsubscribe"})});
-   if(!response.ok)throw new Error();
+   if(!response.ok&&response.status!==409)throw new Error();
    setDigestPending(false);
+   if(response.status===409)setDigestError("This request is no longer pending.");
+   await refreshDigest();
   }catch{setDigestError("Couldn’t cancel the request. Try again.");}
   finally{setDigestBusy(false);}
  }

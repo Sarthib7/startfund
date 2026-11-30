@@ -1,5 +1,5 @@
 import { radarProfileId } from "../../../lib/accounts";
-import { confirmSubscription, digestSubscription, removeSubscription, unsubscribeDigest } from "../../../lib/store";
+import { cancelPendingSubscription, confirmSubscription, digestSubscription, unsubscribeDigest } from "../../../lib/store";
 import { usageIdentity } from "../../../lib/usage";
 
 const tokenPattern=/^[a-f0-9]{64}$/;
@@ -34,7 +34,8 @@ export async function POST(request:Request) {
   const input=await request.json().catch(()=>null);
   const profile=radarProfileId(request.headers,identity?.accountId);
   if (input?.action==="unsubscribe"&&profile) {
-    await removeSubscription(profile);
+    if (!await cancelPendingSubscription(profile))
+      return Response.json({error:"This request is no longer pending."},{status:409});
     return Response.json({state:"off"});
   }
   if(!identity?.accountId||identity.plan!=="Premium")return Response.json({error:"Premium is required for newsletters and funding alerts."},{status:403});
