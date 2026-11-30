@@ -47,9 +47,10 @@ function sendWithResend(key:string,from:string):Send{
  };
 }
 
+const alertTypes=new Set(["opportunity.new","opportunity.deadline_changed","funder.new","funder.status_changed","market.signal","market.regulatory_filing"]);
 function matches(entry:JournalEntry,settings:DeliverySettings){
  const {item,region,countries,topicText}=entry;
- if(item.type!=="opportunity.new"&&item.type!=="opportunity.deadline_changed")return false;
+ if(!alertTypes.has(item.type))return false;
  if(settings.regions.length&&!settings.regions.some(selected=>countries.length
   ? countries.some(code=>selected==="EU"?Object.hasOwn(euCountryCodes,code):
     selected==="Other"?!["US","GB"].includes(code)&&!Object.hasOwn(euCountryCodes,code):code===(selected==="UK"?"GB":selected))

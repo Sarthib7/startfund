@@ -42,7 +42,7 @@ test("Explore combines filters without mislabeling tender countries, deadlines, 
 test("only Free responses omit details for results beyond the preview",()=>{
  const matches=Array.from({length:8},(_,index)=>({...tender,id:String(index)}));
  const radar={matches,warnings:[],scannedAt:asOf};
- const catalog={opportunities:matches,totalOpportunities:matches.length,warnings:[],evidence:[],signals:[]};
+ const catalog={opportunities:matches,totalOpportunities:matches.length,warnings:[],evidence:[],signals:[],funders:[]};
  assert.deepEqual(visibleRadar(radar,"Free"),{...radar,matches:matches.slice(0,5),lockedCount:3});
  assert.deepEqual(visibleCatalog(catalog,"Free"),{...catalog,opportunities:matches.slice(0,5),lockedCount:3});
  for(const plan of ["Pro","Premium"] as const){

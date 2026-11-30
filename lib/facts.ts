@@ -23,6 +23,7 @@ export const rights:Record<string,string>={
  "Official program links":"Curated official links and factual program summaries; check terms and availability at the source.",
  "YC batches":"Third-party public index; derived batch and count only, no company records redistributed.",
  "SEC EDGAR":"Public SEC filings; link and factual issuer name only, no individual contacts.",
+ "Funder directory":"Curated official pages plus SEC IAPD registration lookups; regulator facts describe the adviser entity and are not an endorsement or investment advice.",
 };
 const s=z.string().min(1);
 const money=(v:unknown)=>{
