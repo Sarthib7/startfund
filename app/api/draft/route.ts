@@ -1,6 +1,6 @@
 import { Client } from "eve/client";
-import { cookies } from "next/headers";
 import { z } from "zod";
+import { radarProfileId } from "../../../lib/accounts";
 import { demo, template, type Match, type Profile } from "../../../lib/domain";
 import { completedRadar, saved } from "../../../lib/store";
 import { withUsage } from "../../../lib/usage";
@@ -43,7 +43,7 @@ export async function POST(request:Request){
  const input=z.object({id:z.string().min(1).max(160)}).safeParse(await request.json().catch(()=>null));
  if(!input.success) return Response.json({error:"Invalid listing"},{status:400});
  return withUsage(request,"draft","draft",async identity=>{
-  const id=(await cookies()).get("startfund-profile")?.value;
+  const id=radarProfileId(request.headers,identity.actor);
   const record=id ? await saved(id) : null;
   const profile=record?.profile ?? demo;
   const snapshot=record?.digest?.evidence ? record.digest : await completedRadar(profile,record?identity.actor:"demo");

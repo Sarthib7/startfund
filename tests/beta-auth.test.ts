@@ -6,6 +6,7 @@ import {
  betaCookie,
  betaInviteMs,
  betaSessionMs,
+ betaSessionCookie,
  canonicalInviteCode,
  createBetaInvite,
  createBetaSession,
@@ -14,6 +15,7 @@ import {
 } from "../lib/beta-auth";
 import { db } from "../lib/database";
 import { POST as redeemRoute } from "../app/api/auth/redeem/route";
+import { POST as linkRoute } from "../app/api/auth/link/route";
 import { POST as invitesRoute } from "../app/api/admin/invites/route";
 
 process.env.RADAR_DB_PATH=":memory:";
@@ -30,7 +32,7 @@ const redeemRequest=(code:string)=>new Request("https://startfund.test/api/auth/
 });
 const cookies=(response:Response)=>(response.headers as Headers&{getSetCookie?:()=>string[]}).getSetCookie?.()??[];
 
-test("admin generates a one-time invite and the redeem route sets a signed session once",async t=>{
+test("admin generates a one-time invite; old beta cookies still verify but the legacy endpoint is retired",async t=>{
  const now=Date.UTC(2027,0,4,12);
  t.mock.method(Date,"now",()=>now);
  const oldAdmin=process.env.RADAR_ADMIN_TOKEN;
@@ -53,9 +55,11 @@ test("admin generates a one-time invite and the redeem route sets a signed sessi
   assert.notEqual(stored.code_hash,body.code.replaceAll("-",""));
 
   const response=await redeemRoute(redeemRequest(body.code));
-  assert.equal(response.status,200);
-  const cookie=cookies(response).find(value=>value.startsWith(betaCookie+"="));
-  assert.ok(cookie);
+  assert.equal(response.status,410);
+  assert.deepEqual(cookies(response),[]);
+  const session=await redeemBetaInvite(body.code,now);
+  assert.ok(session);
+  const cookie=betaSessionCookie(redeemRequest(body.code),session.value,session.expires,now);
   assert.match(cookie,/Path=\/; HttpOnly; SameSite=Lax/);
   assert.match(cookie,/Secure/);
   assert.match(cookie,new RegExp(`Max-Age=${betaSessionMs/1000}`));
@@ -63,9 +67,7 @@ test("admin generates a one-time invite and the redeem route sets a signed sessi
   assert.ok(verifyBetaSession(token,now));
   assert.equal(verifyBetaSession(token.slice(0,-1)+(token.endsWith("A")?"B":"A"),now),null);
 
-  const reused=await redeemRoute(redeemRequest(body.code));
-  assert.equal(reused.status,401);
-  assert.deepEqual(await reused.json(),{error:"Invalid or expired invite code."});
+  assert.equal(await redeemBetaInvite(body.code,now),null);
  }finally{
   if(oldAdmin===undefined)delete process.env.RADAR_ADMIN_TOKEN;
   else process.env.RADAR_ADMIN_TOKEN=oldAdmin;
@@ -100,12 +102,16 @@ test("expired, unknown, malformed, and ambiguous invite codes fail",async()=>{
 test("wrong code attempts are rate limited",async t=>{
  const now=Date.UTC(2027,0,7,12);
  t.mock.method(Date,"now",()=>now);
+ const request=()=>new Request("https://startfund.test/api/auth/link",{
+  method:"POST",headers:{"content-type":"application/json"},
+  body:JSON.stringify({email:"founder@example.test",code:"0123-4567-89AB-CDEF"}),
+ });
  for(let i=0;i<3;i++){
-  const response=await redeemRoute(redeemRequest("0123-4567-89AB-CDEF"));
-  assert.equal(response.status,401);
-  assert.deepEqual(await response.json(),{error:"Invalid or expired invite code."});
+  const response=await linkRoute(request());
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{ok:true});
  }
- const limited=await redeemRoute(redeemRequest("0123-4567-89AB-CDEF"));
+ const limited=await linkRoute(request());
  assert.equal(limited.status,429);
  assert.ok(Number(limited.headers.get("Retry-After"))>0);
 });

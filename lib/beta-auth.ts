@@ -27,6 +27,10 @@ export function canonicalInviteCode(value:string){
  const code=value.trim().toUpperCase().replace(/[\s-]/g,"");
  return invitePattern.test(code)?code:null;
 }
+export function inviteCodeHash(value:string){
+ const code=canonicalInviteCode(value);
+ return code?hash(code):null;
+}
 async function database(){
  return (await import("./database")).db();
 }

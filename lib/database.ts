@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createClient } from "@libsql/client/web";
+import { accountSchema } from "./account-schema";
 import { catalogMatch } from "./domain";
 
 type Scalar=string|number|null;
@@ -12,7 +13,7 @@ type Database={
  all(sql:string,...args:Scalar[]):Promise<Row[]>;
  run(sql:string,...args:Scalar[]):Promise<number>;
  batch(statements:Statement[]):Promise<void>;
-};
+}&({remote:true}|{remote:false;connection:DatabaseSync});
 const schema=[
  "CREATE TABLE IF NOT EXISTS sources (name TEXT PRIMARY KEY, scanned TEXT NOT NULL, data TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, data TEXT NOT NULL, digest TEXT, sent TEXT, updated TEXT NOT NULL)",
@@ -67,6 +68,7 @@ const schema=[
   ON CONFLICT(id) DO UPDATE SET status=excluded.status,event_created=excluded.event_created
   WHERE billing_subscriptions.customer=excluded.customer AND excluded.event_created>=billing_subscriptions.event_created;
  END`,
+ ...accountSchema,
 ];
 async function open():Promise<Database>{
  const url=process.env.TURSO_DATABASE_URL,authToken=process.env.TURSO_AUTH_TOKEN;
@@ -91,6 +93,7 @@ async function open():Promise<Database>{
  db.exec(schema.join(";"));
  return {
   remote:false,
+  connection:db,
   async all(sql,...args){return db.prepare(sql).all(...args);},
   async run(sql,...args){return Number(db.prepare(sql).run(...args).changes);},
   async batch(statements){

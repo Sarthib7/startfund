@@ -1,10 +1,9 @@
 import { randomBytes } from "node:crypto";
-import { cookies } from "next/headers";
 import { z } from "zod";
+import { readRadarProfileId } from "../../../lib/accounts";
 import { confirmSubscription, digestSubscription, removeSubscription, requestSubscription, saved, unsubscribeDigest } from "../../../lib/store";
 import { digestDelivery, digestEmailAvailable, digestLink, sendDigestEmail } from "../../../lib/digest-delivery";
 
-async function profileId(){ return (await cookies()).get("startfund-profile")?.value; }
 const tokenPattern=/^[a-f0-9]{64}$/;
 const createToken=()=>randomBytes(32).toString("hex");
 function linkAction(request:Request) {
@@ -20,7 +19,7 @@ export async function GET(request:Request) {
   const action=linkAction(request);
   if (action) return action.mode==="confirm" ? page("Confirm your weekly digest subscription","Confirm subscription") :
     page("Unsubscribe from the weekly digest","Unsubscribe");
-  const id=await profileId();
+  const id=await readRadarProfileId(request.headers);
   return Response.json({state:id ? await digestSubscription(id) : "off",available:digestEmailAvailable()},{headers:{"cache-control":"no-store"}});
 }
 export async function POST(request:Request) {
@@ -31,7 +30,7 @@ export async function POST(request:Request) {
     return page(await unsubscribeDigest(action.token) ? "You’re unsubscribed." : "This subscription is no longer active.");
   }
   if (!request.headers.get("content-type")?.startsWith("application/json")) return new Response(null,{status:415});
-  const id=await profileId();
+  const id=await readRadarProfileId(request.headers);
   if (!id || !(await saved(id))) return Response.json({error:"Scan opportunities before subscribing."},{status:400});
   const value=z.union([z.object({action:z.literal("unsubscribe")}),z.object({action:z.literal("subscribe"),email:z.email().max(254)})])
     .safeParse(await request.json().catch(()=>null));

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { readAccount } from "./lib/accounts";
 import { readBetaSession } from "./lib/beta-auth";
 
 const apiPath=(path:string)=>path.startsWith("/api/")||path.startsWith("/eve/v1/");
@@ -16,12 +17,13 @@ function loginRedirect(request:NextRequest){
  return NextResponse.redirect(url);
 }
 
-export default function proxy(request:NextRequest){
+export default async function proxy(request:NextRequest){
  const path=request.nextUrl.pathname;
  if(path==="/"||path==="/api/waitlist")return NextResponse.next();
  const api=apiPath(path);
  if(api&&request.headers.has("authorization"))return NextResponse.next();
  if(readBetaSession(request.headers))return NextResponse.next();
+ if(await readAccount(request.headers))return NextResponse.next();
  if(api)return NextResponse.json({error:"Authentication required."},{status:401,headers:{"Cache-Control":"no-store"}});
  return loginRedirect(request);
 }
