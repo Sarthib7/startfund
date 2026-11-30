@@ -48,7 +48,10 @@ export async function sourceRows(name: Source) {
           const id=item.signal ? item.id : `${item.id}-${at}`;
           const observed=change==="Deadline changed"?at:item.postedAt??at;
           writes.push({sql:"INSERT INTO signals VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET observed=excluded.observed,data=excluded.data",
-            args:[id,name,observed,signalJson({id,title:item.title,kind:change,source:name,url:item.url,observed,postedAt:item.postedAt,fetchedAt:at,rights:rights[name],...(change==="Deadline changed"?{deadline:item.deadline}:{})})]});
+            args:[id,name,observed,signalJson({id,title:item.title,kind:change,source:name,url:item.url,observed,postedAt:item.postedAt,fetchedAt:at,rights:rights[name],
+             region:item.region,countries:item.countries,topicText:[item.kind,...(item.focusTopics??[]),item.description??""].join(" ").slice(0,1500),
+             opportunityId:item.id,deliveryDeadline:item.deadline,deliveryClosed:item.status==="Closed"||item.sourceClosed===true,
+             ...(change==="Deadline changed"?{deadline:item.deadline}:{})})]});
         }
       }
       writes.push({sql:"INSERT INTO sources VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET scanned=excluded.scanned,data=excluded.data",args:[name,at,JSON.stringify(items)]});
@@ -89,7 +92,8 @@ export function refreshFacts(name:FactSource):Promise<string|undefined>{
   })().finally(()=>ongoing.delete(name));
   ongoing.set(name,task);return task;
 }
-type Signal={id:string;title:string;kind:string;source:string;url:string;observed:string;rights:string;postedAt?:string;fetchedAt?:string;deadline?:string|null};
+type Signal={id:string;title:string;kind:string;source:string;url:string;observed:string;rights:string;postedAt?:string;fetchedAt?:string;deadline?:string|null;
+ region?:Opportunity["region"];countries?:string[];topicText?:string;opportunityId?:string;deliveryDeadline?:string|null;deliveryClosed?:boolean};
 const signalJson=(signal:Signal)=>JSON.stringify({...signal,searchText:" "+catalogWords(signal.title).join(" ")+" "});
 const updateTypes:Record<string,string>={
  "Newly observed":"opportunity.new",
@@ -103,7 +107,7 @@ const httpsUrl=(value:unknown)=>{
  const url=URL.parse(value);
  return url?.protocol==="https:"&&!url.username&&!url.password?value:null;
 };
-export async function agentUpdates(cursor=0,limit=50,typeFilter?:string){
+export async function fundingJournalPage(cursor:number,limit:number,typeFilter?:string){
  const store=await db();
  const rows=await store.all("SELECT seq,source,observed,data FROM signal_events WHERE seq>? ORDER BY seq LIMIT ?",cursor,limit+1);
  const page=rows.slice(0,limit);
@@ -117,14 +121,23 @@ export async function agentUpdates(cursor=0,limit=50,typeFilter?:string){
   if(!url||!source||!observedAt||typeof value.id!=="string"||!value.id||typeof value.title!=="string"||!value.title||typeof value.kind!=="string"||!value.kind)return [];
   const type=Object.hasOwn(updateTypes,value.kind)?updateTypes[value.kind]:"signal.unknown";
   if(typeFilter&&type!==typeFilter)return [];
-  return [{id:value.id,type,observedAt,source,title:value.title,url,kind:value.kind,
+  const countries=Array.isArray(value.countries)?value.countries.filter(code=>typeof code==="string"&&/^[A-Z]{2}$/.test(code)):[];
+  const deadline=value.deliveryDeadline??value.deadline;
+  return [{seq:Number(row.seq),region:value.region,countries,topicText:typeof value.topicText==="string"?value.topicText:"",
+   opportunityId:typeof value.opportunityId==="string"?value.opportunityId:null,
+   deadline:typeof deadline==="string"?deadline:null,closed:value.deliveryClosed===true,
+   item:{id:value.id,type,observedAt,source,title:value.title,url,kind:value.kind,
    ...(typeof value.postedAt==="string"?{postedAt:value.postedAt}:{}),
    ...(typeof value.fetchedAt==="string"?{fetchedAt:value.fetchedAt}:{}),
    ...(typeof value.rights==="string"?{rights:value.rights}:{}),
    ...(type==="opportunity.deadline_changed"&&(typeof value.deadline==="string"||value.deadline===null)?{newDeadline:value.deadline}:{}),
-  }];
+  }}];
  });
  return {cursor:String(page.length?Number(page.at(-1)!.seq):cursor),hasMore:rows.length>limit,events};
+}
+export async function agentUpdates(cursor=0,limit=50,typeFilter?:string){
+ const page=await fundingJournalPage(cursor,limit,typeFilter);
+ return {...page,events:page.events.map(event=>event.item)};
 }
 type QueryResult<T>={items:T[];warning?:string};
 const topicalCache=new Map<string,{until:number;result:Promise<QueryResult<unknown>>}>();

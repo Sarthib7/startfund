@@ -340,8 +340,9 @@ test("Haiku analyses debit only successful Free runs and Premium alone gets deli
  assert.deepEqual(await (await digestStatus(browser(paid.cookie))).json(),{eligible:false,available:false});
  assert.equal((await handleAnalysis(inputs(paid.cookie),model)).status,200);
  await recordBillingEvent("test","evt_premium",101,"cus_paid","sub_paid","active","Premium");
- assert.deepEqual(await (await digestStatus(browser(paid.cookie))).json(),{eligible:true,available:false});
- assert.equal((await digestAction(request("digest",paid.cookie,{action:"subscribe"}))).status,503);
+ assert.deepEqual(await (await digestStatus(browser(paid.cookie))).json(),{eligible:true,available:true,
+  preferences:{weeklyDigest:false,alertFrequency:"off",topics:[demo.sector],regions:[demo.region]}});
+ assert.equal((await digestAction(request("digest",paid.cookie,{action:"subscribe"}))).status,400);
  assert.equal((await handleAnalysis(inputs(paid.cookie),model)).status,200);
  const [balance]=await (await db()).all("SELECT remaining FROM account_starter_credits WHERE user_id=?",paid.id);
  assert.equal(Number(balance.remaining),1);

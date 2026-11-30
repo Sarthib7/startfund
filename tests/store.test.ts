@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { db } from "../lib/database";
-import { agentUpdates, catalog } from "../lib/store";
+import { agentUpdates, catalog, fundingJournalPage } from "../lib/store";
 import { parseUs, sources } from "../lib/sources";
 
 test("a persisted topical cache hit expires in memory at the stored deadline",async t=>{
@@ -50,4 +50,6 @@ test("deadline change signals use the fetch time rather than the original public
  const events=(await agentUpdates(0,10)).events;
  assert.deepEqual(events.map(event=>event.type),["opportunity.deadline_changed"]);
  assert.equal(events[0].newDeadline,"2030-12-31");
+ const [entry]=(await fundingJournalPage(0,10)).events;
+ assert.equal(entry.opportunityId,prior.id);
 });

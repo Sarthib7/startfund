@@ -15,6 +15,10 @@ test("existing signal rows are backfilled into the durable event journal",async 
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
  const legacy=new DatabaseSync(databasePath);
  legacy.exec("CREATE TABLE signals (id TEXT PRIMARY KEY, source TEXT NOT NULL, observed TEXT NOT NULL, data TEXT NOT NULL)");
+ legacy.exec(`CREATE TRIGGER signal_events_update AFTER UPDATE ON signals
+  WHEN OLD.observed<>NEW.observed OR json_remove(OLD.data,'$.fetchedAt')<>json_remove(NEW.data,'$.fetchedAt') BEGIN
+   INSERT INTO signal_events(signal_id,source,observed,data) VALUES (NEW.id,NEW.source,NEW.observed,NEW.data);
+  END`);
  const data=(id:string)=>JSON.stringify({id,title:`${id} title`,kind:"Market signal",source:"Test source",url:`https://example.com/${id}`,observed:"2025-01-01T00:00:00.000Z",rights:"Test rights"});
  const insert=legacy.prepare("INSERT INTO signals VALUES (?,?,?,?)");
  insert.run("older-signal","Test source","2025-01-01T00:00:00.000Z",data("older-signal"));
@@ -28,6 +32,10 @@ test("existing signal rows are backfilled into the durable event journal",async 
  assert.deepEqual(initial.events.map(event=>event.id),["older-signal","newer-signal"]);
  assert.equal(initial.cursor,"2");
  assert.equal(initial.hasMore,false);
+
+ await store.run(`UPDATE signals SET data=json_set(data,'$.region','Global','$.topicText','Market signal',
+  '$.countries',json('[]'),'$.opportunityId','older-signal','$.deliveryDeadline',NULL,'$.deliveryClosed',json('false')) WHERE id='older-signal'`);
+ assert.deepEqual(await agentUpdates(Number(initial.cursor),10),{cursor:"2",hasMore:false,events:[]});
 
  await store.run("INSERT INTO signals VALUES (?,?,?,?)","after-migration","Test source","2025-01-03T00:00:00.000Z",data("after-migration"));
  const next=await agentUpdates(Number(initial.cursor),10);
