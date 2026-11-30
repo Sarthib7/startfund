@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { enrichUs, hasCompleteTenderCpv, searchEu, searchTed, searchUs, sources, type Source } from "./sources";
 import { byListingStatus, catalogMatch, catalogWords, euCountryCodes, listingStatus, profileLocations, profileQueries, relevantEvidence, rank, shortlist, type Opportunity, type Profile, type Radar } from "./domain";
 import { factSources, rights, searchCordis, searchNsf, searchUkri, type Fact, type FactSource } from "./facts";
+import { listFunders } from "./funders";
 import { reader, type Snapshot } from "./transport";
 import { perkScore } from "./programs";
 import { approvedOpportunities, communityRevision, communitySource } from "./suggestions";
@@ -100,6 +101,8 @@ const updateTypes:Record<string,string>={
  "Deadline changed":"opportunity.deadline_changed",
  "Market signal":"market.signal",
  "Form D pooled investment fund notice":"market.regulatory_filing",
+ "Funder newly tracked":"funder.new",
+ "Funder status changed":"funder.status_changed",
 };
 export const agentUpdateTypes:readonly string[]=[...Object.values(updateTypes),"signal.unknown"];
 const httpsUrl=(value:unknown)=>{
@@ -235,10 +238,13 @@ export async function catalog(query:{q?:string; source?:string; limit?:number}={
        AND catalog_match(?2,json_extract(data,'$.title')) ORDER BY observed DESC LIMIT ?3`,query.source??null,term,limit),
     filter(communitySource)?approvedOpportunities():Promise.resolve([]),
   ]);
+  const funders=filter("Funder directory") ? (await listFunders())
+    .filter(f=>isMatch([f.name,f.kind,f.status,...f.focusTopics,f.hq?.country??"",...f.markets].join(" "))).slice(0,limit) : [];
   return {
     opportunities:mergeOpportunities([...community,...[...general,...extra].flatMap(x=>x.items)]).filter(x=>!x.signal && (term || listingStatus(x)!=="Closed") && isMatch(opportunityText(x))).sort(byListingStatus).slice(0,limit),
     evidence:evidence.map(row=>JSON.parse(String(row.data)) as Fact).filter(x=>filter(x.source)&&isMatch([x.source,x.entity,x.title].join(" "))).sort((a,b)=>(b.observed??"").localeCompare(a.observed??"")).slice(0,limit),
     signals:signals.map(row=>JSON.parse(String(row.data)) as Signal),
+    funders,
     warnings,
   };
 }

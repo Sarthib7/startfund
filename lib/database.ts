@@ -38,6 +38,8 @@ const schema=[
  END`,
  "DROP TRIGGER IF EXISTS signal_events_update",
  "DROP TRIGGER IF EXISTS signal_events_update_v2",
+ "CREATE TABLE IF NOT EXISTS funders (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, status TEXT NOT NULL, hq_country TEXT, markets TEXT NOT NULL, updated TEXT NOT NULL, data TEXT NOT NULL)",
+ "CREATE INDEX IF NOT EXISTS funders_status ON funders(status)",
  "CREATE TABLE IF NOT EXISTS fact_runs (source TEXT PRIMARY KEY, scanned TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS topical_cache (key TEXT PRIMARY KEY, expires INTEGER NOT NULL, data TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS digest_subscriptions (profile_id TEXT PRIMARY KEY, email TEXT NOT NULL, confirmation TEXT NOT NULL, expires INTEGER NOT NULL, confirmed INTEGER, unsubscribe TEXT NOT NULL, sent TEXT)",
