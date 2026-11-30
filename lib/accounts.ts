@@ -34,7 +34,12 @@ function accountBaseURL(){
 }
 
 function accountOrigins(){
- return [new URL(accountBaseURL()).origin,...(process.env.VERCEL==="1"?
+ const aliases=(process.env.RADAR_ACCOUNT_ORIGINS??"").split(",").flatMap(value=>{
+  const origin=value.trim().replace(/\/$/,"");
+  const url=URL.parse(origin);
+  return url?.protocol==="https:"&&url.origin===origin?[origin]:[];
+ });
+ return [new URL(accountBaseURL()).origin,...aliases,...(process.env.VERCEL==="1"?
   [process.env.VERCEL_URL,process.env.VERCEL_BRANCH_URL,process.env.VERCEL_PROJECT_PRODUCTION_URL]
    .filter(Boolean).map(host=>`https://${host}`):[])];
 }
@@ -155,6 +160,11 @@ export function radarProfileId(headers:Headers,accountId?:string){
 export async function readRadarProfileId(headers:Headers){
  const account=await readAccount(headers);
  return radarProfileId(headers,account?.id);
+}
+
+export async function starterAnalysesRemaining(accountId:string){
+ const [row]=await (await db()).all("SELECT remaining FROM account_starter_credits WHERE user_id=?",accountId);
+ return row?Number(row.remaining):null;
 }
 
 export async function issueAccountLink(input:{email:string;code?:string;next?:string},headers:Headers){

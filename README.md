@@ -22,6 +22,8 @@ Open http://localhost:3100. Requires Node.js 24+. Use `npm run dev` for developm
 
 Set `BETTER_AUTH_SECRET` to a random server-side secret (at least 32 bytes), `BETTER_AUTH_URL` to the canonical browser sign-in origin, and configure `RESEND_API_KEY` and a verified `RADAR_EMAIL_FROM` for production email. Develop with `npm run dev`: local sign-in links are logged to the dev terminal; tests capture links without sending email. Sign-in links are single-use and expire after ten minutes.
 
+If Vercel serves additional browser aliases not in its system URL variables, list their HTTPS origins in `RADAR_ACCOUNT_ORIGINS` (comma-separated). Sign-in emails still use `BETTER_AUTH_URL`.
+
 `REGISTRATION_MODE=invite` is the default. New members need a one-time invite code; returning members only need their email. Set `REGISTRATION_MODE=open` to open signup. The public waitlist stores only an email address and creation time. Operators can list entries at `/api/admin/waitlist` and mint 30-day invites from the admin dashboard or `POST /api/admin/invites` using `RADAR_ADMIN_TOKEN`. On the first verified sign-in with an invite, the new account receives a separate starter balance of `STARTER_CREDITS` agent analyses (default 10); the invite is consumed in the same database write. Open registrations without an invite do not receive credits.
 
 Account sessions protect browser pages and most API routes. Existing seven-day beta cookies remain valid until they expire; keep their signing secret unchanged during the transition. New accounts are not created from old beta cookies. The landing page, waitlist, login routes, static assets, Stripe webhook, and read-only shared reports under `/s/` stay public. API clients still authenticate at each endpoint.
