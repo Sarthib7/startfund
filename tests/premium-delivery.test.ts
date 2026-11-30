@@ -228,13 +228,15 @@ test("funding emails omit already closed entries and entries expiring in the que
  await savePremiumPreferences(owner.id,{...settings,weeklyDigest:false,alertFrequency:"off"});
 });
 
-test("capped deliveries use extended and shortened deadlines from the latest source snapshot",async()=>{
+test("capped deliveries show one item per opportunity with its current deadline",async()=>{
  const owner=await account("extended-deadline-premium",true),today=date+70*deliveryDayMs;
  const queueAt=today+deliveryDayMs,sendAt=queueAt+deliveryDayMs;
  await savePremiumPreferences(owner.id,{...settings,weeklyDigest:false},today);
  const oldDeadline=new Date(queueAt).toISOString().slice(0,10);
  const extendedDeadline=new Date(sendAt+deliveryDayMs).toISOString().slice(0,10);
- await journal("extended-event","US","Extended clean energy grant",undefined,{opportunityId:"extended",deliveryDeadline:oldDeadline});
+ const event={opportunityId:"extended",deliveryDeadline:oldDeadline,kind:"Deadline changed"};
+ await journal("extended-event","US","Extended clean energy grant",undefined,event);
+ await journal("extended-event-2","US","Extended clean energy grant",undefined,event);
  await journal("shortened-event","US","Shortened clean energy grant",undefined,{opportunityId:"shortened",deliveryDeadline:extendedDeadline});
  const write=(id:string,deadline:string)=>({sql:`INSERT INTO opportunities VALUES (?,?,NULL,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data`,
   args:[id,"Official source",JSON.stringify({deadline,status:"Open"})]});
@@ -245,7 +247,7 @@ test("capped deliveries use extended and shortened deadlines from the latest sou
  const messages:string[]=[];
  await runPremiumDelivery({clock:()=>sendAt,pause:fast,send:async mail=>{messages.push(mail.html);return 200;}});
  assert.equal(messages.length,1);
- assert.match(messages[0],/Extended clean energy grant/);
+ assert.equal(messages[0].match(/Extended clean energy grant/g)?.length,1);
  assert.ok(messages[0].includes("Due "+extendedDeadline));
  assert.doesNotMatch(messages[0],/Shortened clean energy grant/);
 });

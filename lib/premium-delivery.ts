@@ -70,11 +70,16 @@ async function currentDeliveryItems(store:Awaited<ReturnType<typeof db>>,entries
   json_extract(data,'$.status') AS status,json_extract(data,'$.sourceClosed') AS sourceClosed
   FROM opportunities WHERE id IN (SELECT value FROM json_each(?))`,JSON.stringify(ids));
  const current=new Map(rows.map(row=>[row.id,row]));
- return entries.map(entry=>{
+ const byOpportunity=new Map<string|DeliveryItem,DeliveryItem>();
+ for(const entry of entries){
   const row=current.get(entry.opportunityId);
-  if(!row||row.source!==entry.item.source)return entry;
-  return {...entry,deadline:typeof row.deadline==="string"?row.deadline:null,closed:row.status==="Closed"||Number(row.sourceClosed)===1};
- });
+  const refreshed=row&&row.source===entry.item.source
+   ? {...entry,deadline:typeof row.deadline==="string"?row.deadline:null,closed:row.status==="Closed"||Number(row.sourceClosed)===1}
+   : entry;
+  const key=entry.opportunityId?JSON.stringify([entry.item.source,entry.opportunityId]):entry;
+  byOpportunity.set(key,refreshed);
+ }
+ return [...byOpportunity.values()];
 }
 
 function render(entries:DeliveryItem[],kind:string,unsubscribe:string){
