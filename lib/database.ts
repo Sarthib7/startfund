@@ -16,6 +16,7 @@ type Database={
  run(sql:string,...args:Scalar[]):Promise<number>;
  batch(statements:Statement[]):Promise<void>;
 }&({remote:true}|{remote:false;connection:DatabaseSync});
+const signalMetadata=",'$.fetchedAt','$.region','$.countries','$.topicText','$.deliveryDeadline','$.deliveryClosed'";
 const schema=[
  "CREATE TABLE IF NOT EXISTS sources (name TEXT PRIMARY KEY, scanned TEXT NOT NULL, data TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, data TEXT NOT NULL, digest TEXT, sent TEXT, updated TEXT NOT NULL)",
@@ -31,10 +32,11 @@ const schema=[
  `CREATE TRIGGER IF NOT EXISTS signal_events_insert AFTER INSERT ON signals BEGIN
   INSERT INTO signal_events(signal_id,source,observed,data) VALUES (NEW.id,NEW.source,NEW.observed,NEW.data);
  END`,
- `CREATE TRIGGER IF NOT EXISTS signal_events_update AFTER UPDATE ON signals
- WHEN OLD.observed<>NEW.observed OR json_remove(OLD.data,'$.fetchedAt')<>json_remove(NEW.data,'$.fetchedAt') BEGIN
+ `CREATE TRIGGER IF NOT EXISTS signal_events_update_v2 AFTER UPDATE ON signals
+ WHEN OLD.observed<>NEW.observed OR json_remove(OLD.data${signalMetadata})<>json_remove(NEW.data${signalMetadata}) BEGIN
   INSERT INTO signal_events(signal_id,source,observed,data) VALUES (NEW.id,NEW.source,NEW.observed,NEW.data);
  END`,
+ "DROP TRIGGER IF EXISTS signal_events_update",
  "CREATE TABLE IF NOT EXISTS fact_runs (source TEXT PRIMARY KEY, scanned TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS topical_cache (key TEXT PRIMARY KEY, expires INTEGER NOT NULL, data TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS digest_subscriptions (profile_id TEXT PRIMARY KEY, email TEXT NOT NULL, confirmation TEXT NOT NULL, expires INTEGER NOT NULL, confirmed INTEGER, unsubscribe TEXT NOT NULL, sent TEXT)",
