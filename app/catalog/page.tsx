@@ -1,41 +1,76 @@
 import Link from "next/link";
+import Form from "next/form";
+import { headers } from "next/headers";
 import { BrandMark } from "../brand-mark";
-import { catalog, sourceRows } from "../../lib/store";
+import { catalog } from "../../lib/store";
 import { rights, type Fact } from "../../lib/facts";
-import { listingStatus } from "../../lib/domain";
+import { kinds, listingStatus,opportunityLocation,regions } from "../../lib/domain";
 import { catalogOverview, openSourceProgramGroups } from "../../lib/catalog-overview";
 import { Overview } from "./overview";
 import { SuggestOpportunity } from "../suggest-opportunity";
 import { communitySource } from "../../lib/suggestions";
+import { amountBands,catalogCurrencies,catalogRegions,deadlines,parseCatalogQuery } from "../../lib/catalog-input";
+import { freeVisibleOpportunities } from "../../lib/plans";
+import { usageIdentity } from "../../lib/usage";
+import { visibleCatalog } from "../../lib/visibility";
 export const dynamic="force-dynamic";
+export const metadata={title:"Explore funding — Startfund"};
 const format=(f:Fact)=>f.amount&&f.currency ? new Intl.NumberFormat("en",{style:"currency",currency:f.currency,maximumFractionDigits:0}).format(f.amount) : "—";
-export default async function FundingCatalog({searchParams}:{searchParams:Promise<{q?:string;source?:string}>}){
- const p=await searchParams;
- const q=typeof p.q==="string"?p.q.slice(0,120):"";
- const source=typeof p.source==="string"&&(Object.hasOwn(rights,p.source)||p.source===communitySource)?p.source:undefined;
+const pageSize=24;
+export default async function FundingCatalog({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}){
+ const [p,requestHeaders]=await Promise.all([searchParams,headers()]);
+ const parsed=parseCatalogQuery(name=>name==="limit"?undefined:p[name]);
+ const filters=parsed.success?parsed.data:{};
+ const plan=(await usageIdentity(new Request("http://localhost/catalog",{headers:requestHeaders})))?.plan??"Free";
  const asOf=new Date().toISOString();
- const data=await catalog({q,source,limit:60});
- const showPathways=!q&&!source;
- const pathwaySources=showPathways?await Promise.all([sourceRows("Official program links"),sourceRows("Accelerator directory")]):[];
- const pathways=showPathways?openSourceProgramGroups(pathwaySources.flatMap(result=>result.items),asOf):[];
- const pathwayIds=new Set(pathways.flatMap(group=>group.listings.map(o=>o.id)));
- const listings=showPathways?data.opportunities.filter(o=>!pathwayIds.has(o.id)):data.opportunities;
+ const offset=plan==="Free"?0:filters.offset??0;
+ const data=visibleCatalog(await catalog({...filters,offset,limit:plan==="Free"?freeVisibleOpportunities():pageSize}),plan);
+ const listings=data.opportunities;
+ const pathways=openSourceProgramGroups(listings,asOf).filter(group=>group.applyNow);
+ function pageLink(next:number){
+  const params=new URLSearchParams();
+  for(const [key,value] of Object.entries(filters))if(value&&key!=="offset")params.set(key,String(value));
+  if(next)params.set("offset",String(next));
+  return "/catalog"+(params.size?"?"+params:"");
+ }
  const groups=new Map<string,Fact[]>();
  for(const evidence of data.evidence)groups.set(evidence.entityId,[...(groups.get(evidence.entityId)??[]),evidence]);
- return <div className="shell"><header><Link href="/" className="brand"><BrandMark/> Startfund</Link><span className="topline">FUNDING CATALOG</span><Link className="secondary nav-link" href="/app">Radar ↗</Link></header>
- <main><div className="hero catalog-hero"><div><p className="eyebrow"><span className="live"/> SOURCE-BACKED DATA</p><h1>Funding catalog<span>.</span></h1><p>Compare programs and public filing signals. Follow the evidence, not a reputation score.</p></div><svg aria-hidden="true" viewBox="0 0 208 112" className="catalog-radar"><g fill="none" stroke="currentColor"><path d="M13 92a91 91 0 0 1 182 0M39 92a65 65 0 0 1 130 0M65 92a39 39 0 0 1 78 0M91 92a13 13 0 0 1 26 0M13 92h182M104 92l65-64"/><path d="M104 92V9" strokeDasharray="3 5"/></g><g fill="currentColor"><circle cx="51" cy="53" r="4"/><circle cx="151" cy="45" r="5"/><circle cx="124" cy="77" r="3"/></g></svg></div>
- <div className="action-strip"><SuggestOpportunity/></div>
- <form className="panel catalog-search"><label>Search<input name="q" placeholder="e.g. SBIR or accelerator" defaultValue={q} maxLength={120}/></label><label>Source<select name="source" defaultValue={source??""}><option value="">All sources</option>{[...Object.keys(rights),communitySource].map(s=><option key={s}>{s}</option>)}</select></label><button className="primary">Search →</button></form>
+ return <div className="shell explore-shell"><a className="explore-skip" href="#explore-results">Skip to listings</a><header><Link href="/" className="brand"><BrandMark/> Startfund</Link><span className="topline" aria-current="page">EXPLORE</span><Link className="secondary nav-link" href="/app">Radar ↗</Link></header>
+ <main><div className="hero catalog-hero"><div><p className="eyebrow"><span className="live"/> FUNDING DIRECTORY</p><h1>Explore funding<span>.</span></h1><p>Find grants, accelerators and investor programs. Check eligibility, amounts and deadlines against the original source.</p></div></div>
+ <Form action="/catalog" className="panel explore-search" key={JSON.stringify(filters)}>
+  <div className="explore-search-main"><label>Search opportunities<input name="q" type="search" placeholder="e.g. SBIR or climate" defaultValue={filters.q??""} maxLength={120}/></label><button className="primary" type="submit">Search funding</button></div>
+  <div className="explore-filters">
+   <label>Type<select name="kind" defaultValue={filters.kind??""}><option value="">All types</option>{kinds.map(kind=><option value={kind} key={kind}>{kind==="VC"?"Investor":kind}</option>)}</select></label>
+   <label>Region<select name="region" defaultValue={filters.region??""}><option value="">All regions</option>{catalogRegions.map(region=><option value={region} key={region}>{region==="Global"?"Global":regions[region]}</option>)}</select></label>
+   <label>Deadline<select name="deadline" defaultValue={filters.deadline??""}><option value="">Any deadline</option>{Object.entries(deadlines).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+   <label>Amount<select name="amount" defaultValue={filters.amount??""}><option value="">Any amount</option>{Object.entries(amountBands).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+   <label>Amount currency<select name="currency" defaultValue={filters.currency??"USD"}>{catalogCurrencies.map(currency=><option key={currency}>{currency}</option>)}</select></label>
+   <label>Source<select name="source" defaultValue={filters.source??""}><option value="">All sources</option>{[...Object.keys(rights),communitySource].map(s=><option key={s}>{s}</option>)}</select></label>
+  </div>
+  {!parsed.success&&<p className="error" role="alert">Some search filters were invalid. Choose new filters or <Link href="/catalog">clear the search</Link>.</p>}
+ </Form>
  {data.warnings.some(value=>!value.startsWith("SEC EDGAR: set"))&&<p className="meta">{data.warnings.filter(value=>!value.startsWith("SEC EDGAR: set")).join(" · ")}</p>}
- <Overview data={catalogOverview(data.opportunities,asOf)}/>
- {showPathways&&<section className="panel detail program-paths"><div className="section-kicker">01 / PROGRAM PATHS</div><h2>Open-source and startup programs</h2><p className="meta">Direct open-source opportunities are separated from startup-dependent programs. Counts cover tracked official programs, not every program in the market. Credits are not cash.</p>
+ <section className="explore-results" id="explore-results" aria-labelledby="explore-heading"><div className="explore-heading"><div><p className="section-kicker">SOURCE LISTINGS</p><h2 id="explore-heading">Funding opportunities</h2><p className="meta">{listings.length?`Showing ${offset+1}–${offset+listings.length} of ${data.totalOpportunities} matching listings`:"No listings in this view"}</p></div><Link href="/catalog">Clear filters</Link></div>
+ {listings.length?<div className="explore-grid">{listings.map(o=>{
+  const status=listingStatus(o,asOf);
+  return <article key={o.id} className="panel explore-card"><div className="explore-card-top"><span className="rowtag">{o.kind==="VC"?"Investor":o.kind} · {o.source}</span><span className="badge">{status}</span></div>
+   <h3>{o.title}</h3>{(o.eligibility||o.description)&&<p className="explore-description">{o.eligibility||o.description}</p>}
+   <dl><div><dt>Region</dt><dd>{opportunityLocation(o)??(o.region==="Global"?"Global":regions[o.region])}</dd></div><div><dt>{o.amount?"Stated amount":"Amount"}</dt><dd>{o.amount?new Intl.NumberFormat("en",{style:"currency",currency:o.currency,maximumFractionDigits:0}).format(o.amount):"Not stated"}</dd></div><div><dt>{status==="Forthcoming"&&o.opensAt?"Opens":o.noticeExpires?"Next due":status==="Late applications"?"On-time deadline":"Deadline"}</dt><dd>{(status==="Forthcoming"&&o.opensAt?o.opensAt:o.deadline)?.slice(0,10)??o.deadlineNote??"Not listed"}</dd></div></dl>
+   <div className="explore-card-foot"><a href={o.url} target="_blank" rel="noreferrer">View source ↗</a><small>{o.verifiedAt?`Checked ${o.verifiedAt.slice(0,10)}`:`Fetched ${o.fetchedAt.slice(0,10)}`}</small></div>
+  </article>;
+ })}</div>:<div className="panel explore-empty"><h3>{offset?"No listings on this page":"No matching opportunities"}</h3><p>Try a broader keyword, another region, or remove a deadline or amount filter.</p><Link className="secondary" href={pageLink(0)}>{offset?"Back to first page":"Browse all funding"}</Link></div>}
+ {data.lockedCount>0&&<aside className="explore-unlock"><div><strong>{data.lockedCount} more {data.lockedCount===1?"listing":"listings"} match this search</strong><p>Free shows a preview. Pro and Premium include full Explore and scan results.</p></div><Link className="primary" href="/pricing">Compare plans</Link></aside>}
+ {plan!=="Free"&&(offset>0||offset+pageSize<data.totalOpportunities)&&<nav className="explore-pagination" aria-label="Explore pages">{offset>0&&<Link className="secondary" href={pageLink(Math.max(0,offset-pageSize))}>Previous page</Link>}{offset+pageSize<data.totalOpportunities&&<Link className="secondary" href={pageLink(offset+pageSize)}>Next page</Link>}</nav>}
+ </section>
+ <div className="action-strip"><SuggestOpportunity/></div>
+ <Overview data={catalogOverview(listings,asOf)}/>
+ {pathways.length>0&&<section className="panel detail program-paths"><div className="section-kicker">01 / PROGRAM PATHS</div><h2>Open-source and startup programs</h2><p className="meta">Direct open-source opportunities are separated from startup-dependent programs. Counts cover listings on this page. Credits are not cash.</p>
  <div className="plan-grid">{pathways.map(group=><section key={group.id} className="analytics-card"><h3>{group.title}</h3><p className="meta">{group.description}</p><p className="amount-coverage">{group.applyNow}<span> tracked apply-now {group.applyNow===1?"possibility":"possibilities"}</span></p><ul className="rows">{group.listings.map(o=><li key={o.id}><div className="rowmain"><div className="rowtag">{o.kind} · {o.source} · {listingStatus(o,asOf)}</div><a className="rowtitle" href={o.url} target="_blank" rel="noreferrer">{o.title} ↗</a><p className="meta">{o.eligibility}</p><div className="rowmeta">{o.amount&&<span>{new Intl.NumberFormat("en",{style:"currency",currency:o.currency,maximumFractionDigits:0}).format(o.amount)}</span>}{o.deadlineNote&&<span>{o.deadlineNote}</span>}{o.verifiedAt&&<span>Checked {o.verifiedAt}</span>}</div></div></li>)}</ul></section>)}</div></section>}
  <section className="panel detail"><div className="section-kicker">02 / MARKET MAP</div><h2>Programs &amp; filing entities</h2><p className="meta">Amounts are individual source records, not a lifetime total. An SEC filing does not verify legitimacy or typical checks.</p>
  <div className="table-wrap"><table><thead><tr><th>Entity</th><th>Observed track record</th><th>Example amount</th><th>Typical check / terms</th><th>Evidence</th></tr></thead><tbody>
  {[...groups.entries()].map(([id,rows])=>{const first=rows[0],amount=rows.find(x=>x.amount),terms=rows.find(x=>x.kind==="Program terms"),batches=rows.filter(x=>x.kind==="Batch observed");return <tr key={id}><th scope="row">{first.entity}<small>{first.entityType==="Investor"?"Filing entity":"Program"} · {first.source}</small></th><td><span className="mobile-label">Observed track record</span>{batches.length ? `${batches.length} batches in sample` : terms ? "Official program page" : `${rows.length} ${first.entityType==="Investor" ? "filing" : "record"}${rows.length===1?"":"s"} in sample`}</td><td><span className="mobile-label">Example amount</span>{amount ? format(amount) : "—"}</td><td><span className="mobile-label">Typical check / terms</span>{terms?.title ?? "Not disclosed"}</td><td><span className="mobile-label">Evidence</span><details><summary>{rows.length} source{rows.length===1?"":" records"}</summary><ul className="fact-list">{rows.map(f=><li key={f.id}><a href={f.url} target="_blank" rel="noreferrer">{f.title} ↗</a><small>{f.kind} · {f.observed ? f.kind==="Batch observed" ? "Estimated season " + f.observed.slice(0,7) : f.observed : "Date not stated"} · {format(f)} · Fetched {f.fetchedAt.slice(0,10)}</small><small>{f.rights}</small></li>)}</ul></details></td></tr>;})}
  </tbody></table></div>
  {!groups.size&&<p className="empty">No evidence records matched this query.</p>}</section>
- <section className="panel detail"><div className="section-kicker">03 / APPLICATIONS</div><h2>Funding listings</h2><ul className="rows">{listings.map(o=><li key={o.id}><div><div className="rowtag">{o.kind} · {o.source}{o.programme ? " · "+o.programme : ""} · {listingStatus(o,asOf)}</div><a className="rowtitle" href={o.url} target="_blank" rel="noreferrer">{o.title} ↗</a><div className="rowmeta">{listingStatus(o,asOf)==="Forthcoming"&&o.opensAt&&<span>Opens {o.opensAt}</span>}{o.deadline&&<span>{o.noticeExpires?"Next due":listingStatus(o,asOf)==="Late applications"?"On-time deadline":"Due"} {o.deadline}</span>}{o.noticeExpires&&<span>Notice expires {o.noticeExpires}</span>}{o.amount&&<span>{new Intl.NumberFormat("en",{style:"currency",currency:o.currency,maximumFractionDigits:0}).format(o.amount)}</span>}{o.verifiedAt&&<span>Checked {o.verifiedAt}</span>}</div></div></li>)}</ul>{!listings.length&&<p className="empty">No listings matched this query.</p>}</section>
  <section className="panel detail"><div className="section-kicker">04 / CHANGE LOG</div><h2>Signals</h2><ul className="rows">{data.signals.map(o=><li key={o.id}><div><div className="rowtag">{o.kind} · {o.source}</div><a className="rowtitle" href={o.url} target="_blank" rel="noreferrer">{o.title} ↗</a><div className="rowmeta">{o.postedAt&&<span>Posted {o.postedAt.slice(0,10)}</span>}<span>{o.fetchedAt?"Fetched":"Observed"} {(o.fetchedAt??o.observed).slice(0,10)}</span></div></div></li>)}</ul>{!data.signals.length&&<p className="empty">No signals matched this query.</p>}</section>
  </main><footer>STARTFUND <span>·</span> Evidence is observational, not a recommendation.</footer></div>;
 }

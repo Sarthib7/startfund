@@ -7,11 +7,12 @@ import { digestHtml } from "../lib/digest";
 import { ShareControls } from "./share-controls";
 import { SuggestOpportunity } from "./suggest-opportunity";
 import { MatchAnalytics } from "./match-analytics";
-import { plans } from "../lib/plans";
+import { plans,type Plan } from "../lib/plans";
 import { ReportSummary } from "./report-summary";
 import { AgentAnalysis } from "./agent-analysis";
 import { DeliveryPreferences } from "./delivery-preferences";
 import type { DeliverySettings } from "../lib/premium-preferences";
+import type { AnalysisBalance } from "../lib/analysis-allowance";
 
 type Draft={why:string;subject:string;body:string;mode:string};
 class UsageLimitError extends Error {}
@@ -25,12 +26,12 @@ const money=(value:number,m:Match)=>new Intl.NumberFormat("en",{style:"currency"
 const dueLabel=(m:Match)=>m.noticeExpires?"Next due":listingStatus(m)==="Late applications"?"On-time deadline":"Due";
 const initialClean=(p:Profile)=>selectProfileRegion({...p,name:"",description:"",sector:"",email:"",companyCountry:undefined,developerCountries:undefined,companySubdivision:undefined,developerSubdivisions:undefined,priorNihAward:undefined,plansClinicalTrial:undefined});
 
-export default function Dashboard({initialProfile,initialRadar,initialSample,initialNow,signedIn,initialStarterCredits}:{initialProfile:Profile;initialRadar:Radar;initialSample:boolean;initialNow:string;signedIn:boolean;initialStarterCredits:number|null}){
+export default function Dashboard({initialProfile,initialRadar,initialSample,initialNow,signedIn,initialBalance,plan}:{initialProfile:Profile;initialRadar:Radar;initialSample:boolean;initialNow:string;signedIn:boolean;initialBalance:AnalysisBalance|null;plan:Plan}){
  const [profile,setProfile]=useState(initialProfile),[saved,setSaved]=useState(initialProfile),[radar,setRadar]=useState(initialRadar);
  const [teamCountries,setTeamCountries]=useState(initialProfile.developerCountries?.join(", ")??"");
  const [teamSubdivisions,setTeamSubdivisions]=useState(initialProfile.developerSubdivisions?.join(", ")??"");
  const [sample,setSample]=useState(initialSample),[edit,setEdit]=useState(false),[confirmation,setConfirmation]=useState(false);
- const [starterCredits,setStarterCredits]=useState(initialStarterCredits);
+ const [balance,setBalance]=useState(initialBalance);
  const [pending,setPending]=useState(false),[error,setError]=useState(""),[filter,setFilter]=useState<string>("All");
  const [bundle,setBundle]=useState<Opportunity[]|null>(null);
  const [prompt,setPrompt]=useState(""),[looking,setLooking]=useState(false),[turns,setTurns]=useState<{question:string;answer:string}[]>([]);
@@ -144,7 +145,7 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
  return <div className="shell">
   <header className="app-nav"><Link href="/" className="brand"><BrandMark/> Startfund</Link><span className="topline">FUNDING RADAR</span><Link className="app-nav-link active" href="/app">Overview</Link><Link className="app-nav-link" href="/catalog">Funding catalog</Link><Link className="app-nav-link" href="/pricing">Plans and billing</Link><button className="app-nav-link nav-button" onClick={()=>setDigest(!digest)} aria-expanded={digest}>{digest?"Close digest":"Weekly digest"}</button><form action="/api/auth/logout" method="post"><button className="app-nav-link nav-button">Sign out</button></form><div className="app-nav-note">Startfund workspace<br/><span>{plans.Free.scan} scans · {plans.Free.draft} drafts daily</span></div></header>
   <main>
-   <div className="hero dashboard-hero"><div><p className="eyebrow"><span className="live"/> STARTUP INTELLIGENCE</p><h1>Funding command center<span>.</span></h1><p>Ranked evidence, deadlines, and outreach for {saved.name}.</p></div><div className="dashboard-metrics" aria-label="Scan summary"><article><span>Matches</span><strong>{radar.matches.length}</strong></article><article><span>Top fit</span><strong>{radar.matches.length?Math.max(...radar.matches.map(m=>m.score))+"%":"—"}</strong></article><article><span>Closing soon</span><strong>{radar.matches.filter(m=>m.deadline&&listingStatus(m)==="Open"&&Date.parse(m.deadline)-Date.parse(initialNow)<1209600000).length}</strong></article><article><span>Plan</span><strong>Free</strong><Link href="/pricing">Compare ↗</Link></article></div></div>
+   <div className="hero dashboard-hero"><div><p className="eyebrow"><span className="live"/> STARTUP INTELLIGENCE</p><h1>Funding command center<span>.</span></h1><p>Ranked evidence, deadlines, and outreach for {saved.name}.</p></div><div className="dashboard-metrics" aria-label="Scan summary"><article><span>Matches</span><strong>{radar.matches.length+(radar.lockedCount??0)}</strong></article><article><span>Top fit</span><strong>{radar.matches.length?Math.max(...radar.matches.map(m=>m.score))+"%":"—"}</strong></article><article><span>Closing soon in view</span><strong>{radar.matches.filter(m=>m.deadline&&listingStatus(m)==="Open"&&Date.parse(m.deadline)-Date.parse(initialNow)<1209600000).length}</strong></article><article><span>Plan</span><strong>{plan}</strong><Link href="/pricing">Compare ↗</Link></article></div></div>
    <section className="panel intake" aria-label="Funding assistant">
     <form onSubmit={ask}><label htmlFor="company">Company website or name</label><div className="ask"><input id="company" ref={companyRef} required maxLength={240} value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="e.g. yourcompany.com"/><button className="primary" disabled={looking}>{looking?"Working…":"Continue →"}</button></div><p className="meta">Review your company profile, then run a scan to build a scored funding report.</p></form>
     {turns.length>0&&<div className="turns" aria-live="polite">{turns.map((turn,i)=><p key={i}><strong>{turn.question}</strong><br/>{turn.answer}</p>)}</div>}
@@ -175,8 +176,8 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
      <p className="meta">For {saved.name} <span>·</span> Scanned {formatDate(radar.scannedAt)} UTC</p>
      {!shownBundle&&<ReportSummary score={radar.matches.length?Math.max(...radar.matches.map(m=>m.score)):null} total={radar.matches.length}/>}
      <div className="action-strip">{!sample&&radar.scanId&&<ShareControls key={radar.scanId} scanId={radar.scanId}/>}<SuggestOpportunity/></div>
-     {starterCredits!==null&&<p className="muted" aria-live="polite">{starterCredits} starter {starterCredits===1?"analysis":"analyses"} remaining.</p>}
-     {!sample&&radar.scanId&&radar.matches.length>0&&<AgentAnalysis key={radar.scanId} scanId={radar.scanId} hidden={Boolean(shownBundle)} signedIn={signedIn} onCreditsRemaining={setStarterCredits}/>}
+     {balance&&<p className="muted" aria-live="polite">{balance.remaining} Haiku {balance.remaining===1?"analysis":"analyses"} remaining{balance.resetAt?` of ${balance.limit} · Resets ${formatDate(balance.resetAt)} UTC`:balance.inviteRemaining>0?` · Includes ${balance.inviteRemaining} invite credits`:""}.</p>}
+     {!sample&&radar.scanId&&radar.matches.length>0&&<AgentAnalysis key={radar.scanId} scanId={radar.scanId} hidden={Boolean(shownBundle)} signedIn={signedIn} balance={balance} onBalance={setBalance}/>}
      {!shownBundle&&<MatchAnalytics radar={radar} initialNow={initialNow}/>}
      <nav className="filters" aria-label="Filter opportunities">{(["All",...kinds] as const).map(x=><button type="button" key={x} className={filter===x?"selected":""} aria-pressed={filter===x} onClick={()=>setFilter(x)}>{x==="All"?x:names[x]}</button>)}</nav>
      {radar.warnings.length>0&&<p className="warning">{radar.warnings.join(" · ")}</p>}
@@ -193,6 +194,7 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
       {m.kind==="Perks"&&<p className="rowmeta">{m.eligibility}</p>}
      </div><div className="score"><b>{m.score}%</b><span>FIT</span></div></li>)}</ul>
      {!resultCount&&<p className="empty">{filter==="VC"?"No investor matches for this profile. Product launches aren’t investor opportunities.":"No matches in this view. Try another category or edit your profile."}</p>}
+     {!shownBundle&&!!radar.lockedCount&&<div className="explore-unlock"><div><strong>{radar.lockedCount} more {radar.lockedCount===1?"match":"matches"} in this scan</strong><p>Upgrade to see every match, its source, and why it fits.</p></div><Link className="secondary" href="/pricing">Compare plans</Link></div>}
      {!!radar.evidence?.length&&<details><summary>Related past funding ({radar.evidence.length})</summary><ul className="fact-list">{radar.evidence.map(f=><li key={f.id}><a href={f.url} target="_blank" rel="noreferrer">{f.title} ↗</a><small>{f.source} · {f.kind} · Not open for applications</small></li>)}</ul></details>}
     </section>
    </div>

@@ -162,11 +162,6 @@ export async function readRadarProfileId(headers:Headers){
  return radarProfileId(headers,account?.id);
 }
 
-export async function starterAnalysesRemaining(accountId:string){
- const [row]=await (await db()).all("SELECT remaining FROM account_starter_credits WHERE user_id=?",accountId);
- return row?Number(row.remaining):null;
-}
-
 export async function issueAccountLink(input:{email:string;code?:string;next?:string},headers:Headers){
  if(!testTransport()&&process.env.NODE_ENV!=="development"&&!mailConfig())return "unavailable";
  const instance=await accountAuth();

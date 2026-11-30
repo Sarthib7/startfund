@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {matchesCatalogFilters,parseCatalogQuery} from "../lib/catalog-input";
+import type {Match} from "../lib/domain";
+import {visibleCatalog,visibleRadar} from "../lib/visibility";
+
+const asOf="2030-04-01T12:00:00.000Z";
+const tender:Match={id:"1",title:"Energy retrofit",region:"EU",countries:["DE"],status:"Open",kind:"Tender",source:"TED",
+ url:"https://example.com",amount:80000,currency:"EUR",deadline:"2030-04-08",eligibility:null,fetchedAt:asOf,score:85,reason:"Relevant"};
+
+test("Explore combines filters without mislabeling tender countries, deadlines, or currencies",()=>{
+ const params=new URLSearchParams("kind=Tender&region=DE&deadline=week&amount=mid&currency=EUR");
+ const result=parseCatalogQuery(name=>params.get(name));
+ assert.ok(result.success);
+ const filter=result.data;
+ assert.equal(matchesCatalogFilters(tender,filter,asOf),true);
+ for(const change of [{countries:["FR"]},{kind:"Grant"} as const,{deadline:"2030-04-09"},{deadline:"2030-04-01T11:59:00Z"},
+  {amount:250000},{currency:"USD"} as const,{status:"Closed"} as const]){
+  assert.equal(matchesCatalogFilters({...tender,...change},filter,asOf),false);
+ }
+ assert.equal(matchesCatalogFilters({...tender,deadline:null,amount:null},{deadline:"undated",amount:"undisclosed"},asOf),true);
+ params.set("amount","invalid");
+ assert.equal(parseCatalogQuery(name=>params.get(name)).success,false);
+});
+
+test("only Free responses omit details for results beyond the preview",()=>{
+ const matches=Array.from({length:8},(_,index)=>({...tender,id:String(index)}));
+ const radar={matches,warnings:[],scannedAt:asOf};
+ const catalog={opportunities:matches,totalOpportunities:matches.length,warnings:[],evidence:[],signals:[]};
+ assert.deepEqual(visibleRadar(radar,"Free"),{...radar,matches:matches.slice(0,5),lockedCount:3});
+ assert.deepEqual(visibleCatalog(catalog,"Free"),{...catalog,opportunities:matches.slice(0,5),lockedCount:3});
+ for(const plan of ["Pro","Premium"] as const){
+  assert.deepEqual(visibleRadar(radar,plan),{...radar,lockedCount:0});
+  assert.deepEqual(visibleCatalog(catalog,plan),{...catalog,lockedCount:0});
+ }
+});

@@ -7,3 +7,13 @@ export const plans={
 export const paidPrices={Pro:9,Premium:19} as const;
 export type PaidPlan=keyof typeof paidPrices;
 export type Plan=keyof typeof plans;
+
+function positiveInt(value:string|undefined,fallback:number){
+ const n=Number(value);
+ return Number.isSafeInteger(n)&&n>0?n:fallback;
+}
+export function analysisLimit(plan:Plan){
+ return plan==="Free"?positiveInt(process.env.FREE_ANALYSIS_TRIAL,1):
+  plan==="Pro"?positiveInt(process.env.PRO_MONTHLY_ANALYSES,10):positiveInt(process.env.PREMIUM_MONTHLY_ANALYSES,30);
+}
+export const freeVisibleOpportunities=()=>positiveInt(process.env.FREE_VISIBLE_OPPORTUNITIES,5);

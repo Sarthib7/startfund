@@ -1,9 +1,10 @@
 import {Client} from "eve/client";
 import {z} from "zod";
 import {analysisAgentPassword,analysisAgentUsername} from "./analysis-agent-auth";
-import {db} from "./database";
+import {analysisBalance,reserveAnalysis} from "./analysis-allowance";
 import {saved} from "./store";
 import {withUsage} from "./usage";
+import {visibleOpportunities} from "./visibility";
 
 const schema=z.object({
  summary:z.string().min(1).max(1000),
@@ -40,20 +41,17 @@ export async function handleAnalysis(request:Request,model:Generate=generate){
  return withUsage(request,"agent","agent:analysis",async identity=>{
   const id=identity.accountId!;
   const record=await saved("account:"+id);
-  const matches=record?.digest?.matches.filter(match=>URL.parse(match.url)?.protocol==="https:").slice(0,6);
+  const matches=record?.digest&&visibleOpportunities(record.digest.matches,identity.plan).visible
+   .filter(match=>URL.parse(match.url)?.protocol==="https:").slice(0,6);
   if(!record||record.digest?.scanId!==scanId||!matches?.length)
    return json({error:"Open your latest scan with matching opportunities before asking for analysis."},409);
   if(model===generate&&(!process.env.RADAR_AGENT_SECRET||!process.env.ANTHROPIC_API_KEY?.trim()))
    return json({error:"Agent analysis is temporarily unavailable."},503);
-  const store=await db();
-  let creditsRemaining:number|undefined;
-  if(identity.plan==="Free"){
-   const [credit]=await store.all(`UPDATE account_starter_credits SET remaining=remaining-1
-    WHERE user_id=? AND remaining>0 RETURNING remaining`,id);
-   if(!credit)return json({error:"No starter analyses remain. Upgrade to Pro or Premium to keep using the agent.",pricing:"/pricing"},403);
-   creditsRemaining=Number(credit.remaining);
-  }
+  const now=new Date(),refund=await reserveAnalysis(id,identity.plan,now);
+  if(!refund)return json({error:identity.plan==="Free"?"No trial or invite analyses remain.":"You’ve used this month’s Haiku analyses.",
+   pricing:"/pricing",balance:await analysisBalance(id,identity.plan,now)},403);
   const {name,description,sector,stage,region}=record.profile;
+  let result;
   try{
    const entries=matches.map(({id,title,reason,url})=>({id,title,reason,url}));
    const analysis=schema.parse(await model({company:{name,description,sector,stage,region},matches:entries}));
@@ -62,10 +60,12 @@ export async function handleAnalysis(request:Request,model:Generate=generate){
     if(!match)throw new Error("Unknown analysis listing.");
     return {id,title:match.title,url:match.url,reason};
    });
-   return json({summary:analysis.summary,priorities,creditsRemaining});
+   result={summary:analysis.summary,priorities};
   }catch{
-   if(creditsRemaining!==undefined)await store.run("UPDATE account_starter_credits SET remaining=remaining+1 WHERE user_id=?",id);
+   await refund();
    return json({error:"Agent analysis did not complete. Try again shortly."},502);
   }
+  const balance=await analysisBalance(id,identity.plan,now);
+  return json({...result,balance,creditsRemaining:balance.remaining});
  },{accountOnly:true});
 }

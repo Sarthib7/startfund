@@ -1,11 +1,16 @@
-import { catalogInput } from "../../../lib/catalog-input";
+import { parseCatalogQuery } from "../../../lib/catalog-input";
 import { catalog } from "../../../lib/store";
 import { withUsage } from "../../../lib/usage";
+import { freeVisibleOpportunities } from "../../../lib/plans";
+import { visibleCatalog } from "../../../lib/visibility";
 
 export const dynamic="force-dynamic";
 export async function GET(request:Request){
  const p=new URL(request.url).searchParams;
- const input=catalogInput.safeParse({q:p.get("q")??undefined, source:p.get("source")??undefined,limit:p.has("limit")?Number(p.get("limit")):undefined});
+ const input=parseCatalogQuery(name=>p.get(name));
  if(!input.success)return Response.json({error:"Invalid catalog query"},{status:400});
- return withUsage(request,"catalog","catalog",async()=>Response.json(await catalog(input.data)));
+ return withUsage(request,"catalog","catalog",async identity=>{
+  const query=identity.plan==="Free"?{...input.data,limit:Math.min(freeVisibleOpportunities(),input.data.limit??60),offset:0}:input.data;
+  return Response.json(visibleCatalog(await catalog(query),identity.plan),{headers:{"Cache-Control":"no-store"}});
+ });
 }
