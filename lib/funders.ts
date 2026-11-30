@@ -584,7 +584,7 @@ export const funderSeeds: Seed[] = [
     focusTopics: ["SME digitalization", "technology adoption"],
     stages: stages("Growth"),
     terms: "75% funding of technology adoption projects, cumulative ceiling HK$600,000 (published).",
-    intake: "Rolling applications.",
+    closed: "Ceased accepting applications after 31 December 2024 (official notice on the program site).",
     evidence: [ev("Program site", "https://tvp.itf.gov.hk/en-US")] },
 ];
 
