@@ -33,8 +33,9 @@ export function matchesCatalogFilters(row:Opportunity,filters:CatalogInput,asOf:
  if(filters.kind&&filters.kind!==row.kind)return false;
  if(filters.region){
   const region=filters.region;
-  const countries=row.countries??[];
-  const matches=countries.length&&region!=="Global"?countries.some(code=>region==="EU"?Object.hasOwn(euCountryCodes,code):code===(region==="UK"?"GB":region)):
+  const countries=row.countries?.length?row.countries:(row.subdivisions??[]).map(code=>code.split("-")[0]);
+  const matches=countries.length?
+   region!=="Global"&&countries.some(code=>region==="EU"?Object.hasOwn(euCountryCodes,code):code===(region==="UK"?"GB":region)):
    row.region===region||(region==="DE"&&row.region==="EU");
   if(!matches)return false;
  }

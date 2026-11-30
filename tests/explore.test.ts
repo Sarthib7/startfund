@@ -5,6 +5,7 @@ import {renderToStaticMarkup} from "react-dom/server";
 import {ExploreDate} from "../app/catalog/results-ui";
 import {matchesCatalogFilters,parseCatalogQuery} from "../lib/catalog-input";
 import type {Match} from "../lib/domain";
+import {governmentProgramRows} from "../lib/government-programs";
 import {visibleCatalog,visibleRadar} from "../lib/visibility";
 
 const asOf="2030-04-01T12:00:00.000Z";
@@ -42,4 +43,14 @@ test("only Free responses omit details for results beyond the preview",()=>{
   assert.deepEqual(visibleRadar(radar,plan),{...radar,lockedCount:0});
   assert.deepEqual(visibleCatalog(catalog,plan),{...catalog,lockedCount:0});
  }
+});
+
+test("Global excludes locally restricted programs even if their broad region is Global",()=>{
+ const stateGrant=governmentProgramRows(asOf).find(row=>row.id==="us-ca-epic")!;
+ assert.equal(matchesCatalogFilters(stateGrant,{region:"Global"},asOf),false);
+ assert.equal(matchesCatalogFilters(stateGrant,{region:"US"},asOf),true);
+ const subdivisionOnly={...stateGrant,countries:undefined};
+ assert.equal(matchesCatalogFilters(subdivisionOnly,{region:"Global"},asOf),false);
+ assert.equal(matchesCatalogFilters(subdivisionOnly,{region:"US"},asOf),true);
+ assert.equal(matchesCatalogFilters({...stateGrant,countries:undefined,subdivisions:undefined},{region:"Global"},asOf),true);
 });
