@@ -7,7 +7,7 @@ import { POST as logoutRoute } from "../app/api/auth/logout/route";
 import { GET as confirmRoute,POST as verifyRoute } from "../app/api/auth/magic-link/verify/route";
 import { POST as scanRoute } from "../app/api/radar/route";
 import { POST as shareRoute } from "../app/api/share/route";
-import { accountCallback,issueAccountLink,readAccount,readRadarProfileId,takeCapturedAccountLink } from "../lib/accounts";
+import { accountCallback,issueAccountLink,readAccount,readRadarProfileId,takeCapturedAccountLink,validAccountOrigin } from "../lib/accounts";
 import { createBetaInvite } from "../lib/beta-auth";
 import { db } from "../lib/database";
 import { demo } from "../lib/domain";
@@ -29,6 +29,24 @@ test("account redirects remain relative after URL normalization",()=>{
  for(const next of ["//outside.test","/\\outside.test","/a/..//outside.test","/%2e%2e//outside.test"])
   assert.equal(accountCallback(next),"/app");
  assert.equal(accountCallback("/a/../catalog?q=funding"),"/catalog?q=funding");
+});
+test("Vercel accepts a configured account alias only for requests to that alias",()=>{
+ const vercel=process.env.VERCEL,aliases=process.env.RADAR_ACCOUNT_ORIGINS;
+ const alias="https://startfund-alias.example";
+ process.env.VERCEL="1";
+ process.env.RADAR_ACCOUNT_ORIGINS=alias;
+ const request=(browserOrigin:string,forwardedHost:string,site="same-origin")=>new Request("http://localhost:3100/api/auth/link",{
+  method:"POST",headers:{origin:browserOrigin,"x-forwarded-host":forwardedHost,"sec-fetch-site":site},
+ });
+ try{
+  assert.equal(validAccountOrigin(request(alias,"startfund-alias.example")),true);
+  assert.equal(validAccountOrigin(request(origin,"startfund-alias.example")),false);
+  assert.equal(validAccountOrigin(request("https://untrusted.example","untrusted.example")),false);
+  assert.equal(validAccountOrigin(request(alias,"startfund-alias.example","cross-site")),false);
+ }finally{
+  if(vercel===undefined)delete process.env.VERCEL;else process.env.VERCEL=vercel;
+  if(aliases===undefined)delete process.env.RADAR_ACCOUNT_ORIGINS;else process.env.RADAR_ACCOUNT_ORIGINS=aliases;
+ }
 });
 function submitLink(link:string,headers?:HeadersInit){
  const url=new URL(link);
