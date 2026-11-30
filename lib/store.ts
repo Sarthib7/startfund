@@ -9,6 +9,7 @@ import { approvedOpportunities, communityRevision, communitySource } from "./sug
 
 import { db, type Statement } from "./database";
 import { matchesCatalogFilters,type CatalogInput } from "./catalog-input";
+import { categoriesFromTopics } from "./categories";
 
 const ttl = 20*60*1000;
 const inFlight = new Map<Source,Promise<{items: Opportunity[]; warning?: string}>>();
@@ -244,7 +245,9 @@ export async function catalog(query:CatalogInput={}){
    .filter(x=>!x.signal && (term || listingStatus(x,asOf)!=="Closed") && isMatch(opportunityText(x))&&matchesCatalogFilters(x,query,asOf)).sort(byListingStatus);
   const offset=query.offset??0;
   const funders=filter("Funder directory") ? (await listFunders())
-    .filter(f=>isMatch([f.name,f.kind,f.status,...f.focusTopics,f.hq?.country??"",...f.markets].join(" "))).slice(0,limit) : [];
+    .filter(f=>isMatch([f.name,f.kind,f.status,...f.focusTopics,f.hq?.country??"",...f.markets].join(" ")))
+    .filter(f=>!query.category||categoriesFromTopics(f.focusTopics,[f.name,f.kind].join(" ")).includes(query.category))
+    .slice(0,limit) : [];
   return {
     opportunities:results.slice(offset,offset+limit),totalOpportunities:results.length,
     evidence:evidence.map(row=>JSON.parse(String(row.data)) as Fact).filter(x=>filter(x.source)&&isMatch([x.source,x.entity,x.title].join(" "))).sort((a,b)=>(b.observed??"").localeCompare(a.observed??"")).slice(0,limit),
@@ -279,8 +282,8 @@ export async function radar(p: Profile):Promise<Radar>{
 const pendingScans=new Map<string,Promise<Radar>>();
 export async function completedRadar(p:Profile,scope:string,load=radar):Promise<Radar>{
   const key=createHash("sha256").update(JSON.stringify([
-    scope,p.sector,p.description,p.stage,p.region,[...new Set(p.needs)].sort(),p.priorNihAward===true,p.plansClinicalTrial===true,
-    p.companyCountry,p.companySubdivision,p.developerCountries??[],p.developerSubdivisions??[],
+    "ranking-v2-categories",scope,p.sector,p.description,p.stage,p.region,[...new Set(p.needs)].sort(),p.priorNihAward===true,p.plansClinicalTrial===true,
+    p.companyCountry,p.companySubdivision,p.developerCountries??[],p.developerSubdivisions??[],[...new Set(p.categories??[])].sort(),
     await communityRevision(),
   ])).digest("hex");
   const pending=pendingScans.get(key);

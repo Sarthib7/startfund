@@ -63,6 +63,7 @@ const schema=[
  "CREATE TABLE IF NOT EXISTS shared_scans (id TEXT PRIMARY KEY, data TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS opportunity_suggestions (id TEXT PRIMARY KEY, status TEXT NOT NULL, created TEXT NOT NULL, reviewed TEXT, data TEXT NOT NULL)",
  "CREATE INDEX IF NOT EXISTS suggestion_status ON opportunity_suggestions(status,created)",
+ "CREATE TABLE IF NOT EXISTS account_scan_usage (user_id TEXT PRIMARY KEY, first_scan_at INTEGER NOT NULL)",
  "CREATE TABLE IF NOT EXISTS beta_invites (id TEXT PRIMARY KEY, code_hash TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, expires INTEGER NOT NULL, used INTEGER)",
  "CREATE TABLE IF NOT EXISTS waitlist_signups (email TEXT PRIMARY KEY, created INTEGER NOT NULL)",
  "CREATE TABLE IF NOT EXISTS billing_customers (visitor TEXT PRIMARY KEY, customer TEXT NOT NULL UNIQUE, key_hash TEXT UNIQUE)",

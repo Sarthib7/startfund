@@ -267,6 +267,35 @@ test("topical listings outrank broad programs and urgent high-value unrelated gr
  assert.ok(matches[0].score>matches[1].score && matches[1].score>=40 && matches[2].score<25);
  assert.deepEqual(shortlist(matches).map(m=>m.id),["manufacturing","aws"]);
 });
+
+test("specialized chemical grants do not outrank direct climate software matches",()=>{
+ const chemical={...grant,id:"chemical",title:"Accelerating Scale-up of Emerging Chemical Technologies",description:"Chemical technologies for energy efficiency and waste reduction",deadline:"2026-11-27"};
+ const direct={...grant,id:"direct",title:"Industrial energy efficiency software",description:"Energy efficiency software for manufacturers",deadline:null};
+ const matches=rank([chemical,direct],demo,Date.parse(at));
+ const specialized=matches.find(match=>match.id==="chemical")!;
+ assert.equal(matches[0].id,"direct");
+ assert.ok(specialized.score<=55);
+ assert.match(specialized.reason,/outside your stated focus/);
+ assert.match(specialized.reason,/Partial match/);
+});
+
+test("generic software and customer-segment terms do not overrate investors",()=>{
+ const investor:Opportunity={...grant,id:"bolt",kind:"VC",title:"Bolt",source:"Official program links",focusTopics:["software","manufacturing"],eligibility:"Software and manufacturing startups",region:"US",deadline:null,status:"Program link"};
+ const [match]=rank([investor],demo,Date.parse(at));
+ assert.ok(match.score<60);
+ assert.match(match.reason,/Matched:/);
+});
+
+
+test("funding opportunities outrank credit and perk programs with the same topical fit",()=>{
+ const perk:Opportunity={...grant,id:"perk",kind:"Perks",title:"Energy efficiency credits",description:"Energy efficiency cloud credits",region:"Global",deadline:null,status:"Rolling"};
+ const funding:Opportunity={...grant,id:"funding",title:"Energy efficiency grant",description:"Energy efficiency funding for manufacturers",region:"Global",deadline:null,status:"Open"};
+ const profile={...demo,sector:"Climate tech",description:"Energy efficiency software for manufacturers",needs:["Grant" as const,"Perks" as const]};
+ const matches=rank([perk,funding],profile,Date.parse(at));
+ assert.equal(matches[0].id,"funding");
+ assert.ok(matches.find(match=>match.id==="perk")!.score<=79);
+});
+
 test("category reservations do not add off-topic signals or grants",()=>{
  const growth={...grant,id:"news",kind:"Growth" as const,title:"New smartphone announced",signal:true};
  const matches=rank([growth,{...grant,id:"nih",title:"NIH energy software Phase I trial"},grant],demo,Date.parse(at));

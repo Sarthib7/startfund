@@ -14,6 +14,7 @@ import { amountBands,catalogCurrencies,catalogRegions,deadlines,parseCatalogQuer
 import { freeVisibleOpportunities } from "../../lib/plans";
 import { usageIdentity } from "../../lib/usage";
 import { visibleCatalog } from "../../lib/visibility";
+import { categoriesFromTopics,categoryKeys,categoryLabels } from "../../lib/categories";
 export const dynamic="force-dynamic";
 export const metadata={title:"Explore funding — Startfund"};
 const format=(f:Fact)=>f.amount&&f.currency ? new Intl.NumberFormat("en",{style:"currency",currency:f.currency,maximumFractionDigits:0}).format(f.amount) : "—";
@@ -42,6 +43,7 @@ export default async function FundingCatalog({searchParams}:{searchParams:Promis
   <div className="explore-search-main"><label>Search opportunities<input name="q" type="search" placeholder="e.g. SBIR or climate" defaultValue={filters.q??""} maxLength={120}/></label><button className="primary" type="submit">Search funding</button></div>
   <div className="explore-filters">
    <label>Type<select name="kind" defaultValue={filters.kind??""}><option value="">All types</option>{kinds.map(kind=><option value={kind} key={kind}>{kind==="VC"?"Investor":kind}</option>)}</select></label>
+   <label>Category<select name="category" defaultValue={filters.category??""}><option value="">All categories</option>{categoryKeys.map(category=><option value={category} key={category}>{categoryLabels[category]}</option>)}</select></label>
    <label>Region<select name="region" defaultValue={filters.region??""}><option value="">All regions</option>{catalogRegions.map(region=><option value={region} key={region}>{region==="Global"?"Global":regions[region]}</option>)}</select></label>
    <label>Deadline<select name="deadline" defaultValue={filters.deadline??""}><option value="">Any deadline</option>{Object.entries(deadlines).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
    <label>Amount<select name="amount" defaultValue={filters.amount??""}><option value="">Any amount</option>{Object.entries(amountBands).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
@@ -56,7 +58,7 @@ export default async function FundingCatalog({searchParams}:{searchParams:Promis
   const status=listingStatus(o,asOf);
   const date=status==="Forthcoming"&&o.opensAt?o.opensAt:o.deadline;
   return <article key={o.id} className="panel explore-card"><div className="explore-card-top"><span className="rowtag">{o.kind==="VC"?"Investor":o.kind} · {o.source}</span><span className="badge">{status}</span></div>
-   <h3>{o.title}</h3>{(o.eligibility||o.description)&&<p className="explore-description">{o.eligibility||o.description}</p>}
+   <h3>{o.title}</h3>{categoriesFromTopics(o.focusTopics,[o.title,o.description,o.eligibility,o.programme].filter(Boolean).join(" ")).slice(0,3).map(category=><span className="badge category-badge" key={category}>{categoryLabels[category]}</span>)}{(o.eligibility||o.description)&&<p className="explore-description">{o.eligibility||o.description}</p>}
    <dl><div><dt>Region</dt><dd>{opportunityLocation(o)??(o.region==="Global"?"Global":regions[o.region])}</dd></div><div><dt>{o.amount?"Stated amount":"Amount"}</dt><dd>{o.amount?new Intl.NumberFormat("en",{style:"currency",currency:o.currency,maximumFractionDigits:0}).format(o.amount):"Not stated"}</dd></div><div><dt>{status==="Forthcoming"&&o.opensAt?"Opens":o.noticeExpires?"Next due":status==="Late applications"?"On-time deadline":"Deadline"}</dt><dd>{date?<ExploreDate value={date}/>:o.deadlineNote??"Not listed"}</dd></div></dl>
    <div className="explore-card-foot"><a href={o.url} target="_blank" rel="noreferrer">View source ↗</a><small>{o.verifiedAt?`Checked ${o.verifiedAt.slice(0,10)}`:`Fetched ${o.fetchedAt.slice(0,10)}`}</small></div>
   </article>;
@@ -64,6 +66,8 @@ export default async function FundingCatalog({searchParams}:{searchParams:Promis
  {data.lockedCount>0&&<aside className="explore-unlock"><div><strong>{data.lockedCount} more {data.lockedCount===1?"listing":"listings"} match this search</strong><p>Free shows a preview. Pro and Premium include full Explore and scan results.</p></div><Link className="primary" href="/pricing">Compare plans</Link></aside>}
  {plan!=="Free"&&(offset>0||offset+pageSize<data.totalOpportunities)&&<nav className="explore-pagination" aria-label="Explore pages">{offset>0&&<Link className="secondary" href={pageLink(Math.max(0,offset-pageSize))}>Previous page</Link>}{offset+pageSize<data.totalOpportunities&&<Link className="secondary" href={pageLink(offset+pageSize)}>Next page</Link>}</nav>}
  </section>
+ {data.funders.length>0&&<section className="panel detail funder-directory"><div className="section-kicker">TRACKED FUNDER DIRECTORY</div><h2>Investors, accelerators, and grant programs</h2><p className="meta">Verification status, focus categories, markets, and official terms come from the tracked funder directory. Portfolio intelligence is a paid monitoring layer and is not inferred here.</p>
+ <div className="funder-grid">{data.funders.map(f=><article key={f.id} className="funder-card"><div className="explore-card-top"><span className="rowtag">{f.kind==="VC"?"Investor":f.kind}</span><span className="badge">{f.status}</span></div><h3>{f.name}</h3><div>{categoriesFromTopics(f.focusTopics,[f.name,f.kind].join(" ")).slice(0,3).map(category=><span className="badge category-badge" key={category}>{categoryLabels[category]}</span>)}</div><dl><div><dt>Headquarters</dt><dd>{f.hq?[f.hq.city,f.hq.country].filter(Boolean).join(", "):"Not listed"}</dd></div><div><dt>Markets</dt><dd>{f.markets.slice(0,8).join(", ")||"Not listed"}</dd></div><div><dt>Published terms</dt><dd>{f.terms??"Not stated"}</dd></div><div><dt>Intake</dt><dd>{f.intake??"Check source"}</dd></div></dl><div className="explore-card-foot"><a href={f.url} target="_blank" rel="noreferrer">Official source ↗</a><small>{f.registration?`SEC IAPD ${f.registration.scope}`:"Registration not applicable"}</small></div></article>)}</div></section>}
  <div className="action-strip"><SuggestOpportunity/></div>
  <Overview data={catalogOverview(listings,asOf)}/>
  {pathways.length>0&&<section className="panel detail program-paths"><div className="section-kicker">01 / PROGRAM PATHS</div><h2>Open-source and startup programs</h2><p className="meta">Direct open-source opportunities are separated from startup-dependent programs. Counts cover listings on this page. Credits are not cash.</p>

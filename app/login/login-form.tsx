@@ -17,11 +17,11 @@ export function LoginForm({next}:{next:string}){
   }catch(error){setError(error instanceof Error?error.message:"Unable to send a sign-in link.");}
   finally{setBusy(false);}
  }
- if(sent)return <p role="status">If you can sign in with those details, check your inbox for a one-time link. New members without a valid invite can <a href="/#waitlist">join the waitlist</a>.</p>;
+ if(sent)return <p role="status">If you can sign in with those details, check your inbox for a one-time link.</p>;
  return <form className="login-form setup" onSubmit={submit}>
-  <label>Email<input type="email" value={email} onChange={event=>setEmail(event.target.value)} autoComplete="email" maxLength={254} required/></label>
-  <label>Invite code (if you have one)<input type="text" value={code} onChange={event=>setCode(formatInviteCode(event.target.value))} autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX" maxLength={19}/></label>
-  <button className="primary" disabled={busy||!email.trim()}>{busy?"Sending…":"Email me a sign-in link"}</button>
+  <label>Email<input type="email" placeholder="founder@company.com" value={email} onChange={event=>setEmail(event.target.value)} autoComplete="email" maxLength={254} required/></label>
+  <details className="auth-code"><summary>Have an invite or campaign code?</summary><label>Code <span className="muted">(optional)</span><input type="text" value={code} onChange={event=>setCode(formatInviteCode(event.target.value))} autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX" maxLength={19}/></label></details>
+  <button className="primary" disabled={busy||!email.trim()}>{busy?"Sending…":"Continue with email"}</button>
   <p role="alert">{error}</p>
  </form>;
 }

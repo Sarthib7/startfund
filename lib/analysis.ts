@@ -17,7 +17,7 @@ const json=(body:object,status=200)=>Response.json(body,{status,headers:{"Cache-
 
 async function generate(input:Input){
  const secret=process.env.RADAR_AGENT_SECRET;
- if(!secret||!process.env.ANTHROPIC_API_KEY?.trim())throw new Error("Haiku analysis is not configured.");
+ if(!secret||!process.env.ANTHROPIC_API_KEY?.trim())throw new Error("AI analysis is not configured.");
  const client=new Client({
   baseUrl:process.env.RADAR_EVE_URL||"http://127.0.0.1:3100",
   auth:{basic:{username:analysisAgentUsername,password:await analysisAgentPassword(secret)}},
@@ -28,7 +28,7 @@ async function generate(input:Input){
   outputSchema:schema,signal,
  });
  const result=await delivery.result({signal});
- if(result.status!=="completed")throw new Error("Haiku analysis did not complete.");
+ if(result.status!=="completed")throw new Error("AI analysis did not complete.");
  return result.data;
 }
 
@@ -48,7 +48,7 @@ export async function handleAnalysis(request:Request,model:Generate=generate){
   if(model===generate&&(!process.env.RADAR_AGENT_SECRET||!process.env.ANTHROPIC_API_KEY?.trim()))
    return json({error:"Agent analysis is temporarily unavailable."},503);
   const now=new Date(),refund=await reserveAnalysis(id,identity.plan,now);
-  if(!refund)return json({error:identity.plan==="Free"?"No trial or invite analyses remain.":"You’ve used this month’s Haiku analyses.",
+  if(!refund)return json({error:identity.plan==="Free"?"No trial or invite analyses remain.":"You’ve used this month’s AI analyses.",
    pricing:"/pricing",balance:await analysisBalance(id,identity.plan,now)},403);
   const {name,description,sector,stage,region}=record.profile;
   let result;

@@ -108,9 +108,17 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
       !input.sessionId.startsWith(`cs_${mode}_`))return invalid();
      const session=await stripe.checkout.sessions.retrieve(input.sessionId);
      const customer=stripeId(session.customer);
+     const subscriptionId=stripeId(session.subscription);
      if(session.livemode!==(mode==="live")||session.client_reference_id!==id||
       !customer||(await billingOwner(mode,customer))?.accountId!==id||session.mode!=="subscription"||session.status!=="complete"||
-      !session.subscription||(session.payment_status!=="paid"&&session.payment_status!=="no_payment_required"))return invalid();
+      !subscriptionId||(session.payment_status!=="paid"&&session.payment_status!=="no_payment_required"))return invalid();
+     const current=await stripe.subscriptions.retrieve(subscriptionId);
+     if(current.livemode!==(mode==="live")||stripeId(current.customer)!==customer)return invalid();
+     const items=current.items.data;
+     const tier=prices.Premium&&items.some(item=>item.price.id===prices.Premium)?"Premium":
+      items.some(item=>item.price.id===prices.Pro)?"Pro":null;
+     await recordBillingEvent(mode,`confirm_${input.sessionId}`,Math.floor(Date.now()/1000),customer,subscriptionId,
+      tier?current.status:"unentitled",tier??"Pro");
      return json({ok:true});
     }
     if(action==="claim"){

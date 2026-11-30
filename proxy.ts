@@ -19,7 +19,7 @@ function loginRedirect(request:NextRequest){
 
 export default async function proxy(request:NextRequest){
  const path=request.nextUrl.pathname;
- if(path==="/"||path==="/api/waitlist"||path==="/api/digest/unsubscribe")return NextResponse.next();
+ if(path==="/"||path==="/pricing"||path==="/catalog"||path==="/api/catalog"||path==="/api/billing/status"||path==="/api/waitlist"||path==="/api/digest/unsubscribe")return NextResponse.next();
  const api=apiPath(path);
  if(api&&request.headers.has("authorization"))return NextResponse.next();
  if(readBetaSession(request.headers))return NextResponse.next();

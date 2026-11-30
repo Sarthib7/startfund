@@ -13,6 +13,7 @@ import { AgentAnalysis } from "./agent-analysis";
 import { DeliveryPreferences } from "./delivery-preferences";
 import type { DeliverySettings } from "../lib/premium-preferences";
 import type { AnalysisBalance } from "../lib/analysis-allowance";
+import { categoryKeys,categoryLabels,type FundingCategory } from "../lib/categories";
 
 type Draft={why:string;subject:string;body:string;mode:string};
 class UsageLimitError extends Error {}
@@ -24,14 +25,14 @@ const names={Grant:"Grants",Tender:"Tenders",Accelerator:"Accelerators",VC:"Inve
 const formatDate=(value:string)=>new Intl.DateTimeFormat("en",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"}).format(new Date(value));
 const money=(value:number,m:Match)=>new Intl.NumberFormat("en",{style:"currency",currency:m.currency,maximumFractionDigits:0}).format(value);
 const dueLabel=(m:Match)=>m.noticeExpires?"Next due":listingStatus(m)==="Late applications"?"On-time deadline":"Due";
-const initialClean=(p:Profile)=>selectProfileRegion({...p,name:"",description:"",sector:"",email:"",companyCountry:undefined,developerCountries:undefined,companySubdivision:undefined,developerSubdivisions:undefined,priorNihAward:undefined,plansClinicalTrial:undefined});
+const initialClean=(p:Profile)=>selectProfileRegion({...p,name:"",description:"",sector:"",email:"",categories:undefined,companyCountry:undefined,developerCountries:undefined,companySubdivision:undefined,developerSubdivisions:undefined,priorNihAward:undefined,plansClinicalTrial:undefined});
 
-export default function Dashboard({initialProfile,initialRadar,initialSample,initialNow,signedIn,initialBalance,plan}:{initialProfile:Profile;initialRadar:Radar;initialSample:boolean;initialNow:string;signedIn:boolean;initialBalance:AnalysisBalance|null;plan:Plan}){
+export default function Dashboard({initialProfile,initialRadar,initialSample,initialNow,signedIn,initialBalance,plan,initialScanUsed=false}:{initialProfile:Profile;initialRadar:Radar;initialSample:boolean;initialNow:string;signedIn:boolean;initialBalance:AnalysisBalance|null;plan:Plan;initialScanUsed?:boolean}){
  const [profile,setProfile]=useState(initialProfile),[saved,setSaved]=useState(initialProfile),[radar,setRadar]=useState(initialRadar);
  const [teamCountries,setTeamCountries]=useState(initialProfile.developerCountries?.join(", ")??"");
  const [teamSubdivisions,setTeamSubdivisions]=useState(initialProfile.developerSubdivisions?.join(", ")??"");
  const [sample,setSample]=useState(initialSample),[edit,setEdit]=useState(false),[confirmation,setConfirmation]=useState(false);
- const [balance,setBalance]=useState(initialBalance);
+ const [balance,setBalance]=useState(initialBalance),[scanUsed,setScanUsed]=useState(initialScanUsed);
  const [pending,setPending]=useState(false),[error,setError]=useState(""),[filter,setFilter]=useState<string>("All");
  const [bundle,setBundle]=useState<Opportunity[]|null>(null);
  const [prompt,setPrompt]=useState(""),[looking,setLooking]=useState(false),[turns,setTurns]=useState<{question:string;answer:string}[]>([]);
@@ -93,6 +94,7 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
    const input={...(profile.regionExplicit?profile:automaticProfile),developerCountries:teamCountries.split(/[\s,]+/).filter(Boolean),developerSubdivisions:teamSubdivisions.split(/[\s,]+/).filter(Boolean)};
    const res=await fetch("/api/radar",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(input)});
    const data=await res.json();if(!res.ok)throw requestError(res,data,"Scan unavailable.");
+   setScanUsed(true);
    setSaved(input);setRadar(data);setFilter("All");setBundle(null);setSelected(null);setSample(false);setConfirmation(false);setEdit(false);
    requestAnimationFrame(()=>scrollTo(resultsRef.current));
   }catch(e){setError(e instanceof Error?e.message:"Scan unavailable.");}
@@ -143,7 +145,7 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
  const resultCount=shownBundle?.length??shown.length;
  function choose(m:Match){lastListing.current=m;setDraft(null);setCopy("");setDraftError("");setSelected(m);}
  return <div className="shell">
-  <header className="app-nav"><Link href="/" className="brand"><BrandMark/> Startfund</Link><span className="topline">FUNDING RADAR</span><Link className="app-nav-link active" href="/app">Overview</Link><Link className="app-nav-link" href="/catalog">Funding catalog</Link><Link className="app-nav-link" href="/pricing">Plans and billing</Link><button className="app-nav-link nav-button" onClick={()=>setDigest(!digest)} aria-expanded={digest}>{digest?"Close digest":"Weekly digest"}</button><form action="/api/auth/logout" method="post"><button className="app-nav-link nav-button">Sign out</button></form><div className="app-nav-note">Startfund workspace<br/><span>{plans.Free.scan} scans · {plans.Free.draft} drafts daily</span></div></header>
+  <header className="app-nav"><Link href="/" className="brand"><BrandMark/> Startfund</Link><span className="topline">FUNDING RADAR</span><Link className="app-nav-link active" href="/app">Overview</Link><Link className="app-nav-link" href="/catalog">Funding catalog</Link><Link className="app-nav-link" href="/pricing">Plans and billing</Link><button className="app-nav-link nav-button" onClick={()=>setDigest(!digest)} aria-expanded={digest}>{digest?"Close digest":"Weekly digest"}</button><form action="/api/auth/logout" method="post"><button className="app-nav-link nav-button">Sign out</button></form><div className="app-nav-note">Startfund workspace<br/><span>{plan==="Free"?(scanUsed?"Free scan used":"1 free scan"):`${plans[plan].scan} scans daily`}</span></div></header>
   <main>
    <div className="hero dashboard-hero"><div><p className="eyebrow"><span className="live"/> STARTUP INTELLIGENCE</p><h1>Funding command center<span>.</span></h1><p>Ranked evidence, deadlines, and outreach for {saved.name}.</p></div><div className="dashboard-metrics" aria-label="Scan summary"><article><span>Matches</span><strong>{radar.matches.length+(radar.lockedCount??0)}</strong></article><article><span>Top fit</span><strong>{radar.matches.length?Math.max(...radar.matches.map(m=>m.score))+"%":"—"}</strong></article><article><span>Closing soon in view</span><strong>{radar.matches.filter(m=>m.deadline&&listingStatus(m)==="Open"&&Date.parse(m.deadline)-Date.parse(initialNow)<1209600000).length}</strong></article><article><span>Plan</span><strong>{plan}</strong><Link href="/pricing">Compare ↗</Link></article></div></div>
    <section className="panel intake" aria-label="Funding assistant">
@@ -151,7 +153,7 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
     {turns.length>0&&<div className="turns" aria-live="polite">{turns.map((turn,i)=><p key={i}><strong>{turn.question}</strong><br/>{turn.answer}</p>)}</div>}
     <div className="intake-actions">{sample&&<span className="badge">Sample: {initialProfile.name}</span>}<button className="secondary" onClick={()=>setEdit(!edit)}>{edit?"Hide details":"Edit details"}</button><button className="secondary" onClick={()=>{setProfile(initialClean(initialProfile));setTeamCountries("");setTeamSubdivisions("");setConfirmation(false);setEdit(true);}}>Clear</button></div>
     {confirmation&&<div className="profile-confirm"><div className="intake-actions">{[profile.name,profile.sector,profile.companyCountry??regions[profile.region],profile.stage].filter(Boolean).map((value,i)=><button key={i} className="secondary" onClick={()=>setEdit(true)}>{value}</button>)}</div><p>{profile.description}</p>{missingFields.length?<button className="secondary" onClick={()=>editField(missingFields[0])}>Add {missingFields.map(field=>"a "+field).join(" and ")} to scan</button>:<button className="primary" disabled={pending} onClick={()=>scan()}>{pending?"Scanning…":"Confirm and scan →"}</button>}</div>}
-    {error&&!edit&&<p className="error" role="alert">{error}</p>}
+    {error&&!edit&&<p className="error" role="alert">{error} {scanUsed&&plan==="Free"&&<Link href="/pricing">Upgrade for scans ↗</Link>}</p>}
    </section>
    <div className={edit?"workspace":"workspace single"}>
     {edit&&<section className="panel setup" ref={setupRef}><div className="section-kicker">01 / SETUP</div><h2>Startup profile</h2>
@@ -165,6 +167,7 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
      <label>Company state or region code <span className="muted">(optional)</span><input maxLength={6} pattern="[A-Za-z]{2}-[A-Za-z0-9]{1,3}" placeholder="e.g. US-CA" value={profile.companySubdivision??""} onChange={e=>setProfile({...profile,companySubdivision:e.target.value.toUpperCase()||undefined})}/></label>
      <label>Developer state or region codes <span className="muted">(optional, up to 8)</span><input maxLength={64} placeholder="e.g. GB-SCT, IN-KA" value={teamSubdivisions} onChange={e=>setTeamSubdivisions(e.target.value.toUpperCase())}/></label>
      <label>Sector<input name="sector" required maxLength={80} value={profile.sector} onChange={e=>setProfile({...profile,sector:e.target.value})}/></label>
+     <fieldset><legend>Funding categories</legend><div className="choices">{categoryKeys.map(category=><label className="chip" key={category}><input type="checkbox" checked={profile.categories?.includes(category)??false} onChange={e=>setProfile({...profile,categories:e.target.checked?[...(profile.categories??[]),category]:(profile.categories??[]).filter(item=>item!==category)})}/>{categoryLabels[category]}</label>)}</div></fieldset>
      <fieldset><legend>Looking for</legend><div className="choices">{kinds.map(x=><label className="chip" key={x}><input type="checkbox" checked={profile.needs.includes(x)} onChange={e=>setProfile({...profile,needs:e.target.checked?[...profile.needs,x]:profile.needs.filter(n=>n!==x)})}/>{names[x]}</label>)}</div></fieldset>
      {/biotech|medical|health/i.test(profile.sector)&&<fieldset><legend>NIH prerequisites</legend><label className="chip"><input type="checkbox" checked={profile.priorNihAward===true} onChange={e=>setProfile({...profile,priorNihAward:e.target.checked})}/>Prior NIH SBIR/STTR award</label><label className="chip"><input type="checkbox" checked={profile.plansClinicalTrial===true} onChange={e=>setProfile({...profile,plansClinicalTrial:e.target.checked})}/>Planning a clinical trial</label></fieldset>}
      <button name="scan" className="primary" disabled={pending} type="submit">{pending?"Scanning…":"Scan opportunities →"}</button>
@@ -173,21 +176,21 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
     </section>}
     <section className="panel results" ref={resultsRef} tabIndex={-1} aria-busy={pending}>
      <div className="section-kicker">02 / DISCOVER</div><div className="result-title"><h2>{shownBundle?"Free builder bundle":"Ranked opportunities"}</h2><span className="muted" aria-live="polite">{resultCount} {shownBundle?"perks":"matches"}</span></div>
-     <p className="meta">For {saved.name} <span>·</span> Scanned {formatDate(radar.scannedAt)} UTC</p>
-     {!shownBundle&&<ReportSummary score={radar.matches.length?Math.max(...radar.matches.map(m=>m.score)):null} total={radar.matches.length}/>}
+     <p className="meta">For {saved.name} <span>·</span> Scanned {formatDate(radar.scannedAt)} UTC {plan==="Free"&&<span>· {scanUsed?"Free scan used":"One free scan available"}</span>}</p>
      <div className="action-strip">{!sample&&radar.scanId&&<ShareControls key={radar.scanId} scanId={radar.scanId}/>}<SuggestOpportunity/></div>
-     {balance&&<p className="muted" aria-live="polite">{balance.remaining} Haiku {balance.remaining===1?"analysis":"analyses"} remaining{balance.resetAt?` of ${balance.limit} · Resets ${formatDate(balance.resetAt)} UTC`:balance.inviteRemaining>0?` · Includes ${balance.inviteRemaining} invite credits`:""}.</p>}
+     {balance&&<p className="muted" aria-live="polite">{balance.remaining} AI {balance.remaining===1?"analysis":"analyses"} remaining{balance.resetAt?` of ${balance.limit} · Resets ${formatDate(balance.resetAt)} UTC`:balance.inviteRemaining>0?` · Includes ${balance.inviteRemaining} invite credits`:""}.</p>}
      {!sample&&radar.scanId&&radar.matches.length>0&&<AgentAnalysis key={radar.scanId} scanId={radar.scanId} hidden={Boolean(shownBundle)} signedIn={signedIn} balance={balance} onBalance={setBalance}/>}
-     {!shownBundle&&<MatchAnalytics radar={radar} initialNow={initialNow}/>}
+     {!shownBundle&&<details className="insight-details"><summary>Scan insights</summary><MatchAnalytics radar={radar} initialNow={initialNow}/></details>}
      <nav className="filters" aria-label="Filter opportunities">{(["All",...kinds] as const).map(x=><button type="button" key={x} className={filter===x?"selected":""} aria-pressed={filter===x} onClick={()=>setFilter(x)}>{x==="All"?x:names[x]}</button>)}</nav>
      {radar.warnings.length>0&&<p className="warning">{radar.warnings.join(" · ")}</p>}
      <ul className="rows">{shownBundle ? shownBundle.map(item=><li key={item.id}><div className="rowmain">
       <div className="rowtag">{item.source}</div><a className="rowtitle" href={item.url} target="_blank" rel="noreferrer">{item.title} ↗</a>
       <p className="rowmeta">{item.eligibility}</p>
      </div></li>) : shown.map(m=><li key={m.id}><div className="rowmain">
-      <div className="rowtag">{m.kind} · {m.source} · {listingStatus(m)}</div>
+      <div className="rowtag">{m.kind==="VC"?"Investor":m.kind} · {m.source} · {listingStatus(m)}</div>
       <button className="rowtitle" onClick={()=>choose(m)}>{m.title} <span aria-hidden>›</span></button>
-      <div className="rowmeta">{m.opensAt&&listingStatus(m)==="Forthcoming"&&<span>Opens {formatDate(m.opensAt)}</span>}
+      <p className="fit-reason">{m.reason.split(" · ").filter((part,index)=>index===0||/Matches your|Global listing|call;/.test(part)).slice(0,2).join(" · ")}</p>
+      <div className="rowmeta">{m.categories?.slice(0,2).map(category=><span className="result-category" key={category}>{categoryLabels[category]}</span>)}{m.opensAt&&listingStatus(m)==="Forthcoming"&&<span>Opens {formatDate(m.opensAt)}</span>}
        {m.deadline&&<span>{dueLabel(m)} {formatDate(m.deadline)}</span>}{m.noticeExpires&&<span>Notice expires {formatDate(m.noticeExpires)}</span>}
        {m.amount&&<span>Award ceiling {money(m.amount,m)}</span>}{opportunityLocation(m)&&<span>{opportunityLocation(m)}</span>}<a href={m.url} target="_blank" rel="noreferrer">Source ↗</a>
       </div>{m.regionNote&&<small className="warning">{m.regionNote}</small>}{m.prerequisites?.length?<small className="warning"> {m.prerequisites.join(" · ")}</small>:null}

@@ -59,11 +59,13 @@ test("a renamed company on a scan cache hit gets a distinct share ID and snapsho
  const now=Date.now()+60_000;
  t.mock.method(Date,"now",()=>now);
  const origin="https://example.org";
- const identity=await usageIdentity(new Request(origin));
- assert.ok(identity?.cookie);
- const cookie=[identity.cookie.split(";")[0],`startfund-profile=${randomUUID()}`].join("; ");
+ process.env.RADAR_API_KEYS="test-share-operator-key-24-chars";
+ const authorization="Bearer test-share-operator-key-24-chars";
+ const identity=await usageIdentity(new Request(origin,{headers:{authorization}}));
+ assert.ok(identity);
+ const cookie=`startfund-profile=${randomUUID()}`;
  const send=(path:string,body:unknown)=>new Request(origin+path,{method:"POST",
-  headers:{"content-type":"application/json",cookie},body:JSON.stringify(body)});
+  headers:{authorization,"content-type":"application/json",cookie},body:JSON.stringify(body)});
  const before={...demo,name:"Old name"},after={...before,name:"New name"};
  const cached={matches:[],warnings:[],scannedAt:new Date(now).toISOString()};
  await completedRadar(before,identity.actor,async()=>cached);

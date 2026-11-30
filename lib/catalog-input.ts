@@ -2,6 +2,7 @@ import { z } from "zod";
 import { rights } from "./facts";
 import { communitySource } from "./suggestions";
 import { euCountryCodes,kinds,listingStatus,type Opportunity } from "./domain";
+import { categoriesFromTopics,categoryKeys } from "./categories";
 
 export const catalogRegions=["US","EU","DE","UK","Global"] as const;
 export const catalogCurrencies=["USD","EUR","GBP","INR","AUD","SGD"] as const;
@@ -12,6 +13,7 @@ export const catalogInput=z.object({
  source:z.string().refine(s=>Object.hasOwn(rights,s)||s===communitySource,"Unknown source").optional(),
  limit:z.number().int().min(1).max(60).optional(),
  kind:z.enum(kinds).optional(),
+ category:z.enum(categoryKeys).optional(),
  region:z.enum(catalogRegions).optional(),
  deadline:z.enum(["week","month","undated"]).optional(),
  amount:z.enum(["under50k","mid","high","undisclosed"]).optional(),
@@ -23,7 +25,7 @@ export type CatalogInput=z.infer<typeof catalogInput>;
 export function parseCatalogQuery(read:(name:string)=>unknown){
  const field=(name:string)=>read(name)||undefined;
  return catalogInput.safeParse({
-  q:field("q"),source:field("source"),kind:field("kind"),region:field("region"),deadline:field("deadline"),
+  q:field("q"),source:field("source"),kind:field("kind"),category:field("category"),region:field("region"),deadline:field("deadline"),
   amount:field("amount"),currency:field("currency"),limit:field("limit")===undefined?undefined:Number(field("limit")),
   offset:field("offset")===undefined?undefined:Number(field("offset")),
  });
@@ -31,6 +33,7 @@ export function parseCatalogQuery(read:(name:string)=>unknown){
 
 export function matchesCatalogFilters(row:Opportunity,filters:CatalogInput,asOf:string){
  if(filters.kind&&filters.kind!==row.kind)return false;
+ if(filters.category&&!categoriesFromTopics(row.focusTopics,[row.title,row.description,row.eligibility,row.programme,row.kind].filter(Boolean).join(" ")).includes(filters.category))return false;
  if(filters.region){
   const region=filters.region;
   const countries=row.countries?.length?row.countries:(row.subdivisions??[]).map(code=>code.split("-")[0]);

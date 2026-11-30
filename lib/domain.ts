@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Fact } from "./facts";
+import {categoriesFromTopics,categoryKeys,categoryLabels,inferCategories,type FundingCategory} from "./categories";
 
 export const kinds = ["Grant", "Tender", "Accelerator", "VC", "Perks", "Growth"] as const;
 export const regions = {US:"United States", DE:"Germany", UK:"United Kingdom", EU:"European Union", Other:"Other / Global"} as const;
@@ -29,6 +30,7 @@ export const profileSchema = z.object({
   developerSubdivisions: z.array(subdivision).max(8).optional(),
   sector: z.string().trim().min(1).max(80),
   needs: z.array(z.enum(kinds)).min(1).max(kinds.length),
+  categories: z.array(z.enum(categoryKeys)).max(categoryKeys.length).optional(),
   email: z.union([z.email().max(254), z.literal("")]).optional(),
   priorNihAward:z.boolean().optional(),
   plansClinicalTrial:z.boolean().optional(),
@@ -55,7 +57,7 @@ export type Opportunity = {
   targetStages?:Exclude<Profile["stage"],"Not sure">[]; focusTopics?:string[];
   openSourceEligibility?:"direct"|"startup-dependent";
 };
-export type Match = Opportunity & { score: number; reason: string; regionNote?: string; matchedTerms?:string[]; localGovernmentGrant?: true };
+export type Match = Opportunity & { score: number; reason: string; regionNote?: string; matchedTerms?:string[]; categories?:FundingCategory[]; localGovernmentGrant?: true };
 export type Radar = { matches: Match[]; warnings: string[]; scannedAt: string; evidence?: Fact[]; scanId?:string; lockedCount?:number };
 const minimumRadarScore = 30;
 const nonTopicalWords = new Set([
@@ -79,7 +81,7 @@ function relatedTopics(profileText: string) {
 }
 export function profileQueries(p: Profile): string[] {
   const sector = p.sector.toLowerCase().match(/[a-z][a-z0-9-]{1,}/g)?.slice(0,4).join(" ") ?? "";
-  const subject = p.sector + " " + p.description;
+  const subject = p.sector + " " + p.description + " " + (p.categories??[]).map(category=>categoryLabels[category]).join(" ");
   const descriptionTerms = topicWords(p.description).filter(word => !genericGrantWords.has(stem(word))).slice(0,4);
   const primary = topicGroups.flatMap(([pattern, terms]) => pattern.test(subject) ? [terms[0]] : []);
   return [...new Set([...primary, sector, ...relatedTopics(subject), ...descriptionTerms].filter(Boolean))].slice(0,7);
@@ -98,6 +100,13 @@ function profileTopics(subject:string) {
 const genericGrantWords=keywords("AI artificial intelligence software SaaS digital innovation innovative automated automation agencies phase seeking university research developing development high temperature data science technology hardware system systems design designer program federal university academic general project applied engineering implementation pilot tool testing test solutions advanced startup competitive standard technologies industrial applications device equipment process deep infrastructure SBIR STTR");
 const biomedical = /\b(?:health(?:care)?|medical|med[- ]?tech\w*|bio(?:tech\w*|medical)|clinical|therapeutic\w*|diagnostic\w*|pharma\w*|patient\w*)\b/i;
 const biomedicalGrant = /\b(?:nih|nidcr|nichd|nhlbi)\b/i;
+const specializedSectors:[RegExp,RegExp,string][]=[
+ [/\bchemic(?:al|als|al technologies)\b/i,/\bchemic\w*|materials?|petrochemical\w*|process industr\w*/i,"Chemical-industry grant outside your stated focus"],
+ [/\bagricultur\w*|crop\w*|livestock\b/i,/\bagri\w*|food|farm\w*|crop\w*|livestock/i,"Agriculture grant outside your stated focus"],
+ [/\baerospace|spacecraft|satellite\w*\b/i,/\baerospace|space|satellite\w*/i,"Space-sector grant outside your stated focus"],
+ [/\bdefense|military\b/i,/\bdefense|military|security/i,"Defense-sector grant outside your stated focus"],
+];
+const weakNonGrantTerm=(term:string)=>/^(?:software|platform|manufactur\w*|startups?|business(?:es)?)$/i.test(term);
 const grantTopic = /^(?:climate|energy|electricity|manufactur\w*|decarboni[sz]\w*|waste)$/i;
 const fintech = /\b(?:fintech|financial technolog\w*|bookkeeping|accounting (?:software|tools?|automation|platforms?)|cash[ -]?flow (?:forecast\w*|management|analysis)|open banking|(?:digital|electronic|mobile|instant|cross[- ]border) payments?|payment (?:systems?|platforms?|processing)|finance teams?|financial ERP)\b/i;
 const trialLabel = /\b(?:clinical trials?|CT)\s*(?:[-:–]\s*)?(?:optional|required|not allowed|not permitted)\b/gi;
@@ -199,7 +208,10 @@ const governmentGrantSources=new Set(["Grants.gov","Innovate UK","UK Find a Gran
 export function rank(items: Opportunity[], p: Profile, now = Date.now()): Match[] {
   const asOf = new Date(now).toISOString();
   const day = asOf.slice(0,10);
-  const profileText = (p.sector + " " + p.description).toLowerCase();
+  const baseProfileText=(p.sector + " " + p.description).toLowerCase();
+  const effectiveCategories=p.categories??inferCategories(baseProfileText);
+  const profileText = baseProfileText;
+  const selectedCategories=new Set(effectiveCategories);
   const {words,phrases}=profileTopics(profileText);
   const locations=profileLocations(p);
   const explicitLocation=Boolean(p.companyCountry || p.companySubdivision || p.developerCountries?.length || p.developerSubdivisions?.length);
@@ -217,6 +229,7 @@ export function rank(items: Opportunity[], p: Profile, now = Date.now()): Match[
       const matchedTerms=o.kind==="Grant"?[...new Set([...grantMatches,...(focus?.overlap??[]),...(focus?.related??[])])]:
         [...new Set([...overlap,...related,...synopsis.related,...(synopsis.overlap.length>=2 ? synopsis.overlap : [])])];
       const topicScore = Math.min(4,keywords(matchedTerms.join(" ")).size);
+      const categoryOverlap=categoriesFromTopics(o.focusTopics,[o.title,o.description,o.eligibility,o.programme].filter(Boolean).join(" ")).filter(category=>selectedCategories.has(category));
       const broaderThermal=o.kind==="Grant"&&thermal.test(profileText)&&
         !matchedTerms.some(term=>thermal.test(term)||industrialDecarbonization.test(term));
       const broadProgram = o.kind==="Grant" ? region.local && o.status==="Program link" && o.generic===true :
@@ -226,6 +239,8 @@ export function rank(items: Opportunity[], p: Profile, now = Date.now()): Match[
         !curated && (early ? /pre-seed|early.stage|phase i\b|accelerat/.test(text) : /scale|growth|phase ii\b/.test(text)));
       const medicalFocus=curated && o.focusTopics?.length && o.focusTopics.every(topic=>biomedical.test(topic));
       const domainMismatch = o.kind === "Grant" && (medicalFocus||biomedicalGrant.test(o.title)||/\bclinical trials?\b/i.test(o.title)) && !biomedical.test(profileText);
+      const specialized=o.kind==="Grant"&&!domainMismatch?specializedSectors.find(([opportunity,profile])=>opportunity.test(o.title)&&!profile.test(profileText)):undefined;
+      const weakNonGrant=o.kind!=="Grant"&&matchedTerms.length>0&&!matchedTerms.some(term=>!weakNonGrantTerm(term));
       const fit = domainMismatch ? 4 : curated ? (broadProgram?29:17)+topicScore*9 :
         broadProgram ? 40 : topicScore===1 ? 43 : topicScore>1 ? 53 + topicScore*6 : 8;
       const days = o.deadline ? Math.max(0,(Date.parse(o.deadline)-Date.parse(day))/86400000) : Infinity;
@@ -237,23 +252,27 @@ export function rank(items: Opportunity[], p: Profile, now = Date.now()): Match[
       const startupAdjustment=startupBoost?22:startupFit==="research"?-18:startupFit==="training"?-25:0;
       const stageAdjustment=stageFit?(curated?11:3):curated && p.stage!=="Not sure" && o.targetStages?.length?-7:0;
       const localAdjustment=region.local ? (curated && o.subdivisions?.length ? 14 : 6) : region.note ? -16 : 0;
-      const score = fit + localAdjustment + stageAdjustment + urgency + amount -
+      const categoryAdjustment=categoryOverlap.length?8:0;
+      const score = fit + localAdjustment + stageAdjustment + urgency + amount + categoryAdjustment -
         (o.signal ? 4 : 0) - (listingStatus(o,asOf)==="Forthcoming" ? 10 : 0) + startupAdjustment;
       const topic = domainMismatch ? "Biomedical grant outside your stated focus" :
+        specialized ? specialized[2] :
         matchedTerms.length && (!broadProgram || curated) ? `Matched: ${matchedTerms.join(", ")}` :
         broadProgram ? "General startup program" : "No topical match";
       const needsPrior=o.prerequisites?.includes("Requires prior NIH SBIR/STTR award") && !p.priorNihAward;
       const needsTrial=o.prerequisites?.includes("Clinical trial required") && p.plansClinicalTrial!==true;
       const cap = domainMismatch ? 15 : !broadProgram && !topicScore ? 20 : restricted || startupFit==="institution" || startupFit==="ineligible" ? 27 :
+        specialized ? 55 : weakNonGrant ? 49 : (o.kind==="Perks"||o.kind==="Growth") ? 79 :
         needsPrior || needsTrial ? 36 : startupFit==="training" ? 44 : startupFit==="research" ? 55 : broaderThermal ? 49 :
-        !curated && !broadProgram && !startupBoost && topicScore===1 ? 57 : 99;
+        !curated && !broadProgram && !startupBoost && topicScore===1 ? 57+categoryAdjustment : 99;
       const startupNote=startupBoost?"Small-business funding mechanism":startupFit==="research"?"Research mechanism; lower priority for a pre-seed startup":
         startupFit==="training"?"Training or career-development mechanism":startupFit==="institution"&&!restricted?"Institution-only eligibility":
         startupFit==="ineligible"?"Small businesses are excluded by the listing":"";
       const localGovernmentGrant=o.kind==="Grant" && region.local && region.nationalOrRegional && governmentGrantSources.has(o.source);
-      return {...o, score: Math.max(0,Math.round(Math.min(cap,score))), regionNote:region.note,matchedTerms,
+      const categoryNames=categoryOverlap.map(category=>categoryLabels[category]);
+      return {...o, score: Math.max(0,Math.round(Math.min(cap,score))), regionNote:region.note,matchedTerms,categories:categoryOverlap,
         ...(localGovernmentGrant?{localGovernmentGrant:true as const}:{}),
-        reason: [topic, region.local ? (curated && o.subdivisions?.length ? "Matches your state or region" : "Matches your region") : region.note ?? "Global listing", ...(o.prerequisites??[]), restricted?"Applicant type is restricted; startups may not qualify":"", startupNote, stageFit ? (curated ? "Matches your stage" : "Stage signal") : "", days <= 14 ? "Closing soon" : "", o.signal ? "News signal, not an open application" : "Confirm eligibility at the source"].filter(Boolean).join(" · ")};
+        reason: [topic, ...(specialized&&matchedTerms.length?[`Partial match: ${matchedTerms.join(", ")}`]:[]), ...(categoryNames.length?[`${categoryNames.length===1?"Category":"Categories"}: ${categoryNames.join(", ")}`]:[]), region.local ? (curated && o.subdivisions?.length ? "Matches your state or region" : "Matches your region") : region.note ?? "Global listing", ...(o.prerequisites??[]), restricted?"Applicant type is restricted; startups may not qualify":"", startupNote, stageFit ? (curated ? "Matches your stage" : "Stage signal") : "", days <= 14 ? "Closing soon" : "", o.signal ? "News signal, not an open application" : "Confirm eligibility at the source"].filter(Boolean).join(" · ")};
     }).sort((a,b) => b.score-a.score || (a.deadline ?? "9999").localeCompare(b.deadline ?? "9999") || a.id.localeCompare(b.id));
 }
 export function template(p: Profile, m: Match) {

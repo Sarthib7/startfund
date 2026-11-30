@@ -201,6 +201,26 @@ test("signed accounts own Checkout, plan changes, recovery across browsers, and 
  assert.equal((await usageIdentity(bearer(newKey)))?.plan,"Premium");
 });
 
+test("checkout confirmation reconciles a paid subscription when the webhook is delayed",async t=>{
+ t.after(configure());
+ const account=await session("confirm-sync@example.test");
+ await rememberBillingCustomer("test",account.id,"cus_confirm_sync");
+ const stripe={
+  checkout:{sessions:{async retrieve(id:string){
+   assert.equal(id,"cs_test_sync");
+   return {id,livemode:false,mode:"subscription",customer:"cus_confirm_sync",subscription:"sub_confirm_sync",
+    client_reference_id:account.id,status:"complete",payment_status:"paid"};
+  }}},
+  subscriptions:{async retrieve(id:string){
+   assert.equal(id,"sub_confirm_sync");
+   return {id,livemode:false,customer:"cus_confirm_sync",status:"active",items:{data:[{price:{id:config.prices.Premium}}]}};
+  }},
+ } as unknown as Stripe;
+ const response=await billingHandlers(config,stripe).browser(request("confirm",account.cookie,{sessionId:"cs_test_sync"}),"confirm");
+ assert.equal(response.status,200);
+ assert.equal((await billingAccount("test",account.id))?.plan,"Premium");
+});
+
 test("switching paid tiers expires the abandoned checkout before starting a replacement",async t=>{
  t.after(configure());
  const account=await session("checkout-switch@example.test");
@@ -308,7 +328,7 @@ test("legacy visitor data migrates as test-only and a legacy key can attach it o
  assert.equal((await usageIdentity(bearer(key)))?.actor,"account:"+first.id);
 });
 
-test("Haiku analyses debit only successful Free runs and Premium alone gets delivery entitlement",async t=>{
+test("AI analyses debit only successful Free runs and Premium alone gets delivery entitlement",async t=>{
  t.after(configure());
  process.env.STARTER_CREDITS="1";
  t.after(()=>{delete process.env.STARTER_CREDITS;});

@@ -1,4 +1,4 @@
-import {createHash,randomBytes} from "node:crypto";
+import {createHash} from "node:crypto";
 import type {SQLInputValue} from "node:sqlite";
 import {LibsqlDialect} from "@libsql/kysely-libsql";
 import {betterAuth} from "better-auth";
@@ -13,8 +13,8 @@ const linkSeconds=600;
 const digest=(value:string)=>createHash("sha256").update(value).digest("hex");
 const testTransport=()=>process.env.NODE_ENV==="test"||Boolean(process.env.NODE_TEST_CONTEXT);
 const capturedLinks=new Map<string,string>();
-const localSecret=randomBytes(32).toString("hex");
-export const registrationMode=()=>process.env.REGISTRATION_MODE==="open"?"open":"invite";
+const localSecret="startfund-local-development-secret-32-bytes";
+export const registrationMode=()=>process.env.REGISTRATION_MODE==="invite"?"invite":"open";
 
 export function accountCallback(value:unknown){
  if(typeof value!=="string"||!value.startsWith("/")||value.startsWith("//")||value.includes("\\"))return "/app";
@@ -175,8 +175,8 @@ export async function issueAccountLink(input:{email:string;code?:string;next?:st
   if(!input.code&&registrationMode()==="invite")return "accepted";
   if(input.code&&(!inviteHash||!(await store.all("SELECT id FROM beta_invites WHERE code_hash=? AND used IS NULL AND expires>?",inviteHash,Date.now())).length))
    return "accepted";
-  const value=Number(process.env.STARTER_CREDITS??10);
-  const credits=Number.isSafeInteger(value)&&value>=0?value:10;
+  const value=Number(process.env.STARTER_CREDITS??1);
+  const credits=Number.isSafeInteger(value)&&value>=0?value:1;
   metadata={register:true,inviteHash,credits};
  }
  try{

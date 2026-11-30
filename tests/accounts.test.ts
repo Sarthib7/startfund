@@ -87,13 +87,13 @@ test("invite registration verifies mail, atomically grants credits, and supports
  const user=await readAccount(firstHeaders);
  assert.ok(user?.emailVerified);
  assert.equal(user.email,email);
- assert.deepEqual((await store.all("SELECT granted,remaining FROM account_starter_credits WHERE user_id=?",user.id)).map(row=>({...row})),[{granted:10,remaining:10}]);
+ assert.deepEqual((await store.all("SELECT granted,remaining FROM account_starter_credits WHERE user_id=?",user.id)).map(row=>({...row})),[{granted:1,remaining:1}]);
  assert.equal(typeof (await store.all("SELECT used FROM beta_invites"))[0].used,"number");
 
- for(const path of ["/app","/catalog","/pricing"]){
+ for(const path of ["/app","/catalog","/pricing"])
   assert.equal((await proxy(new NextRequest(origin+path,{headers:firstHeaders}))).status,200);
-  assert.equal((await proxy(new NextRequest(origin+path))).status,307);
- }
+ assert.equal((await proxy(new NextRequest(origin+"/app"))).status,307);
+ for(const path of ["/catalog","/pricing"])assert.notEqual((await proxy(new NextRequest(origin+path))).status,307);
  assert.equal(await readAccount(new Headers({cookie:"startfund-account.session_token=fake"})),null);
  const first=await usageIdentity(new Request(origin+"/api/radar",{headers:firstHeaders}));
  assert.equal(first?.actor,"account:"+user.id);
@@ -123,16 +123,16 @@ test("invite registration verifies mail, atomically grants credits, and supports
  assert.equal(mailFetch.mock.callCount(),0);
 });
 
-test("invite mode requires a code for new accounts, open mode does not, and a link cannot be replayed",async()=>{
+test("open mode does not require a code, invite mode does, and a link cannot be replayed",async()=>{
  const email="open-founder@example.test";
  const store=await db();
- assert.equal(await issueAccountLink({email},new Headers()),"accepted");
- assert.equal(takeCapturedAccountLink(email),undefined);
- process.env.REGISTRATION_MODE="open";
+ assert.equal(await issueAccountLink({email,next:"//example.test"},new Headers()),"accepted");
+ const link=takeCapturedAccountLink(email);
+ assert.ok(link);
+ process.env.REGISTRATION_MODE="invite";
  try{
-  assert.equal(await issueAccountLink({email,next:"//example.test"},new Headers()),"accepted");
-  const link=takeCapturedAccountLink(email);
-  assert.ok(link);
+  assert.equal(await issueAccountLink({email:"blocked@example.test"},new Headers()),"accepted");
+  assert.equal(takeCapturedAccountLink("blocked@example.test"),undefined);
   const preview=await confirmRoute(new Request(link));
   assert.equal(preview.status,200);
   assert.match(await preview.text(),/Confirm sign-in/);
@@ -197,4 +197,9 @@ test("account scans survive logout and follow the account, not the legacy profil
  assert.equal((await publish(fresh,scanId)).status,201);
  assert.equal((await publish(fresh+"; startfund-profile="+legacyId,legacyScanId)).status,409);
  assert.equal((await publish("startfund-profile="+accountId,scanId)).status,404);
+ const second=await scanRoute(new Request(origin+"/api/radar",{method:"POST",headers:{origin,cookie:fresh,"content-type":"application/json"},body:JSON.stringify(profile)}));
+ assert.equal(second.status,403);
+ assert.equal((await second.json()).pricing,"/pricing");
+ const anonymous=await scanRoute(new Request(origin+"/api/radar",{method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify(profile)}));
+ assert.equal(anonymous.status,401);
 });
