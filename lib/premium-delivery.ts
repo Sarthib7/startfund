@@ -1,0 +1,165 @@
+import {createHash,randomUUID} from "node:crypto";
+import {setTimeout as delay} from "node:timers/promises";
+import {billingConfig,premiumAccountsSql,type StripeMode} from "./billing-state";
+import {db,type Statement} from "./database";
+import {catalogMatch} from "./domain";
+import {deliveryDay,deliveryDayMs,deliverySettings,premiumUnsubscribeUrl,type DeliverySettings} from "./premium-preferences";
+import {fundingJournalPage} from "./store";
+
+const cap=100;
+const paceMs=600;
+const retryWindowMs=23*60*60*1000;
+const esc=(value:string)=>value.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]??c));
+type JournalEntry=Awaited<ReturnType<typeof fundingJournalPage>>["events"][number];
+type Mail={to:string;subject:string;html:string;unsubscribe:string};
+type Send=(mail:Mail,id:string)=>Promise<number>;
+
+export function premiumMailPayload(from:string,mail:Mail){
+ return {from,to:[mail.to],subject:mail.subject,html:mail.html,headers:{
+  "List-Unsubscribe":`<${mail.unsubscribe}>`,"List-Unsubscribe-Post":"List-Unsubscribe=One-Click",
+ }};
+}
+
+function configuration(){
+ const key=process.env.RESEND_API_KEY,from=process.env.RADAR_EMAIL_FROM;
+ const origin=URL.parse(process.env.RADAR_PUBLIC_ORIGIN||process.env.BETTER_AUTH_URL||"");
+ const billing=billingConfig();
+ return key&&from&&origin?.protocol==="https:"&&!origin.username&&!origin.password&&process.env.BETTER_AUTH_SECRET&&billing?
+  {key,from,origin:origin.origin,mode:billing.mode}:null;
+}
+
+function sendWithResend(key:string,from:string):Send{
+ return async(mail,id)=>{
+  if(process.env.NODE_ENV==="test"||process.env.NODE_TEST_CONTEXT)throw new Error("Live delivery is disabled in tests.");
+  return (await fetch("https://api.resend.com/emails",{
+   method:"POST",signal:AbortSignal.timeout(8000),
+   headers:{authorization:`Bearer ${key}`,"content-type":"application/json","idempotency-key":id},
+   body:JSON.stringify(premiumMailPayload(from,mail)),
+  })).status;
+ };
+}
+
+function matches(entry:JournalEntry,settings:DeliverySettings){
+ const {item,region,topicText}=entry;
+ if(item.type!=="opportunity.new"&&item.type!=="opportunity.deadline_changed")return false;
+ if(settings.regions.length&&region!=="Global"
+  &&!settings.regions.some(selected=>region===selected||(selected==="DE"&&region==="EU")))return false;
+ return !settings.topics.length||settings.topics.some(topic=>catalogMatch(topic,`${item.title} ${topicText}`));
+}
+
+function render(entries:JournalEntry[],kind:string,unsubscribe:string){
+ const subject=kind==="digest"?"Your Startfund weekly digest":"Your Startfund funding alerts";
+ const html=`<!doctype html><html lang="en"><body><main><h1>${subject}</h1><ul>${entries.map(({item})=>
+  `<li><a href="${esc(item.url)}">${esc(item.title)}</a> · ${esc(item.source)} · ${esc(item.kind)}${item.newDeadline?` · Due ${esc(item.newDeadline)}`:""}</li>`
+ ).join("")}</ul><p><a href="${esc(unsubscribe)}">Unsubscribe from funding emails</a></p></main></body></html>`;
+ return {subject,html};
+}
+
+async function enqueue(mode:StripeMode,origin:string,now:number,deadline:number,clock:()=>number){
+ const store=await db();
+ const due=await store.all(`SELECT s.*,p.revision,p.unsubscribe_key,p.settings,u.email FROM premium_delivery_streams s
+  JOIN premium_delivery_preferences p USING (account_id) JOIN auth_user u ON u.id=s.account_id
+  WHERE s.next_at<=? AND u.emailVerified=1 AND s.account_id IN (${premiumAccountsSql})
+  ORDER BY s.next_at,s.account_id,s.kind LIMIT 500`,now,mode);
+ const sameStream=`EXISTS (SELECT 1 FROM premium_delivery_streams s JOIN premium_delivery_preferences p USING (account_id)
+  WHERE s.account_id=? AND s.kind=? AND s.cursor=? AND p.revision=?)`;
+ let queued=0;
+ for(let offset=0;offset<due.length&&clock()<deadline;offset+=8){
+  const counts=await Promise.all(due.slice(offset,offset+8).map(async row=>{
+   const account=String(row.account_id),kind=String(row.kind),revision=String(row.revision),cursor=Number(row.cursor);
+   const page=await fundingJournalPage(cursor,100);
+   const settings=deliverySettings.parse(JSON.parse(String(row.settings)));
+   const eligible=page.events.filter(event=>matches(event,settings));
+   const entries=eligible.slice(0,10);
+   const through=eligible.length>entries.length?entries.at(-1)!.seq:Number(page.cursor);
+   const nextAt=entries.length||!page.hasMore?(deliveryDay(now)+Number(row.interval_days))*deliveryDayMs:Number(row.next_at);
+   const identity:[string,string,number,string]=[account,kind,cursor,revision];
+   const statements:Statement[]=[];
+   if(entries.length){
+    const unsubscribe=premiumUnsubscribeUrl(origin,account,String(row.unsubscribe_key));
+    const {subject,html}=render(entries,kind,unsubscribe);
+    const id=createHash("sha256").update(JSON.stringify(identity)).digest("hex");
+    statements.push({sql:`INSERT OR IGNORE INTO premium_delivery_outbox
+     (id,account_id,kind,revision,recipient,subject,html,unsubscribe_url,created_at)
+     SELECT ?,?,?,?,?,?,?,?,? WHERE ${sameStream}`,
+     args:[id,account,kind,revision,String(row.email),subject,html,unsubscribe,now,...identity]});
+   }
+   statements.push({sql:`UPDATE premium_delivery_streams SET cursor=?,next_at=?
+    WHERE account_id=? AND kind=? AND ${sameStream}`,args:[through,nextAt,account,kind,...identity]});
+   await store.batch(statements);
+   return Number(entries.length>0);
+  }));
+  queued+=counts.reduce((a,b)=>a+b,0);
+ }
+ return queued;
+}
+
+export async function runPremiumDelivery({
+ clock=Date.now,send,pause=delay,limit=cap,
+}: {clock?:()=>number;send?:Send;pause?:(ms:number)=>Promise<unknown>;limit?:number}={}){
+ const config=configuration();
+ if(!config)return {state:"unconfigured" as const};
+ const transport=send??sendWithResend(config.key,config.from),start=clock(),deadline=start+230_000,lease=randomUUID();
+ const store=await db();
+ const [lock]=await store.all(`INSERT INTO premium_delivery_lease VALUES (1,?,?)
+  ON CONFLICT(id) DO UPDATE SET token=excluded.token,expires_at=excluded.expires_at
+  WHERE expires_at<=? RETURNING token`,lease,start+300_000,start);
+ if(!lock)return {state:"busy" as const};
+ try{
+  const queued=await enqueue(config.mode,config.origin,start,Math.min(deadline,start+60_000),clock);
+  const budget=Math.min(cap,Math.max(0,Math.floor(limit)));
+  let sent=0,failed=0,attempted=0,rateLimited=false;
+  const pending=await store.all(`SELECT id FROM premium_delivery_outbox WHERE state='pending'
+   ORDER BY created_at,id LIMIT 500`);
+  outer:for(const {id:rawId} of pending){
+   const id=String(rawId);
+   for(let retry=0;retry<2&&clock()<deadline;retry++){
+    const now=clock();
+    const [row]=await store.all(`SELECT q.* FROM premium_delivery_outbox q
+     JOIN premium_delivery_preferences p ON p.account_id=q.account_id AND p.revision=q.revision
+     JOIN auth_user u ON u.id=q.account_id AND u.email=q.recipient AND u.emailVerified=1
+     WHERE q.id=? AND q.state='pending' AND q.account_id IN (${premiumAccountsSql})`,id,config.mode);
+    if(!row){await store.run("UPDATE premium_delivery_outbox SET state='canceled' WHERE id=? AND state='pending'",id);break;}
+    if(row.first_attempt_at!==null&&now-Number(row.first_attempt_at)>=retryWindowMs){
+     await store.run("UPDATE premium_delivery_outbox SET state='uncertain' WHERE id=?",id);failed++;break;
+    }
+    if(attempted>=budget)break outer;
+    const [slot]=await store.all(`INSERT INTO premium_delivery_budget SELECT ?,1 WHERE ?>0
+     ON CONFLICT(day) DO UPDATE SET attempts=attempts+1 WHERE attempts<? RETURNING attempts`,
+     deliveryDay(now),budget,budget);
+    if(!slot)break outer;
+    attempted++;
+    const marked=await store.run("UPDATE premium_delivery_outbox SET first_attempt_at=coalesce(first_attempt_at,?) WHERE id=? AND state='pending'",now,id);
+    if(!marked)break;
+    let status:number|undefined;
+    try{
+     status=await transport({to:String(row.recipient),subject:String(row.subject),html:String(row.html),unsubscribe:String(row.unsubscribe_url)},`premium-${id}`);
+    }catch{}
+    if(status!==undefined&&status>=200&&status<300){
+     await store.run("UPDATE premium_delivery_outbox SET state='sent' WHERE id=? AND state='pending'",id);sent++;
+    }else if(status===429||status===401||status===403){
+     if(row.first_attempt_at===null)await store.run("UPDATE premium_delivery_outbox SET first_attempt_at=NULL WHERE id=? AND state='pending'",id);
+     rateLimited=status===429;
+     if(!rateLimited)failed++;
+     break outer;
+    }else if(status!==undefined&&status>=400&&status<500&&status!==408&&status!==409){
+     await store.run("UPDATE premium_delivery_outbox SET state='failed' WHERE id=? AND state='pending'",id);failed++;
+    }else{
+     if(retry===1)failed++;
+     await pause(paceMs);
+     continue;
+    }
+    await pause(paceMs);
+    break;
+   }
+   if(clock()>=deadline)break;
+  }
+  await store.batch([
+   {sql:"DELETE FROM premium_delivery_outbox WHERE state<>'pending' AND created_at<?",args:[start-30*deliveryDayMs]},
+   {sql:"DELETE FROM premium_delivery_budget WHERE day<?",args:[deliveryDay(start)-2]},
+  ]);
+  return {state:"ran" as const,queued,attempted,sent,failed,rateLimited};
+ }finally{
+  await store.run("DELETE FROM premium_delivery_lease WHERE id=1 AND token=?",lease);
+ }
+}

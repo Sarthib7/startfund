@@ -1,0 +1,183 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { NextRequest } from "next/server";
+import { GET as preferences,POST as update } from "../app/api/digest/route";
+import { GET as unsubscribePage,POST as unsubscribe } from "../app/api/digest/unsubscribe/route";
+import { GET as cron } from "../app/api/cron/premium-delivery/route";
+import { POST as verify } from "../app/api/auth/magic-link/verify/route";
+import { issueAccountLink,readAccount,takeCapturedAccountLink } from "../lib/accounts";
+import { recordBillingEvent,rememberBillingCustomer } from "../lib/billing-state";
+import { db } from "../lib/database";
+import { demo } from "../lib/domain";
+import { premiumMailPayload,runPremiumDelivery } from "../lib/premium-delivery";
+import { deliveryDayMs,premiumPreferences,savePremiumPreferences,type DeliverySettings } from "../lib/premium-preferences";
+import { save } from "../lib/store";
+import proxy from "../proxy";
+
+const origin="https://startfund.example";
+process.env.RADAR_DB_PATH=":memory:";
+process.env.BETTER_AUTH_URL=origin;
+process.env.BETTER_AUTH_SECRET="test-only-delivery-auth-secret-32-bytes";
+process.env.REGISTRATION_MODE="open";
+process.env.RESEND_API_KEY="fake-test-key";
+process.env.RADAR_EMAIL_FROM="Startfund <test@example.test>";
+process.env.STRIPE_SECRET_KEY="sk_test_mock";
+process.env.STRIPE_WEBHOOK_SECRET="whsec_mock";
+process.env.STRIPE_PRICE_ID="price_pro";
+process.env.STRIPE_PREMIUM_PRICE_ID="price_premium";
+process.env.CRON_SECRET="test-cron-secret";
+
+async function account(name:string,premium:boolean){
+ const email=name+"@example.test";
+ await issueAccountLink({email},new Headers());
+ const link=takeCapturedAccountLink(email);
+ assert.ok(link);
+ const response=await verify(new Request(origin+"/api/auth/magic-link/verify",{
+  method:"POST",headers:{origin},body:new URLSearchParams({token:new URL(link).searchParams.get("token")!}),
+ }));
+ const cookie=response.headers.getSetCookie().find(value=>value.includes("startfund-account.session_token="))?.split(";")[0];
+ assert.ok(cookie);
+ const user=await readAccount(new Headers({cookie}));
+ assert.ok(user);
+ if(premium){
+  await rememberBillingCustomer("test",user.id,"cus_"+name);
+  await recordBillingEvent("test","evt_"+name,1,"cus_"+name,"sub_"+name,"active","Premium");
+ }
+ return {id:user.id,cookie,email};
+}
+const settings:DeliverySettings={weeklyDigest:true,alertFrequency:"daily",regions:["US"],topics:["clean energy"]};
+const date=Date.UTC(2026,10,25);
+const fast=async()=>{};
+const prefs=(cookie:string,data?:DeliverySettings,requestOrigin=origin)=>new Request(origin+"/api/digest",data?
+ {method:"POST",headers:{cookie,origin:requestOrigin,"content-type":"application/json"},body:JSON.stringify({action:"preferences",preferences:data})}:{headers:{cookie}});
+const optOut=(url:string)=>new Request(url,{method:"POST",body:new URLSearchParams({"List-Unsubscribe":"One-Click"})});
+
+async function journal(id:string,region:string,title:string,url="https://example.test/"+id){
+ const observed=new Date(date).toISOString();
+ await (await db()).run("INSERT INTO signals VALUES (?,?,?,?)",id,"Official source",observed,
+  JSON.stringify({id,source:"Official source",observed,title,url,kind:"Newly observed",region,topicText:"Energy efficiency"}));
+}
+
+test("Premium preferences default to the saved profile, and a signed one-click link opts out without a session",async()=>{
+ const premium=await account("settings-premium",true),free=await account("settings-free",false);
+ await save("account:"+premium.id,{...demo,sector:"Climate tech",region:"DE"},{matches:[],warnings:[],scannedAt:new Date(date).toISOString()});
+ assert.deepEqual((await (await preferences(prefs(premium.cookie))).json()).preferences,
+  {weeklyDigest:false,alertFrequency:"off",topics:["Climate tech"],regions:["DE"]});
+ assert.equal((await update(prefs(free.cookie,settings))).status,403);
+ assert.equal((await update(prefs(premium.cookie,settings,"https://other.test"))).status,403);
+ assert.deepEqual(await (await update(prefs(premium.cookie,settings))).json(),{preferences:settings});
+ const store=await db();
+ await store.run("UPDATE premium_delivery_streams SET next_at=? WHERE account_id=?",date,premium.id);
+ await journal("unsubscribe-preview","US","Clean energy grant");
+ const urls:string[]=[];
+ await runPremiumDelivery({clock:()=>date,limit:1,pause:fast,send:async mail=>{
+  urls.push(mail.unsubscribe);
+  const payload=premiumMailPayload("Startfund <test@example.test>",mail);
+  assert.deepEqual(payload.headers,{
+   "List-Unsubscribe":`<${mail.unsubscribe}>`,"List-Unsubscribe-Post":"List-Unsubscribe=One-Click",
+  });
+  return 200;
+ }});
+ assert.equal(urls.length,1);
+ const url=urls[0];
+ assert.equal((await proxy(new NextRequest(url))).status,200);
+ assert.match(await unsubscribePage(new Request(url)).text(),/Unsubscribe/);
+ assert.equal((await premiumPreferences(premium.id)).weeklyDigest,true);
+ const bad=new URL(url),token=bad.searchParams.get("token")!;
+ bad.searchParams.set("token",token.slice(0,-1)+(token.endsWith("A")?"B":"A"));
+ assert.equal((await unsubscribe(optOut(bad.href))).status,404);
+ assert.equal((await unsubscribe(optOut(url))).status,200);
+ assert.equal((await unsubscribe(optOut(url))).status,200);
+ assert.deepEqual(await premiumPreferences(premium.id),{...settings,weeklyDigest:false,alertFrequency:"off"});
+ assert.deepEqual(await store.all("SELECT kind FROM premium_delivery_streams WHERE account_id=?",premium.id),[]);
+ assert.equal((await store.all("SELECT count(*) AS count FROM premium_delivery_outbox WHERE account_id=? AND state='pending'",premium.id))[0].count,0);
+ assert.equal((await update(prefs(premium.cookie,settings))).status,200);
+ assert.equal((await unsubscribe(optOut(url))).status,404);
+ await update(prefs(premium.cookie,{...settings,weeklyDigest:false,alertFrequency:"off"}));
+});
+
+test("daily job filters the journal and entitlement, queues excess, and resumes once the budget resets",async()=>{
+ const premium=await account("delivery-premium",true),free=await account("delivery-free",false),downgraded=await account("delivery-downgraded",true);
+ const start=date+3*deliveryDayMs;
+ await journal("old-funding","US","Historic clean energy grant");
+ for(const id of [premium.id,free.id,downgraded.id])await savePremiumPreferences(id,settings,start);
+ await journal("new-funding","US","New clean energy grant");
+ await journal("wrong-topic","US","Student scholarship");
+ await journal("wrong-region","UK","Clean energy UK grant");
+ await journal("global-deadline","Global","Global clean energy program");
+ await journal("invalid-link","US","Clean energy unsafe link","http://example.test/outside");
+ const first=start+7*deliveryDayMs+15*60*60*1000;
+ const messages:Array<{id:string;recipient:string;subject:string;html:string}>=[];
+ const send:NonNullable<Parameters<typeof runPremiumDelivery>[0]>["send"]=async(mail,id)=>{
+  messages.push({id,recipient:mail.to,subject:mail.subject,html:mail.html});return 200;
+ };
+ const opts={limit:1,pause:fast,send};
+ assert.deepEqual(await runPremiumDelivery({...opts,clock:()=>first}),
+  {state:"ran",queued:4,attempted:1,sent:1,failed:0,rateLimited:false});
+ assert.equal((await runPremiumDelivery({...opts,clock:()=>first})).attempted,0);
+ await recordBillingEvent("test","evt_downgrade",2,"cus_delivery-downgraded","sub_delivery-downgraded","canceled","Premium");
+ const next=first+deliveryDayMs-60*60*1000;
+ assert.equal((await runPremiumDelivery({...opts,clock:()=>next})).sent,1);
+ const other=await runPremiumDelivery({...opts,clock:()=>next+deliveryDayMs});
+ assert.equal(other.failed,0);
+ const actual=messages.filter(mail=>mail.recipient===premium.email);
+ assert.deepEqual(actual.map(mail=>mail.subject).sort(),["Your Startfund funding alerts","Your Startfund weekly digest"]);
+ assert.equal(new Set(messages.map(mail=>mail.id)).size,messages.length);
+ assert.ok(messages.every(mail=>mail.recipient!==free.email));
+ assert.ok(messages.filter(mail=>mail.recipient===downgraded.email).length<=1);
+ for(const mail of messages){
+  assert.match(mail.html,/New clean energy grant/);
+  assert.match(mail.html,/Global clean energy program/);
+  assert.doesNotMatch(mail.html,/Historic|scholarship|UK grant|unsafe link/);
+ }
+ assert.deepEqual(await (await db()).all("SELECT id FROM premium_delivery_outbox WHERE state='pending'"),[]);
+ await savePremiumPreferences(premium.id,{...settings,weeklyDigest:false,alertFrequency:"off"});
+});
+
+test("cron rejects missing credentials and the real daily cap leaves the 101st delivery queued",async()=>{
+ const owner=await account("quota-premium",true);
+ const runUrl=origin+"/api/cron/premium-delivery";
+ assert.equal((await cron(new Request(runUrl))).status,401);
+ assert.equal((await cron(new Request(runUrl,{headers:{authorization:"Bearer invalid"}}))).status,401);
+ const today=date+30*deliveryDayMs;
+ await savePremiumPreferences(owner.id,settings,today);
+ const store=await db();
+ const [{revision}]=await store.all("SELECT revision FROM premium_delivery_preferences WHERE account_id=?",owner.id);
+ await store.batch(Array.from({length:101},(_,i)=>({
+  sql:`INSERT INTO premium_delivery_outbox (id,account_id,kind,revision,recipient,subject,html,unsubscribe_url,created_at)
+   VALUES (?,?,'alert',?,?,'Test','Test','https://example.test/unsubscribe',?)`,
+  args:[`quota-${i}`,owner.id,String(revision),owner.email,today],
+ })));
+ const ids=new Set<string>();
+ const send:NonNullable<Parameters<typeof runPremiumDelivery>[0]>["send"]=async(_mail,id)=>{ids.add(id);return 200;};
+ const run=()=>runPremiumDelivery({clock:()=>today,pause:fast,send});
+ const [a,b]=await Promise.all([run(),run()]);
+ assert.deepEqual([a.state,b.state].sort(),["busy","ran"]);
+ assert.equal(ids.size,100);
+ assert.equal((await run()).attempted,0);
+ const pending=await store.all("SELECT id FROM premium_delivery_outbox WHERE account_id=? AND state='pending'",owner.id);
+ assert.equal(pending.length,1);
+ const limited=await runPremiumDelivery({clock:()=>today+deliveryDayMs,pause:fast,send:async()=>429});
+ assert.equal(limited.rateLimited,true);
+ assert.equal((await store.all("SELECT first_attempt_at FROM premium_delivery_outbox WHERE id=?",String(pending[0].id)))[0].first_attempt_at,null);
+ assert.equal((await runPremiumDelivery({clock:()=>today+2*deliveryDayMs,pause:fast,send})).sent,1);
+ assert.equal(ids.size,101);
+ await savePremiumPreferences(owner.id,{...settings,weeklyDigest:false,alertFrequency:"off"});
+});
+
+test("an ambiguous send is retried with the identical delivery key and not replayed after the safe window",async()=>{
+ const owner=await account("retry-premium",true),today=date+40*deliveryDayMs;
+ await savePremiumPreferences(owner.id,{...settings,weeklyDigest:false},today);
+ await journal("retry-funding","US","Clean energy retry grant");
+ const attempts:string[]=[];
+ const first=await runPremiumDelivery({clock:()=>today+deliveryDayMs,pause:fast,send:async(_mail,id)=>{
+  attempts.push(id);throw new Error("Simulated timeout");
+ }});
+ assert.equal(first.failed,1);
+ assert.equal(attempts.length,2);
+ assert.equal(attempts[0],attempts[1]);
+ await runPremiumDelivery({clock:()=>today+2*deliveryDayMs,pause:fast,send:async(_mail,id)=>{attempts.push(id);return 200;}});
+ assert.equal(attempts.length,2);
+ const [job]=await (await db()).all("SELECT state FROM premium_delivery_outbox WHERE id=?",attempts[0].replace(/^premium-/,""));
+ assert.equal(job.state,"uncertain");
+});

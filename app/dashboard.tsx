@@ -10,6 +10,8 @@ import { MatchAnalytics } from "./match-analytics";
 import { plans } from "../lib/plans";
 import { ReportSummary } from "./report-summary";
 import { AgentAnalysis } from "./agent-analysis";
+import { DeliveryPreferences } from "./delivery-preferences";
+import type { DeliverySettings } from "../lib/premium-preferences";
 
 type Draft={why:string;subject:string;body:string;mode:string};
 class UsageLimitError extends Error {}
@@ -34,6 +36,7 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
  const [prompt,setPrompt]=useState(""),[looking,setLooking]=useState(false),[turns,setTurns]=useState<{question:string;answer:string}[]>([]);
  const [selected,setSelected]=useState<Match|null>(null),[draft,setDraft]=useState<Draft|null>(null),[draftError,setDraftError]=useState(""),[copy,setCopy]=useState("");
  const [digest,setDigest]=useState(false),[digestEligible,setDigestEligible]=useState<boolean|null>(null);
+ const [deliveryPreferences,setDeliveryPreferences]=useState<DeliverySettings>();
  const [digestPending,setDigestPending]=useState(false),[digestBusy,setDigestBusy]=useState(false),[digestError,setDigestError]=useState("");
  const digestRefresh=useRef(0);
  const resultsRef=useRef<HTMLElement>(null),digestRef=useRef<HTMLElement>(null),companyRef=useRef<HTMLInputElement>(null);
@@ -53,7 +56,7 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
    if(!response.ok)return;
    const data=await response.json();
    if(refresh===digestRefresh.current){
-    setDigestEligible(data.eligible===true);setDigestPending(data.pending===true);
+    setDigestEligible(data.eligible===true);setDigestPending(data.pending===true);setDeliveryPreferences(data.preferences);
    }
   }catch{}
  },[]);
@@ -194,11 +197,12 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
     </section>
    </div>
    {digest&&<section className="panel detail" ref={digestRef} tabIndex={-1} aria-label="Newsletter and alerts"><h2>Newsletter and alerts</h2>
-    <p aria-live="polite">{digestEligible===null?"Checking plan…":digestEligible?"Your Premium plan includes delivery when it launches.":"Newsletter and alerts are included with Premium."}</p>
+    {digestEligible!==true&&<p aria-live="polite">{digestEligible===null?"Checking plan…":"Newsletter and alerts are included with Premium."}</p>}
     {digestEligible===false&&<Link href="/pricing">View Premium ↗</Link>}
     {digestPending&&<div className="action-strip"><span className="muted">Check your inbox to confirm</span><button className="secondary" disabled={digestBusy} onClick={()=>void cancelDigest()}>Cancel request</button></div>}
     {digestError&&<p className="error" role="alert">{digestError}</p>}
-    {digestEligible===true&&<iframe title="Weekly radar preview" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={digestHtml(saved,radar)}/>}
+    {digestEligible===true&&deliveryPreferences&&<DeliveryPreferences key={JSON.stringify(deliveryPreferences)} initial={deliveryPreferences}/>}
+    {digestEligible===true&&<details><summary>Preview your saved radar report</summary><iframe title="Weekly radar preview" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={digestHtml(saved,radar)}/></details>}
    </section>}
    {selected&&<div className="modal" onClick={()=>setSelected(null)}><section className="panel detail dialog" role="dialog" aria-modal="true" aria-labelledby="listing" onClick={e=>e.stopPropagation()} onKeyDown={e=>{if(e.key==="Escape")setSelected(null);}}>
     <div className="result-title"><div className="section-kicker">{selected.kind} · {selected.source}</div><button autoFocus className="secondary" onClick={()=>setSelected(null)} aria-label="Close draft">Close ×</button></div>

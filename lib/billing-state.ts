@@ -15,6 +15,9 @@ export function billingConfig(){
 }
 
 const entitlement="s.status IN ('active','trialing')";
+export const premiumAccountsSql=`SELECT c.account_id FROM billing_customer_owners_v2 c
+ JOIN billing_subscriptions_v2 s ON s.stripe_mode=c.stripe_mode AND s.customer=c.customer
+ WHERE c.stripe_mode=? AND c.account_id IS NOT NULL AND s.tier='Premium' AND ${entitlement}`;
 const canRestore="s.status IN ('active','trialing','past_due','unpaid')";
 const subscriptions=(condition:string)=>`FROM billing_subscriptions_v2 s WHERE s.stripe_mode=c.stripe_mode AND s.customer=c.customer AND ${condition}`;
 const anySubscription=`EXISTS (SELECT 1 ${subscriptions("1=1")})`;

@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { createClient } from "@libsql/client/web";
 import { accountSchema } from "./account-schema";
 import { billingSchema } from "./billing-schema";
+import { premiumDeliverySchema } from "./premium-delivery-schema";
 import { catalogMatch } from "./domain";
 
 type Scalar=string|number|null;
@@ -71,6 +72,7 @@ const schema=[
  END`,
  ...accountSchema,
  ...billingSchema,
+ ...premiumDeliverySchema,
 ];
 async function open():Promise<Database>{
  const url=process.env.TURSO_DATABASE_URL,authToken=process.env.TURSO_AUTH_TOKEN;

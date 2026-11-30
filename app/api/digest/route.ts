@@ -1,4 +1,5 @@
-import { radarProfileId } from "../../../lib/accounts";
+import { radarProfileId,validAccountOrigin } from "../../../lib/accounts";
+import { deliverySettings,premiumPreferences,savePremiumPreferences } from "../../../lib/premium-preferences";
 import { cancelPendingSubscription, confirmSubscription, digestSubscription, unsubscribeDigest } from "../../../lib/store";
 import { usageIdentity } from "../../../lib/usage";
 
@@ -20,7 +21,8 @@ export async function GET(request:Request) {
   const eligible=Boolean(identity?.accountId&&identity.plan==="Premium");
   const profile=radarProfileId(request.headers,identity?.accountId);
   const pending=profile&&await digestSubscription(profile)==="pending";
-  return Response.json({eligible,available:false,...(pending?{pending:true}:{})},{headers:{"cache-control":"no-store"}});
+  const preferences=identity?.accountId&&eligible?await premiumPreferences(identity.accountId):undefined;
+  return Response.json({eligible,available:eligible,...(preferences?{preferences}:{}),...(pending?{pending:true}:{})},{headers:{"cache-control":"no-store"}});
 }
 export async function POST(request:Request) {
   if (request.headers.get("sec-fetch-site")==="cross-site") return new Response(null,{status:403});
@@ -39,5 +41,8 @@ export async function POST(request:Request) {
     return Response.json({state:"off"});
   }
   if(!identity?.accountId||identity.plan!=="Premium")return Response.json({error:"Premium is required for newsletters and funding alerts."},{status:403});
-  return Response.json({error:"Newsletter and alert delivery is not available yet."},{status:503});
+  if(request.headers.has("authorization")||!validAccountOrigin(request,{requireOrigin:true}))return new Response(null,{status:403});
+  const parsed=input?.action==="preferences"?deliverySettings.safeParse(input.preferences):null;
+  if(!parsed?.success)return Response.json({error:"Choose valid newsletter and alert preferences."},{status:400});
+  return Response.json({preferences:await savePremiumPreferences(identity.accountId,parsed.data)},{headers:{"cache-control":"no-store"}});
 }
