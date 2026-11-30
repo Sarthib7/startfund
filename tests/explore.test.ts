@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {createElement} from "react";
 import {renderToStaticMarkup} from "react-dom/server";
-import {ExploreDate} from "../app/catalog/results-ui";
+import {ExploreDate,ExploreEmpty} from "../app/catalog/results-ui";
 import {matchesCatalogFilters,parseCatalogQuery} from "../lib/catalog-input";
 import type {Match} from "../lib/domain";
 import {governmentProgramRows} from "../lib/government-programs";
@@ -16,6 +16,12 @@ test("Explore shows the time and zone for a deadline that crosses the UTC date b
  const render=(value:string)=>renderToStaticMarkup(createElement(ExploreDate,{value}));
  assert.match(render("2030-11-29T23:59:00-08:00"),/Nov 30, 2030, 7:59:00 AM UTC/);
  assert.match(render("2030-11-29"),/>2030-11-29<\/time>/);
+});
+
+test("Explore clears filters from the no-match action but preserves them when recovering from an empty page",()=>{
+ assert.match(renderToStaticMarkup(createElement(ExploreEmpty,{})),/href="\/catalog">Browse all funding<\/a>/);
+ assert.match(renderToStaticMarkup(createElement(ExploreEmpty,{firstPageHref:"/catalog?kind=Grant"})),
+  /href="\/catalog\?kind=Grant">Back to first page<\/a>/);
 });
 
 test("Explore combines filters without mislabeling tender countries, deadlines, or currencies",()=>{

@@ -7,7 +7,7 @@ import { rights, type Fact } from "../../lib/facts";
 import { kinds, listingStatus,opportunityLocation,regions } from "../../lib/domain";
 import { catalogOverview, openSourceProgramGroups } from "../../lib/catalog-overview";
 import { Overview } from "./overview";
-import { ExploreDate } from "./results-ui";
+import { ExploreDate,ExploreEmpty } from "./results-ui";
 import { SuggestOpportunity } from "../suggest-opportunity";
 import { communitySource } from "../../lib/suggestions";
 import { amountBands,catalogCurrencies,catalogRegions,deadlines,parseCatalogQuery } from "../../lib/catalog-input";
@@ -60,7 +60,7 @@ export default async function FundingCatalog({searchParams}:{searchParams:Promis
    <dl><div><dt>Region</dt><dd>{opportunityLocation(o)??(o.region==="Global"?"Global":regions[o.region])}</dd></div><div><dt>{o.amount?"Stated amount":"Amount"}</dt><dd>{o.amount?new Intl.NumberFormat("en",{style:"currency",currency:o.currency,maximumFractionDigits:0}).format(o.amount):"Not stated"}</dd></div><div><dt>{status==="Forthcoming"&&o.opensAt?"Opens":o.noticeExpires?"Next due":status==="Late applications"?"On-time deadline":"Deadline"}</dt><dd>{date?<ExploreDate value={date}/>:o.deadlineNote??"Not listed"}</dd></div></dl>
    <div className="explore-card-foot"><a href={o.url} target="_blank" rel="noreferrer">View source ↗</a><small>{o.verifiedAt?`Checked ${o.verifiedAt.slice(0,10)}`:`Fetched ${o.fetchedAt.slice(0,10)}`}</small></div>
   </article>;
- })}</div>:<div className="panel explore-empty"><h3>{offset?"No listings on this page":"No matching opportunities"}</h3><p>Try a broader keyword, another region, or remove a deadline or amount filter.</p><Link className="secondary" href={pageLink(0)}>{offset?"Back to first page":"Browse all funding"}</Link></div>}
+ })}</div>:<ExploreEmpty firstPageHref={offset?pageLink(0):undefined}/>}
  {data.lockedCount>0&&<aside className="explore-unlock"><div><strong>{data.lockedCount} more {data.lockedCount===1?"listing":"listings"} match this search</strong><p>Free shows a preview. Pro and Premium include full Explore and scan results.</p></div><Link className="primary" href="/pricing">Compare plans</Link></aside>}
  {plan!=="Free"&&(offset>0||offset+pageSize<data.totalOpportunities)&&<nav className="explore-pagination" aria-label="Explore pages">{offset>0&&<Link className="secondary" href={pageLink(Math.max(0,offset-pageSize))}>Previous page</Link>}{offset+pageSize<data.totalOpportunities&&<Link className="secondary" href={pageLink(offset+pageSize)}>Next page</Link>}</nav>}
  </section>
