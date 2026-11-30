@@ -53,10 +53,10 @@ const prefs=(cookie:string,data?:DeliverySettings,requestOrigin=origin)=>new Req
  {method:"POST",headers:{cookie,origin:requestOrigin,"content-type":"application/json"},body:JSON.stringify({action:"preferences",preferences:data})}:{headers:{cookie}});
 const optOut=(url:string)=>new Request(url,{method:"POST",body:new URLSearchParams({"List-Unsubscribe":"One-Click"})});
 
-async function journal(id:string,region:string,title:string,url="https://example.test/"+id){
+async function journal(id:string,region:string,title:string,url="https://example.test/"+id,metadata:object={}){
  const observed=new Date(date).toISOString();
  await (await db()).run("INSERT INTO signals VALUES (?,?,?,?)",id,"Official source",observed,
-  JSON.stringify({id,source:"Official source",observed,title,url,kind:"Newly observed",region,topicText:"Energy efficiency"}));
+  JSON.stringify({id,source:"Official source",observed,title,url,kind:"Newly observed",region,topicText:"Energy efficiency",...metadata}));
 }
 
 test("Premium preferences default to the saved profile, and a signed one-click link opts out without a session",async()=>{
@@ -187,4 +187,19 @@ test("an ambiguous send is retried with the identical delivery key and not repla
  assert.equal(attempts.length,2);
  const [job]=await (await db()).all("SELECT state FROM premium_delivery_outbox WHERE id=?",attempts[0].replace(/^premium-/,""));
  assert.equal(job.state,"uncertain");
+});
+
+test("Germany-only preferences honor a tender's place of performance over its EU label",async()=>{
+ const owner=await account("germany-premium",true),today=date+50*deliveryDayMs;
+ await savePremiumPreferences(owner.id,{...settings,weeklyDigest:false,regions:["DE"]},today);
+ await journal("french-tender","EU","French clean energy tender",undefined,{source:"TED",countries:["FR"]});
+ await journal("german-tender","EU","German clean energy tender",undefined,{source:"TED",countries:["FR","DE"]});
+ await journal("eu-call","EU","EU-wide clean energy call");
+ const messages:string[]=[];
+ await runPremiumDelivery({clock:()=>today+deliveryDayMs,pause:fast,send:async mail=>{messages.push(mail.html);return 200;}});
+ assert.equal(messages.length,1);
+ assert.match(messages[0],/German clean energy tender/);
+ assert.match(messages[0],/EU-wide clean energy call/);
+ assert.doesNotMatch(messages[0],/French clean energy tender/);
+ await savePremiumPreferences(owner.id,{...settings,weeklyDigest:false,alertFrequency:"off"});
 });

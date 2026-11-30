@@ -2,7 +2,7 @@ import {createHash,randomUUID} from "node:crypto";
 import {setTimeout as delay} from "node:timers/promises";
 import {billingConfig,premiumAccountsSql,type StripeMode} from "./billing-state";
 import {db,type Statement} from "./database";
-import {catalogMatch} from "./domain";
+import {catalogMatch,euCountryCodes} from "./domain";
 import {deliveryDay,deliveryDayMs,deliverySettings,premiumUnsubscribeUrl,type DeliverySettings} from "./premium-preferences";
 import {fundingJournalPage} from "./store";
 
@@ -48,10 +48,12 @@ function sendWithResend(key:string,from:string):Send{
 }
 
 function matches(entry:JournalEntry,settings:DeliverySettings){
- const {item,region,topicText}=entry;
+ const {item,region,countries,topicText}=entry;
  if(item.type!=="opportunity.new"&&item.type!=="opportunity.deadline_changed")return false;
- if(settings.regions.length&&region!=="Global"
-  &&!settings.regions.some(selected=>region===selected||(selected==="DE"&&region==="EU")))return false;
+ if(settings.regions.length&&!settings.regions.some(selected=>countries.length
+  ? countries.some(code=>selected==="EU"?Object.hasOwn(euCountryCodes,code):
+    selected==="Other"?!["US","GB"].includes(code)&&!Object.hasOwn(euCountryCodes,code):code===(selected==="UK"?"GB":selected))
+  : region==="Global"||region===selected||(selected==="DE"&&region==="EU"&&item.source!=="TED")))return false;
  return !settings.topics.length||settings.topics.some(topic=>catalogMatch(topic,`${item.title} ${topicText}`));
 }
 
