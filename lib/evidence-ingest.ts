@@ -25,6 +25,20 @@ const canonical=(value:unknown):string=>JSON.stringify(value,(_key,item:unknown)
  return item;
 });
 const validSource=(value:string):value is Pilot=>Object.hasOwn(pilot,value);
+export function evidenceSourceWrite(name:string,markets:readonly string[],authoritative:boolean,version:string,rights:string):Statement{
+ return {sql:`INSERT INTO evidence_sources VALUES (?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET
+   markets=excluded.markets,authoritative=excluded.authoritative,parser_version=excluded.parser_version,rights=excluded.rights`,
+  args:[name,JSON.stringify(markets),Number(authoritative),version,rights]};
+}
+export function evidenceObservationWrite(observation:{source:string;id:string;url:string;observed:string|null;fetchedAt:string;rights:string;version:string;run:string;material:object}):Statement{
+ const {source,id,url,observed,fetchedAt,rights,version,run,material}=observation;
+ const data=canonical(material),digest=hash(data);
+ return {sql:`INSERT INTO evidence_observations(source,record_id,url,observed_at,fetched_at,rights,parser_version,run_id,content_hash,data)
+   SELECT ?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (
+    SELECT 1 FROM (SELECT content_hash,fetched_at FROM evidence_observations WHERE source=? AND record_id=? ORDER BY seq DESC LIMIT 1)
+    WHERE content_hash=? OR fetched_at>?
+   )`,args:[source,id,url,observed,fetchedAt,rights,version,run,digest,data,source,id,digest,fetchedAt]};
+}
 const safeUrl=(value:string)=>{
  const url=URL.parse(value);
  return Boolean(url&&url.protocol==="https:"&&!url.username&&!url.password);
@@ -62,21 +76,11 @@ export async function observeSource(name:Source,at:string,read:Reader){
  const run=randomUUID(), sourceRights=rights[name];
  const inputs=canonical(Object.fromEntries(await Promise.all([...responses].map(async ([key,value])=>[key,await value]))));
  if(Buffer.byteLength(inputs)>bytesPerRun)return {items,writes:[] as Statement[],warning:name+": evidence recording exceeded its size budget"};
- const writes:Statement[]=[{
-  sql:`INSERT INTO evidence_sources VALUES (?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET
-   markets=excluded.markets,authoritative=excluded.authoritative,parser_version=excluded.parser_version,rights=excluded.rights`,
-  args:[name,JSON.stringify(rule.markets),Number(rule.authoritative),parserVersion,sourceRights],
- }];
+ const writes=[evidenceSourceWrite(name,rule.markets,rule.authoritative,parserVersion,sourceRights)];
  for(const item of items){
   if(!safeUrl(item.url))continue;
   const {fetchedAt:_fetched,verifiedAt:_verified,...material}=item;
-  const data=canonical(material);
-  const digest=hash(data);
-  writes.push({sql:`INSERT INTO evidence_observations(source,record_id,url,observed_at,fetched_at,rights,parser_version,run_id,content_hash,data)
-   SELECT ?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (
-    SELECT 1 FROM (SELECT content_hash,fetched_at FROM evidence_observations WHERE source=? AND record_id=? ORDER BY seq DESC LIMIT 1)
-    WHERE content_hash=? OR fetched_at>?
-   )`,args:[name,item.id,item.url,item.postedAt??null,at,sourceRights,parserVersion,run,digest,data,name,item.id,digest,at]});
+  writes.push(evidenceObservationWrite({source:name,id:item.id,url:item.url,observed:item.postedAt??null,fetchedAt:at,rights:sourceRights,version:parserVersion,run,material}));
  }
  writes.push({sql:`INSERT OR IGNORE INTO evidence_replays SELECT ?,?,?,?,?,?
   WHERE EXISTS(SELECT 1 FROM evidence_observations WHERE run_id=?)`,args:[run,name,at,parserVersion,hash(inputs),inputs,run]});

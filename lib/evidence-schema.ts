@@ -34,4 +34,10 @@ export const evidenceSchema=[
   entity_type TEXT NOT NULL CHECK(entity_type IN ('program','funder','opportunity')), entity_id TEXT NOT NULL,
   observation_seq INTEGER NOT NULL REFERENCES evidence_observations(seq), PRIMARY KEY(source,alias,entity_type)
  )`,
+ `CREATE TABLE IF NOT EXISTS crawler_hosts (
+  host TEXT PRIMARY KEY, lease_token TEXT NOT NULL, lease_until INTEGER NOT NULL, next_request INTEGER NOT NULL
+ )`,
+ `CREATE TABLE IF NOT EXISTS crawler_state (
+  source TEXT PRIMARY KEY, next_run INTEGER NOT NULL, last_success INTEGER, watermark TEXT
+ )`,
 ];
