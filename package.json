@@ -19,6 +19,7 @@
   "dependencies": {
     "@ai-sdk/google": "4.0.126",
     "@ai-sdk/groq": "4.0.86",
+    "@huggingface/tokenizers": "0.2.0",
     "@libsql/client": "0.18.0",
     "@libsql/kysely-libsql": "0.4.1",
     "ai": "7.0.181",
@@ -27,6 +28,7 @@
     "eve": "1.5.0",
     "kysely": "0.29.9",
     "next": "16.4.6",
+    "onnxruntime-web": "1.31.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "recharts": "3.11.1",
