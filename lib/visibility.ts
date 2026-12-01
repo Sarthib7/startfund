@@ -1,6 +1,7 @@
 import type { Radar } from "./domain";
 import { freeVisibleOpportunities,type Plan } from "./plans";
 import type { catalog } from "./store";
+import { visibleProjectCheck } from "./project-check";
 
 export function visibleOpportunities<T>(entries:T[],plan:Plan){
  const visible=plan==="Free"?entries.slice(0,freeVisibleOpportunities()):entries;
@@ -9,7 +10,8 @@ export function visibleOpportunities<T>(entries:T[],plan:Plan){
 
 export function visibleRadar(radar:Radar,plan:Plan){
  const {visible,lockedCount}=visibleOpportunities(radar.matches,plan);
- return {...radar,matches:visible,lockedCount};
+ return {...radar,matches:visible,lockedCount,
+  ...(radar.projectCheck&&plan==="Free"?{projectCheck:visibleProjectCheck(radar.projectCheck,freeVisibleOpportunities())}:{})};
 }
 
 export function visibleCatalog(data:Awaited<ReturnType<typeof catalog>>,plan:Plan){

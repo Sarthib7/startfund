@@ -1,0 +1,37 @@
+.project-check {
+  border-top: 1px solid currentColor;
+  margin-block: 1.5rem;
+  padding-block: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.project-check-fit {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+.project-check-fit > div, .project-check-route {
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 0.75rem;
+  padding: 0.9rem;
+}
+.project-check-fit dt {
+  text-transform: capitalize;
+  font-weight: 600;
+}
+.project-check-fit dd {
+  margin-inline-start: 0;
+}
+.project-check-route {
+  margin-block: 0.75rem;
+}
+.project-check-estimate > strong {
+  display: inline-block;
+  margin-inline-end: 0.5rem;
+}
+.project-check-matches {
+  padding-inline-start: 1.15rem;
+}
+.project-check-matches li + li {
+  margin-block-start: 0.75rem;
+}

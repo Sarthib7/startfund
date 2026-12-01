@@ -8,6 +8,7 @@ export function publicSnapshot(profile:Profile, radar:Radar){
   scannedAt:radar.scannedAt,
   matchCount:radar.matches.length,
   topScore:radar.matches.length?Math.max(...radar.matches.map(m=>m.score)):null,
+  ...(radar.projectCheck?{projectCheck:radar.projectCheck}:{}),
   matches:radar.matches.slice(0,8).flatMap(({title,kind,source,url,score})=>{
    const link=URL.parse(url);
    return link?.protocol==="https:"&&!link.username&&!link.password?[{title,kind,source,url:link.href,score}]:[];
