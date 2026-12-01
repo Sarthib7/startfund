@@ -25,7 +25,7 @@ export async function submitSuggestion(input:Suggestion){
   randomUUID(),new Date().toISOString(),JSON.stringify(input));
 }
 
-export async function submitEvidenceCandidate(observationSeq:number,requestAutoApproval=false){
+export async function submitEvidenceCandidate(observationSeq:number,requestAutoApproval=false,dedupeUrl=false){
  const store=await db();
  const [row]=await store.all(`SELECT o.data,s.authoritative FROM evidence_observations o
   JOIN evidence_sources s ON s.name=o.source WHERE o.seq=?`,observationSeq);
@@ -36,12 +36,19 @@ export async function submitEvidenceCandidate(observationSeq:number,requestAutoA
  if(!result.success)return null;
  const approved=requestAutoApproval&&Number(row.authoritative)===1;
  const id="evidence-"+observationSeq, at=new Date().toISOString();
+ const canonical="rtrim(substr(url,1,min(instr(url||'?','?'),instr(url||'#','#'))-1),'/')";
  await store.batch([
-  {sql:"INSERT OR IGNORE INTO opportunity_suggestions(id,status,created,reviewed,data) VALUES (?,?,?,?,?)",
-   args:[id,approved?"approved":"pending",at,approved?at:null,JSON.stringify(result.data)]},
-  {sql:"INSERT OR IGNORE INTO evidence_candidates(suggestion_id,observation_seq) VALUES (?,?)",args:[id,observationSeq]},
+  {sql:`INSERT OR IGNORE INTO opportunity_suggestions(id,status,created,reviewed,data) SELECT ?,?,?,?,?
+   WHERE ?=0 OR NOT EXISTS(
+    SELECT 1 FROM (
+     SELECT json_extract(data,'$.url') AS url FROM opportunity_suggestions
+     UNION ALL SELECT json_extract(data,'$.url') FROM opportunities
+    ) WHERE ${canonical}=rtrim(?,'/')
+   )`,
+   args:[id,approved?"approved":"pending",at,approved?at:null,JSON.stringify(result.data),Number(dedupeUrl),item.url]},
+  {sql:"INSERT OR IGNORE INTO evidence_candidates(suggestion_id,observation_seq) SELECT ?,? WHERE EXISTS(SELECT 1 FROM opportunity_suggestions WHERE id=?)",args:[id,observationSeq,id]},
  ]);
- return id;
+ return (await store.all("SELECT 1 FROM evidence_candidates WHERE suggestion_id=?",id)).length?id:null;
 }
 
 export async function pendingSuggestions(){

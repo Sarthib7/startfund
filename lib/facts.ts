@@ -4,7 +4,7 @@ import type { Opportunity } from "./domain";
 
 export type Fact = {
  id:string; entityId:string; entity:string; entityType:"Investor"|"Program"; title:string;
- kind:"Award"|"Committed project contribution"|"Batch observed"|"Regulatory filing"|"Program terms";
+ kind:"Award"|"Committed project contribution"|"Batch observed"|"Regulatory filing"|"Program terms"|"Portfolio company";
  source:string; url:string; amount:number|null; currency:"USD"|"EUR"|"GBP"|null; observed:string|null; fetchedAt:string; rights:string;
 };
 export const rights:Record<string,string>={

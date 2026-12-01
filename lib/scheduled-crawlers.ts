@@ -1,0 +1,107 @@
+import {createHash,randomUUID} from "node:crypto";
+import {db,type Statement} from "./database";
+import {discoveryCandidate,discoveryLinks,discoverySources,type DiscoverySource} from "./discovery-sources";
+import {evidenceObservationWrite,evidenceSourceWrite} from "./evidence-ingest";
+import {CrawlDenied,publicCrawler,retryAt} from "./public-crawler";
+import {researchRights,researchSources,type ResearchSource} from "./research-sources";
+import {submitEvidenceCandidate} from "./suggestions";
+import {reader,SourceHttpError,type Reader} from "./transport";
+
+const day=86400000, leaseMs=120000, parserVersion="crawl-v1";
+const html={headers:{accept:"text/html"}};
+type Source={name:string;url:string;market:string;authoritative:boolean;rights:string};
+type Work=(read:Reader,at:string,watermark:string|null,run:string)=>Promise<string|null>;
+type Runtime={fetch?:typeof fetch;now?:()=>number;wait?:(ms:number)=>Promise<void>};
+
+async function crawl(source:Source,budget:number,work:Work,runtime:Runtime={}){
+ const store=await db(), now=runtime.now??Date.now;
+ const started=now(), origin=new URL(source.url).origin, token=randomUUID();
+ const [state]=await store.all("SELECT next_run,watermark FROM crawler_state WHERE source=?",source.name);
+ if(Number(state?.next_run)>started)return "not_due";
+ const held=await store.run("INSERT INTO crawler_hosts VALUES (?,?,?,0) ON CONFLICT(host) DO UPDATE SET lease_token=excluded.lease_token,lease_until=excluded.lease_until WHERE crawler_hosts.lease_until<=? AND crawler_hosts.next_request<=?",
+  origin,token,started+leaseMs,started,started);
+ if(!held)return "host_busy";
+ let cooldown=started, result="ok";
+ try{
+  // Another worker may have completed this source between the due check and lease acquisition.
+  const [latest]=await store.all("SELECT next_run,watermark FROM crawler_state WHERE source=?",source.name);
+  if(Number(latest?.next_run)>started)return "not_due";
+  const contact=process.env.RADAR_SOURCE_CONTACT;
+  const read=publicCrawler(reader({contact,fetch:runtime.fetch,maxBytes:1024*1024}),{origin,contact,now,wait:runtime.wait,fetchRobots:runtime.fetch,requestBudget:budget});
+  const at=new Date(started).toISOString();
+  const watermark=await work(read,at,typeof latest?.watermark==="string"?latest.watermark:null,token);
+  await store.run("INSERT INTO crawler_state VALUES (?,?,?,?) ON CONFLICT(source) DO UPDATE SET next_run=excluded.next_run,last_success=excluded.last_success,watermark=excluded.watermark",
+   source.name,started+day-60000,started,watermark);
+ }catch(error){
+  const limited=error instanceof SourceHttpError&&error.status===429;
+  if(limited)cooldown=retryAt(error.retryAfter,now());
+  result=limited?"rate_limited":error instanceof CrawlDenied?"denied":"failed";
+  await store.run("INSERT INTO crawler_state VALUES (?,?,NULL,NULL) ON CONFLICT(source) DO UPDATE SET next_run=excluded.next_run",
+   source.name,limited?cooldown:started+day-60000);
+ }finally{
+  await store.run("UPDATE crawler_hosts SET lease_until=0,next_request=? WHERE host=? AND lease_token=?",
+   Math.max(cooldown,now()+5000),origin,token);
+ }
+ return result;
+}
+
+function sourceWrite(source:Source){
+ return evidenceSourceWrite(source.name,[source.market==="UK"?"GB":source.market],source.authoritative,parserVersion,source.rights);
+}
+export async function crawlKnownSource(name:ResearchSource,runtime?:Runtime){
+ const adapter=researchSources[name];
+ const source={name,url:adapter.url,market:adapter.market,rights:researchRights[name],authoritative:true};
+ return crawl(source,2,async(read,at,_watermark,run)=>{
+  const facts=(await adapter.load(read,at)).slice(0,60);
+  const writes:Statement[]=[sourceWrite(source)];
+  for(const {fetchedAt,...material} of facts)writes.push(evidenceObservationWrite({source:name,id:material.id,url:material.url,
+   observed:material.observed,fetchedAt,rights:source.rights,version:parserVersion,run,material}));
+  await (await db()).batch(writes);
+  return null;
+ },runtime);
+}
+
+export async function crawlDiscoverySource(source:DiscoverySource,runtime?:Runtime){
+ return crawl(source,4,async(read,at,watermark,run)=>{
+  const accept=source.format==="feed"?"application/rss+xml":source.format==="sitemap"?"application/xml":"text/html";
+  const body=String(await read(source.url,{headers:{accept}}));
+  const links=discoveryLinks(source,body,at);
+  const start=links.findIndex(link=>!watermark||link.url>watermark);
+  const queue=links.slice(start<0?0:start,(start<0?0:start)+2);
+  const store=await db();
+ await store.batch([sourceWrite(source)]);
+  for(const link of queue){
+   let detail:string;
+   try{detail=String(await read(link.url,html));}
+   catch(error){
+    if(error instanceof CrawlDenied||error instanceof SourceHttpError&&[404,410].includes(error.status))continue;
+    throw error;
+   }
+   const candidate=discoveryCandidate(source,link,detail,at);
+   if(!candidate)continue;
+   const id="discovery-"+createHash("sha256").update(link.url.replace(/\/$/,"")).digest("hex").slice(0,32);
+   const {fetchedAt,...material}=candidate.item;
+   await store.batch([evidenceObservationWrite({source:source.name,id,url:link.url,observed:material.postedAt??null,fetchedAt,
+    rights:source.rights,version:parserVersion,run,material:{...material,id}})]);
+   const [observation]=await store.all("SELECT seq FROM evidence_observations WHERE source=? AND record_id=? ORDER BY seq DESC LIMIT 1",source.name,id);
+   if(observation)await submitEvidenceCandidate(Number(observation.seq),candidate.autoApprove,true);
+  }
+  return queue.at(-1)?.url??null;
+ },runtime);
+}
+
+export async function runKnownFundingCrawlers(){
+ const names=Object.keys(researchSources) as ResearchSource[];
+ const results=await Promise.allSettled(names.map(name=>crawlKnownSource(name)));
+ report(names,results);
+}
+export async function runFundingDiscovery(){
+ const results=await Promise.allSettled(discoverySources.map(source=>crawlDiscoverySource(source)));
+ report(discoverySources.map(source=>source.name),results);
+}
+function report(names:readonly string[],results:PromiseSettledResult<string>[]){
+ for(const [index,result] of results.entries()){
+  if(result.status==="rejected")console.warn("Funding crawl",names[index],"database error");
+  else if(!["ok","not_due","host_busy"].includes(result.value))console.warn("Funding crawl",names[index],result.value);
+ }
+}
