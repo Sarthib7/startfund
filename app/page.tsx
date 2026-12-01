@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { BrandMark } from "./brand-mark";
 import { WaitlistForm } from "./waitlist-form";
-import { programIconPaths } from "./program-icons";
+import { FundingLogo } from "./funding-logo";
+import { fundingBrands } from "./funding-brands";
 
 const productCards=[
  {title:"Source-backed discovery",body:"Scan grants, tenders, investors, corporate programs, and open-source funding paths. Every match keeps a link back to its source."},
@@ -9,13 +10,13 @@ const productCards=[
  {title:"Agent-ready monitoring",body:"Track opportunity changes through the API and MCP feed. Weekly digests keep the shortlist current without another manual search."},
 ];
 const lanes=["Grants","Tenders","Investors","Open-source funding","Startup credits"];
-const programMarks=["Vercel","Devin","Grok","Databricks","PostHog","Datadog","MongoDB","Stripe","GitHub","Cloudflare","AWS","Google","Microsoft","NVIDIA","OpenAI","NLnet","Sovereign Tech","Techstars","Y Combinator"];
+const featuredBrands=["sequoia","a16z","accel","yc","techstars","nlnet","sovereign-tech","nsf","vercel","github","aws","cognition"] as const;
 
 export default function Landing(){
  return <div className="landing-shell">
   <header className="landing-nav">
    <Link href="/" className="brand"><BrandMark/> Startfund</Link>
-   <nav aria-label="Primary"><a href="#product">Product</a><a href="#access">Access</a><Link href="/pricing">Pricing</Link></nav>
+   <nav aria-label="Primary"><a href="#product">Product</a><Link href="/catalog">Explore funding</Link><Link href="/pricing">Pricing</Link></nav>
    <div className="landing-nav-actions"><Link className="landing-login" href="/login?next=%2Fapp">Sign in</Link><a className="landing-button dark small" href="#waitlist">Request access</a></div>
   </header>
   <main>
@@ -23,19 +24,23 @@ export default function Landing(){
     <div className="landing-copy"><p className="eyebrow"><span className="live"/> PRIVATE BETA</p><h1>Find the funding your startup is missing.</h1></div>
     <div className="landing-aside"><p>Startfund scans public funding sources, ranks what fits your company, and prepares the first outreach. Builders see the evidence before they spend time applying.</p><div className="landing-cta"><a className="landing-button dark" href="#waitlist">Request access</a><Link className="landing-button light" href="/login?next=%2Fapp">Sign in</Link></div></div>
     <ul className="lane-strip" aria-label="Funding lanes">{lanes.map(lane=><li key={lane}>{lane}</li>)}</ul>
-    <div className="logo-marquee" aria-label="Tracked venture and program names"><div>{programMarks.map(mark=><span key={mark}>{programIconPaths[mark]?<svg viewBox="0 0 24 24" aria-hidden="true"><path d={programIconPaths[mark]}/></svg>:<i>{mark[0]}</i>}<em>{mark}</em></span>)}{programMarks.map(mark=><span key={mark+"-copy"} aria-hidden="true">{programIconPaths[mark]?<svg viewBox="0 0 24 24" aria-hidden="true"><path d={programIconPaths[mark]}/></svg>:<i>{mark[0]}</i>}<em>{mark}</em></span>)}</div></div>
+    <section className="funding-coverage" aria-labelledby="coverage-title">
+     <div className="coverage-heading"><div><p className="eyebrow">A WIDER FUNDING LANDSCAPE</p><h2 id="coverage-title">From your first credits to your next round.</h2></div><Link href="/catalog">Explore the catalog <span aria-hidden="true">↗</span></Link></div>
+     <ul className="funding-brand-grid">{featuredBrands.map(key=>{const brand=fundingBrands[key];return <li key={key}><a href={brand.url} target="_blank" rel="noreferrer"><FundingLogo url={brand.url}/><span><strong>{brand.name}</strong><small>{brand.group}</small></span><span className="brand-link-arrow" aria-hidden="true">↗</span></a></li>;})}</ul>
+     <p className="coverage-note">A selection of tracked organizations and program providers. Independent directory, not a partnership or endorsement.</p>
+    </section>
     <div className="product-stage" id="product">
      <div className="product-frame" aria-label="Startfund product preview">
       <aside><div className="preview-brand"><BrandMark size={24}/> Startfund</div><span className="side-active">Funding radar</span><span>Catalog</span><span>Agent updates</span><span>Weekly digest</span><div className="side-note">Private beta workspace</div></aside>
       <section className="preview-main">
-       <div className="preview-top"><div><span>Canopy Labs</span><strong>Funding command center</strong></div><span className="preview-action">Run scan</span></div>
+       <div className="preview-top"><div><span>ILLUSTRATIVE WORKSPACE · CANOPY LABS</span><strong>Your next move, in focus.</strong></div><span className="preview-action">Funding radar</span></div>
        <div className="preview-alert">14 ranked opportunities · 3 closing soon</div>
        <div className="preview-grid">
         <article className="score-card"><small>TOP MATCH FIT</small><strong>88<span>/100</span></strong><p>Heuristic fit, not an eligibility decision.</p></article>
         <article className="chart-card"><small>FUNDING MIX</small><div className="bars"><i style={{height:"42%"}}/><i style={{height:"68%"}}/><i style={{height:"54%"}}/><i style={{height:"86%"}}/><i style={{height:"62%"}}/><i style={{height:"74%"}}/></div><p>Grants, credits, tenders, and investor signals.</p></article>
         <article className="deadline-card"><small>NEXT DEADLINE</small><strong>Jan 3</strong><p>NLnet open-source infrastructure grants.</p></article>
        </div>
-       <div className="preview-list"><span>Open-source paths <b>Direct grants</b></span><span>Startup programs <b>Credits labeled</b></span><span>Evidence links <b>Included</b></span></div>
+       <div className="preview-opportunities"><div><FundingLogo id="nlnet-restack" size={34}/><span><strong>NLnet Restack</strong><small>Open-source infrastructure · Grant</small></span><b>Source-backed</b></div><div><FundingLogo id="vercel" size={34}/><span><strong>Vercel for Startups</strong><small>Infrastructure · Credits, not cash</small></span><b>Program link</b></div></div>
       </section>
      </div>
     </div>
