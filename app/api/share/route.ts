@@ -15,7 +15,7 @@ export async function POST(request:Request){
   if(!record?.digest)return Response.json({error:"Run a scan before sharing."},{status:404});
   if(record.digest.scanId!==scanId)
    return Response.json({error:"This scan is no longer current. Reload the radar or scan again before sharing."},{status:409});
-  const snapshot=await createShare(record.profile,record.digest);
+  const snapshot=await createShare(record.profile,record.digest,identity.plan);
   return Response.json({path:`/s/${snapshot}`},{status:201,headers:{"Cache-Control":"no-store"}});
  });
 }

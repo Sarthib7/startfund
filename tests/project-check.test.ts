@@ -48,7 +48,7 @@ test("unknown floors remain unknown, paywalled matches and source amounts stay h
  assert.equal(free.lockedCount,2);
  assert.equal(result.routes[0].ranges[0].low,null);
  assert.equal(visibleRadar(radar,"Pro").projectCheck,result);
- const share=publicSnapshot(profile,radar);
+ const share=publicSnapshot(profile,radar,"Pro");
  assert.deepEqual(share.projectCheck,result);
  assert.doesNotMatch(JSON.stringify(share),/private@example.com|12000000|"teamSize"|"traction"/);
 });

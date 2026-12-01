@@ -7,6 +7,7 @@ import { createShare, getShare } from "../lib/shares";
 import { completedRadar, save, saved } from "../lib/store";
 import { usageIdentity } from "../lib/usage";
 import { demo, type Match } from "../lib/domain";
+import { projectCheck } from "../lib/project-check";
 
 process.env.RADAR_DB_PATH=":memory:";
 
@@ -53,6 +54,28 @@ test("loading an older saved scan backfills a stable, shareable ID",async t=>{
  const response=await share(new Request("https://example.org/api/share",{method:"POST",
   headers:{"content-type":"application/json",cookie:`startfund-profile=${profileId}`},body:JSON.stringify({scanId})}));
  assert.equal(response.status,201);
+});
+
+test("a Free owner cannot publish locked project matches or their quotes",async t=>{
+ const profileId=randomUUID(),scanId=randomUUID(),scannedAt="2026-11-25T12:00:00Z";
+ const now=Date.parse(scannedAt),profile={...demo,companyCountry:"US"};
+ const rows=Array.from({length:3},(_,index)=>({id:`project-grant-${index}`,kind:"Grant" as const,
+  title:"Climate tech grants for small manufacturers",region:"US" as const,source:"Grants.gov",
+  url:`https://example.org/project-grant-${index}`,deadline:null,status:"Open" as const,amount:90_000-index*10_000,
+  fetchedAt:scannedAt,currency:"USD" as const,eligibility:"US small businesses may apply"}));
+ const check=projectCheck(profile,rows,[],now);
+ assert.equal(check.routes[0].matches.length,3);
+ const oldLimit=process.env.FREE_VISIBLE_OPPORTUNITIES;
+ process.env.FREE_VISIBLE_OPPORTUNITIES="1";
+ t.after(()=>{if(oldLimit===undefined)delete process.env.FREE_VISIBLE_OPPORTUNITIES;else process.env.FREE_VISIBLE_OPPORTUNITIES=oldLimit;});
+ await save(profileId,profile,{matches:[],warnings:[],scannedAt,scanId,projectCheck:check});
+ const response=await share(new Request("https://example.org/api/share",{method:"POST",
+  headers:{"content-type":"application/json",cookie:`startfund-profile=${profileId}`},body:JSON.stringify({scanId})}));
+ assert.equal(response.status,201);
+ const snapshot=await getShare((await response.json()).path.split("/").at(-1));
+ assert.equal(snapshot?.projectCheck?.routes[0].matches.length,1);
+ assert.equal(snapshot?.projectCheck?.routes[0].ranges[0].sampleSize,1);
+ assert.doesNotMatch(JSON.stringify(snapshot),/project-grant-[12]/);
 });
 
 test("a renamed company on a scan cache hit gets a distinct share ID and snapshot name",async t=>{
