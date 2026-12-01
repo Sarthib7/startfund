@@ -1,0 +1,118 @@
+import {createHash,randomUUID} from "node:crypto";
+import {rights} from "./facts";
+import {db,type Statement} from "./database";
+import type {Opportunity} from "./domain";
+import {sources,type Source} from "./sources";
+import type {Reader} from "./transport";
+
+const pilot={
+ "Grants.gov":{markets:["US"],authoritative:true},
+ "EU Funding & Tenders":{markets:["EU"],authoritative:true},
+ "Förderdatenbank":{markets:["DE"],authoritative:true},
+ "Innovate UK":{markets:["GB"],authoritative:true},
+ "UK Find a Grant":{markets:["GB"],authoritative:true},
+ "Government program links":{markets:["US","EU","DE","GB"],authoritative:false},
+} satisfies Partial<Record<Source,{markets:string[];authoritative:boolean}>>;
+type Pilot=keyof typeof pilot;
+const parserVersion="v1";
+const parse:Record<string,(source:Pilot,at:string,read:Reader)=>Promise<Opportunity[]>>={
+ v1:(source,at,read)=>sources[source](at,read),
+};
+const hash=(value:string)=>createHash("sha256").update(value).digest("hex");
+const canonical=(value:unknown):string=>JSON.stringify(value,(_key,item:unknown)=>{
+ if(item&&typeof item==="object"&&!Array.isArray(item))
+  return Object.fromEntries(Object.entries(item).sort(([a],[b])=>a<b?-1:a>b?1:0));
+ return item;
+});
+const validSource=(value:string):value is Pilot=>Object.hasOwn(pilot,value);
+const safeUrl=(value:string)=>{
+ const url=URL.parse(value);
+ return Boolean(url&&url.protocol==="https:"&&!url.username&&!url.password);
+};
+const retentionDays=14,bytesPerRun=4*1024*1024;
+type ReadResult={ok:true;value:unknown}|{ok:false};
+async function requestKey(url:string,init?:RequestInit){
+ const body=init?.body;
+ const input=body instanceof FormData ? await Promise.all([...body.entries()].map(async ([name,value])=>
+  [name,typeof value==="string"?value:[value.name,value.type,hash(Buffer.from(await value.arrayBuffer()).toString("base64"))]])) : body;
+ return hash(canonical([init?.method??"GET",url,new Headers(init?.headers).get("accept"),input??null]));
+}
+
+export async function observeSource(name:Source,at:string,read:Reader){
+ if(!validSource(name))return {items:await sources[name](at,read),writes:[] as Statement[]};
+ const rule=pilot[name], responses=new Map<string,Promise<ReadResult>>();
+ const recording:Reader=async(url,init)=>{
+  const key=await requestKey(url,init);
+  let result=responses.get(key);
+  if(!result){
+   result=read(url,init).then((value):ReadResult=>{
+    if(name==="Grants.gov"&&value&&typeof value==="object"&&Object.hasOwn(value,"token")){
+     const {token:_token,...rest}=value as Record<string,unknown>;
+     return {ok:true,value:rest};
+    }
+    return {ok:true,value};
+   },()=>({ok:false}));
+   responses.set(key,result);
+  }
+  const outcome=await result;
+  if(!outcome.ok)throw new Error("Evidence source request failed");
+  return outcome.value;
+ };
+ const items=await parse[parserVersion](name,at,recording);
+ const run=randomUUID(), sourceRights=rights[name];
+ const inputs=canonical(Object.fromEntries(await Promise.all([...responses].map(async ([key,value])=>[key,await value]))));
+ if(Buffer.byteLength(inputs)>bytesPerRun)return {items,writes:[] as Statement[],warning:name+": evidence recording exceeded its size budget"};
+ const writes:Statement[]=[{
+  sql:`INSERT INTO evidence_sources VALUES (?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET
+   markets=excluded.markets,authoritative=excluded.authoritative,parser_version=excluded.parser_version,rights=excluded.rights`,
+  args:[name,JSON.stringify(rule.markets),Number(rule.authoritative),parserVersion,sourceRights],
+ }];
+ for(const item of items){
+  if(!safeUrl(item.url))continue;
+  const {fetchedAt:_fetched,verifiedAt:_verified,...material}=item;
+  const data=canonical(material);
+  const digest=hash(data);
+  writes.push({sql:`INSERT INTO evidence_observations(source,record_id,url,observed_at,fetched_at,rights,parser_version,run_id,content_hash,data)
+   SELECT ?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (
+    SELECT 1 FROM (SELECT content_hash,fetched_at FROM evidence_observations WHERE source=? AND record_id=? ORDER BY seq DESC LIMIT 1)
+    WHERE content_hash=? OR fetched_at>?
+   )`,args:[name,item.id,item.url,item.postedAt??null,at,sourceRights,parserVersion,run,digest,data,name,item.id,digest,at]});
+ }
+ writes.push({sql:`INSERT OR IGNORE INTO evidence_replays SELECT ?,?,?,?,?,?
+  WHERE EXISTS(SELECT 1 FROM evidence_observations WHERE run_id=?)`,args:[run,name,at,parserVersion,hash(inputs),inputs,run]});
+ writes.push({sql:"DELETE FROM evidence_replays WHERE source=? AND fetched_at<?",args:[name,new Date(Date.parse(at)-retentionDays*86400000).toISOString()]});
+ return {items,writes};
+}
+
+export async function replayEvidence(runId:string){
+ const [run]=await (await db()).all("SELECT source,fetched_at,parser_version,input_hash,inputs FROM evidence_replays WHERE run_id=?",runId);
+ if(!run)return null;
+ const {source,parser_version:version,fetched_at:at,inputs,input_hash:digest}=run;
+ if(typeof source!=="string"||!validSource(source)||typeof version!=="string"||!Object.hasOwn(parse,version)||
+  typeof at!=="string"||typeof inputs!=="string"||hash(inputs)!==digest)throw new Error("Invalid or unsupported evidence replay");
+ const responses=JSON.parse(inputs) as Record<string,ReadResult>;
+ const missing=new Set<string>();
+ const items=await parse[version](source,at,async(url,init)=>{
+  const key=await requestKey(url,init);
+  const response=responses[key];
+  if(!response)missing.add(key);
+  if(!response?.ok)throw new Error("Recorded evidence request failed");
+  return response.value;
+ });
+ if(missing.size)throw new Error("Replay requested inputs not present in the recording");
+ return items;
+}
+
+export async function linkEvidenceAlias(source:string,alias:string,entityType:"program"|"funder"|"opportunity",entityId:string,observationSeq:number){
+ if(!alias.trim()||!entityId.trim())return false;
+ const store=await db();
+ await store.run(`INSERT OR IGNORE INTO evidence_aliases(source,alias,entity_type,entity_id,observation_seq)
+  SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM evidence_observations WHERE seq=? AND source=?)`,
+  source,alias,entityType,entityId,observationSeq,observationSeq,source);
+ return await resolveEvidenceAlias(source,alias,entityType)===entityId;
+}
+
+export async function resolveEvidenceAlias(source:string,alias:string,entityType:"program"|"funder"|"opportunity"){
+ const [row]=await (await db()).all("SELECT entity_id FROM evidence_aliases WHERE source=? AND alias=? AND entity_type=?",source,alias,entityType);
+ return typeof row?.entity_id==="string"?row.entity_id:null;
+}

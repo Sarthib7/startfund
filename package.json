@@ -11,6 +11,7 @@
     "build": "node scripts/build.mjs",
     "start": "next start -p 3100",
     "mcp": "node scripts/mcp.mjs",
+    "eval:funding": "tsx scripts/funding-eval.ts",
     "test": "tsx --import ./scripts/test-env.mjs --test tests/*.test.ts"
   },
   "dependencies": {
