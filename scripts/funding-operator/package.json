@@ -1,0 +1,8 @@
+{
+  "name": "startfund-funding-operator",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "@huggingface/transformers": "3.8.1"
+  }
+}
