@@ -6,6 +6,7 @@ import {projectCheck,visibleProjectCheck} from "../lib/project-check";
 import {publicSnapshot} from "../lib/shares";
 import {visibleRadar} from "../lib/visibility";
 import {curatedProgramRows} from "../lib/programs";
+import {sources} from "../lib/sources";
 
 const now=Date.parse("2026-12-01T12:00:00Z");
 const profile=profileSchema.parse({name:"Example Ltd",description:"Climate software",sector:"Climate software",stage:"Seed",needs:["VC"],companyCountry:"GB",
@@ -34,6 +35,13 @@ test("the directory and catalog versions of NSF's seed fund count once",()=>{
  const route=projectCheck(usProfile,catalog,[nsf],now).routes[0];
  assert.deepEqual(route.matches.map(match=>match.id),["nsf-sbir"]);
  assert.equal(route.ranges[0].sampleSize,1);
+});
+
+test("early-stage accelerator catalog aliases cannot bypass the directory's stage limits",async()=>{
+ const catalog=(await sources["Accelerator directory"](new Date(now).toISOString())).filter(row=>["yc","ts"].includes(row.id));
+ const directory=["yc","techstars"].map(id=>funder({id,kind:"Accelerator",url:`https://example.com/${id}`,stages:["Pre-seed","Seed"]}));
+ assert.deepEqual(projectCheck({...profile,stage:"Growth"},catalog,directory,now).routes[1].matches,[]);
+ assert.deepEqual(projectCheck(profile,catalog,directory,now).routes[1].matches.map(match=>match.id).sort(),["techstars","yc"]);
 });
 const funder=(data:Partial<Funder>):Funder=>({id:"hoxton",name:"Hoxton",kind:"VC",url:"https://www.hoxtonventures.com/",status:"Active",
  hq:null,markets:["GB"],focusTopics:["software"],stages:["Seed"],registration:null,linkLive:true,evidence:[],checkedAt:"",fetchedAt:"",...data});

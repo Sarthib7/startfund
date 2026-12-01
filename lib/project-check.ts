@@ -37,12 +37,13 @@ const https=(url:string)=>{
 };
 const validAmount=(n:number|null|undefined):n is number=>typeof n==="number"&&Number.isFinite(n)&&n>0;
 const stageMatches=(stages:readonly string[],stage:Profile["stage"])=>stage!=="Not sure"&&stages.includes(stage);
+const stageExcluded=(stages:readonly string[],stage:Profile["stage"])=>stage!=="Not sure"&&stages.length>0&&!stageMatches(stages,stage);
 const companyCountry=(p:Profile)=>p.companyCountry??p.companySubdivision?.slice(0,2)??({US:"US",DE:"DE",UK:"GB",EU:undefined,Other:undefined}[p.region]);
 function directoryMatch(f:Funder,p:Profile):Candidate[]{
  const url=https(f.url),country=companyCountry(p);
  if(!url||f.status==="Inactive"||f.linkLive===false||f.kind==="VC"&&!f.stages.some(s=>s==="Pre-seed"||s==="Seed"))return [];
  const market=country?f.markets.includes(country):p.region==="EU"&&f.markets.some(c=>Object.hasOwn(euCountryCodes,c));
- if(!market||p.stage!=="Not sure"&&f.stages.length&&!stageMatches(f.stages,p.stage)||f.kind==="VC"&&p.stage==="Growth")return [];
+ if(!market||stageExcluded(f.stages,p.stage)||f.kind==="VC"&&p.stage==="Growth")return [];
  const topics=f.focusTopics.filter(topic=>!["any sector","generalist"].includes(topic.toLowerCase())&&catalogMatch(topic,p.sector+" "+p.description));
  const stage=stageMatches(f.stages,p.stage);
  if(!topics.length&&!stage)return [];
@@ -69,10 +70,12 @@ export function projectCheck(p:Profile,opportunities:Opportunity[],funders:Funde
  const candidates=[...funders.flatMap(f=>directoryMatch(f,p))];
  const directoryUrls=new Set(candidates.map(m=>m.url));
  const directoryIds=new Set(candidates.map(m=>m.id));
+ const acceleratorStages=new Map(funders.filter(f=>f.kind==="Accelerator").map(f=>[f.id,f.stages]));
  for(const m of rank(opportunities,{...p,needs:kinds},now)){
   const url=https(m.url);
   const directoryId=directoryAliases.get(m.programId??m.id)??m.id;
   if(!url||m.score<38||m.signal||m.sourceClosed||m.regionNote||directoryUrls.has(url)||directoryIds.has(directoryId)||
+   m.kind==="Accelerator"&&stageExcluded(acceleratorStages.get(directoryId)??[],p.stage)||
    m.kind==="VC"&&p.stage==="Growth")continue;
   const fits=[...(m.matchedTerms?.length?["sector"]:[]),...(stageMatches(m.targetStages??[],p.stage)||m.reason.includes("Stage signal")?["stage"]:[]),
    ...(m.reason.includes("Matches your region")||m.reason.includes("Matches your state")?["region"]:[])];
