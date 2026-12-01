@@ -6,8 +6,11 @@ import test from "node:test";
 import {createClient} from "@libsql/client";
 import {demo,type Opportunity} from "../lib/domain";
 import {embeddingDimensions,hybridFunding} from "../lib/funding-hybrid";
-import {fundingTrackRecords,fundingVectorSearch,opportunityDoc,refreshFundingVectors} from "../lib/funding-vector-store";
+import {directoryDoc,fundingAliases,fundingDirectoryCandidates,fundingTrackRecords,fundingVectorSearch,opportunityDoc,refreshFundingVectors} from "../lib/funding-vector-store";
+import {projectFunders} from "../lib/funders";
 import {openLocalFundingVectors} from "../scripts/funding-vector-client";
+
+process.env.RADAR_DB_PATH=":memory:";
 
 const now=Date.parse("2026-12-01");
 const profile={...demo,stage:"Seed" as const,needs:["Grant" as const],companyCountry:"US",companySubdivision:"US-CA"};
@@ -21,6 +24,20 @@ test("local vector database creates its own parent in a fresh working directory"
   try{assert.deepEqual((await client.execute("SELECT 1 AS ready")).rows,[{ready:1}]);}
   finally{client.close();}
  }finally{await rm(base,{recursive:true,force:true});}
+});
+
+test("directory fallbacks use the same IDs as their vector lookup and track record",async()=>{
+ const funders=(await projectFunders()).filter(f=>fundingAliases.has(f.id));
+ const byId=new Map(funders.map(f=>[fundingAliases.get(f.id),f]));
+ const tracks=fundingTrackRecords(funders.map(f=>({id:f.id,type:"evidence",entityId:f.id,source:"Official",
+  url:f.url,text:f.name,factKind:"Award"})),fundingAliases);
+ const fallbacks=fundingDirectoryCandidates(funders,[]);
+ assert.deepEqual(fallbacks.map(o=>o.id).sort(),["nsf-seed","ts"]);
+ for(const item of fallbacks){
+  assert.equal(directoryDoc(byId.get(item.id)!).url,item.url);
+  assert.deepEqual(tracks.get(item.id)?.urls,[item.url]);
+ }
+ assert.deepEqual(fundingDirectoryCandidates(funders,fallbacks),[]);
 });
 
 test("hybrid constrains vector candidates and breaks fit ties with cited track record then freshness",async()=>{

@@ -2,7 +2,7 @@ import {readFile} from "node:fs/promises";
 import {db} from "../lib/database";
 import {profileSchema,rank,shortlist,type Opportunity} from "../lib/domain";
 import {hybridFunding,hybridWeights,profileFundingText} from "../lib/funding-hybrid";
-import {directoryDoc,fundingCorpus,fundingTrackRecords,fundingVectorSearch,opportunityDoc,refreshFundingVectors} from "../lib/funding-vector-store";
+import {directoryDoc,fundingAliases,fundingCorpus,fundingDirectoryCandidates,fundingTrackRecords,fundingVectorSearch,opportunityDoc,refreshFundingVectors} from "../lib/funding-vector-store";
 import {createFundingEmbedder} from "./funding-embed-model";
 import {openLocalFundingVectors} from "./funding-vector-client";
 
@@ -25,17 +25,13 @@ try{
   const profile=profileSchema.parse(JSON.parse(await readFile(process.argv[3],"utf8")));
   const [query]=await embedder.embed([profileFundingText(profile)]);
   const now=Date.now();
-  const aliases=new Map([["techstars","ts"],["nsf-sbir","nsf-seed"]]);
+  const aliases=fundingAliases;
   const related=new Set([...items.map(o=>o.id),...directory.map(f=>aliases.get(f.id)??f.id)]);
   const evidence=documents.filter(d=>d.type==="evidence"&&d.entityId&&related.has(aliases.get(d.entityId)??d.entityId));
   const evidenceHits=await fundingVectorSearch(store,query,evidence);
   const tracks=fundingTrackRecords(evidence.filter(d=>evidenceHits.has(d.id)),aliases);
   const byId=new Map(directory.map(f=>[aliases.get(f.id)??f.id,f]));
-  const existing=new Set(items.map(o=>o.id));
-  const directoryItems:Opportunity[]=directory.filter(f=>!existing.has(aliases.get(f.id)??f.id)&&f.status!=="Inactive"&&f.linkLive!==false)
-   .map(f=>({id:f.id,title:f.name,source:"Funder directory",kind:f.kind,region:"Global",url:f.url,deadline:null,
-    amount:null,currency:"USD",eligibility:null,fetchedAt:f.fetchedAt,verifiedAt:f.linkLive===true?f.checkedAt:undefined,
-    status:"Program link",countries:f.markets,description:f.terms,focusTopics:f.focusTopics,targetStages:f.stages}));
+  const directoryItems=fundingDirectoryCandidates(directory,items);
   const constrained=items.flatMap((o):Opportunity[]=>{
    const f=byId.get(o.id);
    if(f?.status==="Inactive"||f?.linkLive===false)return [];

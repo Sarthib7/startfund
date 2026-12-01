@@ -28,6 +28,16 @@ export const directoryDoc=(o:Funder):Document=>({id:"directory:"+o.id,type:"dire
 const evidenceDoc=(o:Fact):Document=>({id:"evidence:"+o.source+":"+o.id,type:"evidence",source:o.source,url:o.url,
  entityId:o.entityId,factKind:o.kind,text:[o.entity,o.title,o.kind].join(". ")});
 
+export const fundingAliases=new Map([["techstars","ts"],["nsf-sbir","nsf-seed"]]);
+
+export function fundingDirectoryCandidates(directory:Funder[],items:Opportunity[]):Opportunity[]{
+ const existing=new Set(items.map(o=>o.id));
+ return directory.filter(f=>!existing.has(fundingAliases.get(f.id)??f.id)&&f.status!=="Inactive"&&f.linkLive!==false)
+  .map(f=>({id:fundingAliases.get(f.id)??f.id,title:f.name,source:"Funder directory",kind:f.kind,region:"Global",url:f.url,deadline:null,
+   amount:null,currency:"USD",eligibility:null,fetchedAt:f.fetchedAt,verifiedAt:f.linkLive===true?f.checkedAt:undefined,
+   status:"Program link",countries:f.markets,description:f.terms,focusTopics:f.focusTopics,targetStages:f.stages}));
+}
+
 export async function fundingCorpus(){
  const store=await db();
  const [catalog,approved,directory,facts,observations]=await Promise.all([
