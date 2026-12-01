@@ -4,9 +4,10 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import test from "node:test";
 import {createClient} from "@libsql/client";
+import {db} from "../lib/database";
 import {demo,type Opportunity} from "../lib/domain";
-import {embeddingDimensions,hybridFunding} from "../lib/funding-hybrid";
-import {directoryDoc,fundingAliases,fundingDirectoryCandidates,fundingTrackRecords,fundingVectorSearch,opportunityDoc,refreshFundingVectors} from "../lib/funding-vector-store";
+import {eligibleFunding,embeddingDimensions,hybridFunding} from "../lib/funding-hybrid";
+import {directoryDoc,fundingAliases,fundingCorpus,fundingDirectoryCandidates,fundingTrackRecords,fundingVectorSearch,opportunityDoc,refreshFundingVectors} from "../lib/funding-vector-store";
 import {projectFunders} from "../lib/funders";
 import {openLocalFundingVectors} from "../scripts/funding-vector-client";
 
@@ -38,6 +39,25 @@ test("directory fallbacks use the same IDs as their vector lookup and track reco
   assert.deepEqual(tracks.get(item.id)?.urls,[item.url]);
  }
  assert.deepEqual(fundingDirectoryCandidates(funders,fallbacks),[]);
+});
+
+test("the vector corpus uses the exact closing time and subdivision from a duplicate UK grant",async()=>{
+ const direct:Opportunity={...grant,id:"innovate-uk-example",source:"Innovate UK",region:"UK",
+  deadline:"2026-12-20",status:"Open"};
+ const duplicate:Opportunity={...direct,id:"find-a-grant-example",source:"UK Find a Grant",
+  deadline:"2026-12-20T10:00:00.000Z",subdivisions:["GB-SCT"]};
+ const store=await db();
+ for(const item of [direct,duplicate])await store.run("INSERT INTO opportunities VALUES (?,?,?,?)",
+  item.id,item.source,null,JSON.stringify(item));
+ const {items,documents}=await fundingCorpus();
+ assert.deepEqual(items.map(item=>item.id),[direct.id]);
+ assert.deepEqual(documents.filter(doc=>doc.type==="catalog").map(doc=>doc.id),["catalog:"+direct.id]);
+ const scotland={...profile,region:"UK" as const,companyCountry:"GB",companySubdivision:"GB-SCT"};
+ const england={...scotland,companySubdivision:"GB-ENG"};
+ const close=Date.parse(duplicate.deadline!);
+ assert.equal(eligibleFunding(items[0],scotland,close-1),true);
+ assert.equal(eligibleFunding(items[0],england,close-1),false);
+ assert.equal(eligibleFunding(items[0],scotland,close),false);
 });
 
 test("hybrid constrains vector candidates and breaks fit ties with cited track record then freshness",async()=>{

@@ -4,6 +4,7 @@ import {fundingText,embeddingDimensions,embeddingModel,type TrackRecord} from ".
 import type {Opportunity} from "./domain";
 import type {Fact} from "./facts";
 import {projectFunders,type Funder} from "./funders";
+import {mergeOpportunities} from "./store";
 import {approvedOpportunities} from "./suggestions";
 
 export type FundingDocument={id:string;type:"catalog"|"directory"|"evidence";source:string;url:string;text:string;entityId?:string;factKind?:Fact["kind"]};
@@ -48,8 +49,8 @@ export async function fundingCorpus(){
    AND json_extract(o.data,'$.entityId') IS NOT NULL AND NOT EXISTS(
     SELECT 1 FROM evidence_candidates c WHERE c.observation_seq=o.seq)`),
  ]);
- const items=[...new Map([...catalog.map(row=>JSON.parse(String(row.data)) as Opportunity),...approved]
-  .filter(o=>!o.signal&&o.kind!=="Market signal"&&attributed(o.url)).map(o=>[o.id,o])).values()];
+ const items=mergeOpportunities([...catalog.map(row=>JSON.parse(String(row.data)) as Opportunity),...approved]
+  .filter(o=>!o.signal&&o.kind!=="Market signal"&&attributed(o.url)));
  const documents=[
   ...items.map(opportunityDoc),
   ...directory.filter(f=>f.status!=="Inactive"&&f.linkLive!==false).map(directoryDoc),
