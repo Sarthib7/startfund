@@ -15,6 +15,6 @@ export default async function FundingRadarApp(){
  const [current,balance]=await Promise.all([id?saved(id):null,accountId?analysisBalance(accountId,plan):null]);
  const profile=current?.profile ?? demo;
  const initialRadar=current?.digest?.scanId||current?.digest?.evidence ? current.digest : await completedRadar(profile,current&&id?id:"demo");
- return <Dashboard initialProfile={profile} initialRadar={visibleRadar(initialRadar,plan)} initialSample={!current}
+ return <Dashboard initialProfile={profile} initialRadar={visibleRadar(initialRadar,plan,profile)} initialSample={!current}
   initialNow={new Date().toISOString()} signedIn={Boolean(accountId)} initialBalance={balance} plan={plan}/>;
 }

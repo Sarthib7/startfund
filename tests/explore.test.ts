@@ -4,7 +4,7 @@ import {createElement} from "react";
 import {renderToStaticMarkup} from "react-dom/server";
 import {ExploreDate,ExploreEmpty} from "../app/catalog/results-ui";
 import {matchesCatalogFilters,parseCatalogQuery} from "../lib/catalog-input";
-import type {Match} from "../lib/domain";
+import {demo,type Match} from "../lib/domain";
 import {governmentProgramRows} from "../lib/government-programs";
 import {visibleCatalog,visibleRadar} from "../lib/visibility";
 
@@ -43,10 +43,10 @@ test("only Free responses omit details for results beyond the preview",()=>{
  const matches=Array.from({length:8},(_,index)=>({...tender,id:String(index)}));
  const radar={matches,warnings:[],scannedAt:asOf};
  const catalog={opportunities:matches,totalOpportunities:matches.length,warnings:[],evidence:[],signals:[],funders:[]};
- assert.deepEqual(visibleRadar(radar,"Free"),{...radar,matches:matches.slice(0,5),lockedCount:3});
+ assert.deepEqual(visibleRadar(radar,"Free",demo),{...radar,matches:matches.slice(0,5),lockedCount:3});
  assert.deepEqual(visibleCatalog(catalog,"Free"),{...catalog,opportunities:matches.slice(0,5),lockedCount:3});
  for(const plan of ["Pro","Premium"] as const){
-  assert.deepEqual(visibleRadar(radar,plan),{...radar,lockedCount:0});
+  assert.deepEqual(visibleRadar(radar,plan,demo),{...radar,lockedCount:0});
   assert.deepEqual(visibleCatalog(catalog,plan),{...catalog,lockedCount:0});
  }
 });

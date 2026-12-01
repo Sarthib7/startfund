@@ -11,6 +11,7 @@ import { MatchAnalytics } from "./match-analytics";
 import { plans,type Plan } from "../lib/plans";
 import { ReportSummary } from "./report-summary";
 import { AgentAnalysis } from "./agent-analysis";
+import { ProjectCheckReport } from "./project-check-report";
 import { DeliveryPreferences } from "./delivery-preferences";
 import type { DeliverySettings } from "../lib/premium-preferences";
 import type { AnalysisBalance } from "../lib/analysis-allowance";
@@ -25,12 +26,13 @@ const names={Grant:"Grants",Tender:"Tenders",Accelerator:"Accelerators",VC:"Inve
 const formatDate=(value:string)=>new Intl.DateTimeFormat("en",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"}).format(new Date(value));
 const money=(value:number,m:Match)=>new Intl.NumberFormat("en",{style:"currency",currency:m.currency,maximumFractionDigits:0}).format(value);
 const dueLabel=(m:Match)=>m.noticeExpires?"Next due":listingStatus(m)==="Late applications"?"On-time deadline":"Due";
-const initialClean=(p:Profile)=>selectProfileRegion({...p,name:"",description:"",sector:"",email:"",companyCountry:undefined,developerCountries:undefined,companySubdivision:undefined,developerSubdivisions:undefined,priorNihAward:undefined,plansClinicalTrial:undefined});
+const initialClean=(p:Profile)=>selectProfileRegion({...p,name:"",description:"",sector:"",email:"",companyCountry:undefined,developerCountries:undefined,companySubdivision:undefined,developerSubdivisions:undefined,priorNihAward:undefined,plansClinicalTrial:undefined,traction:undefined,teamSize:undefined,raiseTarget:undefined});
 
 export default function Dashboard({initialProfile,initialRadar,initialSample,initialNow,signedIn,initialBalance,plan}:{initialProfile:Profile;initialRadar:Radar;initialSample:boolean;initialNow:string;signedIn:boolean;initialBalance:AnalysisBalance|null;plan:Plan}){
  const [profile,setProfile]=useState(initialProfile),[saved,setSaved]=useState(initialProfile),[radar,setRadar]=useState(initialRadar);
  const [teamCountries,setTeamCountries]=useState(initialProfile.developerCountries?.join(", ")??"");
  const [teamSubdivisions,setTeamSubdivisions]=useState(initialProfile.developerSubdivisions?.join(", ")??"");
+ const [raiseCurrency,setRaiseCurrency]=useState<NonNullable<Profile["raiseTarget"]>["currency"]>(initialProfile.raiseTarget?.currency??"USD");
  const [sample,setSample]=useState(initialSample),[edit,setEdit]=useState(false),[confirmation,setConfirmation]=useState(false);
  const [balance,setBalance]=useState(initialBalance);
  const [pending,setPending]=useState(false),[error,setError]=useState(""),[filter,setFilter]=useState<string>("All");
@@ -166,6 +168,12 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
      <label>Company state or region code <span className="muted">(optional)</span><input maxLength={6} pattern="[A-Za-z]{2}-[A-Za-z0-9]{1,3}" placeholder="e.g. US-CA" value={profile.companySubdivision??""} onChange={e=>setProfile({...profile,companySubdivision:e.target.value.toUpperCase()||undefined})}/></label>
      <label>Developer state or region codes <span className="muted">(optional, up to 8)</span><input maxLength={64} placeholder="e.g. GB-SCT, IN-KA" value={teamSubdivisions} onChange={e=>setTeamSubdivisions(e.target.value.toUpperCase())}/></label>
      <label>Sector<input name="sector" required maxLength={80} value={profile.sector} onChange={e=>setProfile({...profile,sector:e.target.value})}/></label>
+     <fieldset><legend>Project funding check <span className="muted">(optional)</span></legend>
+      <div className="cols"><label>Traction<select value={profile.traction??""} onChange={e=>setProfile({...profile,traction:(e.target.value||undefined) as Profile["traction"]})}><option value="">Not provided</option>{["Prototype","Pilot or users","Revenue"].map(value=><option key={value}>{value}</option>)}</select></label>
+      <label>Team size<input type="number" min={1} max={100000} step={1} value={profile.teamSize??""} onChange={e=>setProfile({...profile,teamSize:e.target.value?Number(e.target.value):undefined})}/></label></div>
+      <div className="cols"><label>Raise target<input type="number" min={0.01} max={1000000000} step="0.01" value={profile.raiseTarget?.amount??""} onChange={e=>setProfile({...profile,raiseTarget:e.target.value?{amount:Number(e.target.value),currency:raiseCurrency}:undefined})}/></label>
+      <label>Target currency<select value={raiseCurrency} onChange={e=>{const currency=e.target.value as typeof raiseCurrency;setRaiseCurrency(currency);if(profile.raiseTarget)setProfile({...profile,raiseTarget:{...profile.raiseTarget,currency}});}}>{["USD","EUR","GBP","INR","AUD","SGD","HKD"].map(value=><option key={value}>{value}</option>)}</select></label></div>
+     </fieldset>
      <fieldset><legend>Looking for</legend><div className="choices">{kinds.map(x=><label className="chip" key={x}><input type="checkbox" checked={profile.needs.includes(x)} onChange={e=>setProfile({...profile,needs:e.target.checked?[...profile.needs,x]:profile.needs.filter(n=>n!==x)})}/>{names[x]}</label>)}</div></fieldset>
      {/biotech|medical|health/i.test(profile.sector)&&<fieldset><legend>NIH prerequisites</legend><label className="chip"><input type="checkbox" checked={profile.priorNihAward===true} onChange={e=>setProfile({...profile,priorNihAward:e.target.checked})}/>Prior NIH SBIR/STTR award</label><label className="chip"><input type="checkbox" checked={profile.plansClinicalTrial===true} onChange={e=>setProfile({...profile,plansClinicalTrial:e.target.checked})}/>Planning a clinical trial</label></fieldset>}
      <button name="scan" className="primary" disabled={pending} type="submit">{pending?"Scanning…":"Scan opportunities →"}</button>
@@ -180,6 +188,7 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
      {balance&&<p className="muted" aria-live="polite">{balance.remaining} Haiku {balance.remaining===1?"analysis":"analyses"} remaining{balance.resetAt?` of ${balance.limit} · Resets ${formatDate(balance.resetAt)} UTC`:balance.inviteRemaining>0?` · Includes ${balance.inviteRemaining} invite credits`:""}.</p>}
      {!sample&&radar.scanId&&radar.matches.length>0&&<AgentAnalysis key={radar.scanId} scanId={radar.scanId} hidden={Boolean(shownBundle)} signedIn={signedIn} balance={balance} onBalance={setBalance}/>}
      {!shownBundle&&<MatchAnalytics radar={radar} initialNow={initialNow}/>}
+     {!shownBundle&&radar.projectCheck&&<ProjectCheckReport check={radar.projectCheck}/>}
      <nav className="filters" aria-label="Filter opportunities">{(["All",...kinds] as const).map(x=><button type="button" key={x} className={filter===x?"selected":""} aria-pressed={filter===x} onClick={()=>setFilter(x)}>{x==="All"?x:names[x]}</button>)}</nav>
      {radar.warnings.length>0&&<p className="warning">{radar.warnings.join(" · ")}</p>}
      <ul className="rows">{shownBundle ? shownBundle.map(item=><li key={item.id}><FundingLogo id={item.programId??item.id} url={item.url}/><div className="rowmain">

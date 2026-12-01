@@ -724,6 +724,16 @@ export async function listFunders(filter: { region?: string; topic?: string; kin
     (!topic || [...f.focusTopics, f.name].some((text) => text.toLowerCase().includes(topic))));
 }
 
+export async function projectFunders() {
+  const stored = new Map((await listFunders()).map(funder => [funder.id, funder]));
+  for (const seed of funderSeeds) {
+    if (!stored.has(seed.id)) {
+      stored.set(seed.id, {...buildFunder(seed, null, null, ""), status: seed.closed ? "Inactive" : "Unknown"});
+    }
+  }
+  return [...stored.values()];
+}
+
 // Worker: refresh verification for each seed (72h per-firm cache), upsert funders rows,
 // and journal changes (newly tracked funders, registration status/disclosure flips) as signals.
 // The first-ever import is quiet: it establishes the baseline without flooding the journal.

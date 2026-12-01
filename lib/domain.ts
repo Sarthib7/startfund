@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Fact } from "./facts";
+import type { ProjectCheck } from "./project-check";
 
 export const kinds = ["Grant", "Tender", "Accelerator", "VC", "Perks", "Growth"] as const;
 export const regions = {US:"United States", DE:"Germany", UK:"United Kingdom", EU:"European Union", Other:"Other / Global"} as const;
@@ -32,6 +33,9 @@ export const profileSchema = z.object({
   email: z.union([z.email().max(254), z.literal("")]).optional(),
   priorNihAward:z.boolean().optional(),
   plansClinicalTrial:z.boolean().optional(),
+  traction:z.enum(["Prototype","Pilot or users","Revenue"]).optional(),
+  teamSize:z.number().int().min(1).max(100_000).optional(),
+  raiseTarget:z.object({amount:z.number().positive().max(1_000_000_000),currency:z.enum(["USD","EUR","GBP","INR","AUD","SGD","HKD"])}).optional(),
 }).refine(p=>!p.companyCountry || !p.companySubdivision || p.companySubdivision.startsWith(p.companyCountry+"-"),{
  message:"Company region must belong to its country",path:["companySubdivision"],
 }).transform(p=>({...p,region:resolveRegion({...p,regionExplicit:p.regionExplicit??Boolean(p.region)})}));
@@ -56,7 +60,7 @@ export type Opportunity = {
   openSourceEligibility?:"direct"|"startup-dependent";
 };
 export type Match = Opportunity & { score: number; reason: string; regionNote?: string; matchedTerms?:string[]; localGovernmentGrant?: true };
-export type Radar = { matches: Match[]; warnings: string[]; scannedAt: string; evidence?: Fact[]; scanId?:string; lockedCount?:number };
+export type Radar = { matches: Match[]; warnings: string[]; scannedAt: string; evidence?: Fact[]; scanId?:string; lockedCount?:number; projectCheck?:ProjectCheck };
 const minimumRadarScore = 30;
 const nonTopicalWords = new Set([
   "with","that","their","from","help","this","and","for","the","use",
