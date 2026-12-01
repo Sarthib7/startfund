@@ -5,10 +5,14 @@ import corpus from "./funding-eval-corpus.json";
 
 const gain=(grade:number,index:number)=>(2**grade-1)/Math.log2(index+2);
 export function evaluateRanking(alternate?: (profile:Profile)=>Opportunity[]){
- const entries=corpus as Opportunity[], ids=new Set(entries.map(row=>row.id));
- if(ids.size!==entries.length)throw new Error("Duplicate corpus ID");
+ const entries=corpus as Opportunity[], byId=new Map(entries.map(row=>[row.id,row]));
+ if(byId.size!==entries.length)throw new Error("Duplicate corpus ID");
  const scores=fundingCases.map(c=>{
-  if(Object.keys(c.grades).some(id=>!ids.has(id)))throw new Error(`Unknown label in ${c.id}`);
+  for(const id of [...Object.keys(c.grades),...c.excluded??[]]){
+   const item=byId.get(id);
+   if(!item)throw new Error(`Unknown label ${id} in ${c.id}`);
+   if(c.grades[id]&&!evaluationEligible(item,c))throw new Error(`Positive label ${id} is ineligible in ${c.id}`);
+  }
   const ranked=(alternate?alternate(c.profile):shortlist(rank(entries,c.profile,Date.parse(evaluationDate)))).slice(0,20);
   const top=ranked.slice(0,5), ideal=Object.values(c.grades).sort((a,b)=>b-a).slice(0,5);
   const grade=(id:string)=>Object.prototype.hasOwnProperty.call(c.grades,id)?c.grades[id]:0;

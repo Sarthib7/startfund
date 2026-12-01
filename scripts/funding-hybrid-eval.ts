@@ -1,8 +1,8 @@
 import {createClient} from "@libsql/client";
 import type {Opportunity,Profile} from "../lib/domain";
-import {eligibleFunding,hybridFunding,profileFundingText} from "../lib/funding-hybrid";
+import {hybridFunding,profileFundingText} from "../lib/funding-hybrid";
 import {fundingVectorSearch,opportunityDoc,refreshFundingVectors} from "../lib/funding-vector-store";
-import {evaluationDate,fundingCases} from "./funding-eval-cases";
+import {evaluationDate,evaluationEligible,fundingCases} from "./funding-eval-cases";
 import {evaluateRanking,printFundingEval} from "./funding-eval";
 import corpus from "./funding-eval-corpus.json";
 import {createFundingEmbedder} from "./funding-embed-model";
@@ -29,7 +29,7 @@ try{
  console.log("Hybrid");printFundingEval(hybrid);
  const [,b]=baseline,[,h]=hybrid;
  const held=fundingCases.filter(c=>c.split==="held-out");
- const upperBound=held.reduce((sum,c)=>sum+Math.min(5,items.filter(o=>c.grades[o.id]&&eligibleFunding(o,c.profile,Date.parse(evaluationDate))).length),0)/(5*held.length);
+ const upperBound=held.reduce((sum,c)=>sum+Math.min(5,items.filter(o=>c.grades[o.id]&&evaluationEligible(o,c)).length),0)/(5*held.length);
  console.log("Held-out P@5 ceiling under hard constraints: "+upperBound.toFixed(3));
  if(h.precision<=b.precision||h.ndcg<=b.ndcg||h.violations>b.violations||h.cited/h.returned<b.cited/b.returned){
   console.error("Held-out promotion gate failed.");
