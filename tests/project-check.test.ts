@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {profileSchema,type Opportunity} from "../lib/domain";
 import type {Funder} from "../lib/funders";
-import {projectCheck} from "../lib/project-check";
+import {projectCheck,visibleProjectCheck} from "../lib/project-check";
 import {publicSnapshot} from "../lib/shares";
 import {visibleRadar} from "../lib/visibility";
 
@@ -13,6 +13,17 @@ const grant=(data:Partial<Opportunity>={}):Opportunity=>({
  id:"grant",title:"Climate software demonstration grants",kind:"Grant",region:"UK",source:"UK Find a Grant",
  url:"https://example.com/grant",deadline:"2026-12-24",fetchedAt:new Date(now).toISOString(),amount:200_000,awardFloor:50_000,
  programFunding:5_000_000,currency:"GBP",status:"Open",eligibility:"UK-based only; small businesses may apply",...data,
+});
+
+test("visible project conclusions are based only on the remaining matches and quotes",()=>{
+ const result=projectCheck(profile,[grant()],[funder({})],now);
+ assert.ok(result.gaps.some(g=>g.includes("exceeds every shortlisted")));
+ assert.ok(result.strengths.some(s=>s.includes("your stage")));
+ const free=visibleProjectCheck(result,1,profile);
+ assert.ok(free.gaps.some(g=>g.includes("No comparable published amounts")));
+ assert.ok(free.gaps.some(g=>g.includes("No explicit stage alignment")));
+ assert.ok(!free.gaps.some(g=>g.includes("exceeds every shortlisted")));
+ assert.ok(!free.strengths.some(s=>s.includes("your stage")));
 });
 const funder=(data:Partial<Funder>):Funder=>({id:"hoxton",name:"Hoxton",kind:"VC",url:"https://www.hoxtonventures.com/",status:"Active",
  hq:null,markets:["GB"],focusTopics:["software"],stages:["Seed"],registration:null,linkLive:true,evidence:[],checkedAt:"",fetchedAt:"",...data});
@@ -43,11 +54,11 @@ test("unknown floors remain unknown, paywalled matches and source amounts stay h
   ...["yc","techstars","other"].map(id=>funder({id,name:id,kind:"Accelerator",url:`https://example.com/${id}`})),
  ],now);
  const radar={matches:[],warnings:[],scannedAt:new Date(now).toISOString(),projectCheck:result};
- const free=visibleRadar(radar,"Free").projectCheck!;
+ const free=visibleRadar(radar,"Free",profile).projectCheck!;
  assert.equal(free.routes.flatMap(route=>route.matches).length,5);
  assert.equal(free.lockedCount,2);
  assert.equal(result.routes[0].ranges[0].low,null);
- assert.equal(visibleRadar(radar,"Pro").projectCheck,result);
+ assert.equal(visibleRadar(radar,"Pro",profile).projectCheck,result);
  const share=publicSnapshot(profile,radar,"Pro");
  assert.deepEqual(share.projectCheck,result);
  assert.doesNotMatch(JSON.stringify(share),/private@example.com|12000000|"teamSize"|"traction"/);

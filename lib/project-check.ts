@@ -87,7 +87,12 @@ export function projectCheck(p:Profile,opportunities:Opportunity[],funders:Funde
   const matches=candidates.filter(m=>(kinds as readonly string[]).includes(m.kind)&&!seen.has(m.url)&&seen.add(m.url)).slice(0,3);
   return {id,label,matches,ranges:publishedRanges(matches)};
  });
- const shown=report.flatMap(r=>r.matches),strengths:string[]=[],gaps:string[]=[];
+ return {disclaimer:projectDisclaimer,fit:{stage:p.stage,sector:p.sector,region:companyCountry(p)??regions[p.region]},
+  ...conclusions(p,report),routes:report};
+}
+
+function conclusions(p:Profile,routes:ProjectCheck["routes"]){
+ const shown=routes.flatMap(r=>r.matches),strengths:string[]=[],gaps:string[]=[];
  for(const key of ["stage","sector","region"]){
   if(shown.some(match=>match.fits.includes(key)))strengths.push(`At least one shortlisted source aligns with your ${key}.`);
   else gaps.push(`No explicit ${key} alignment in the current shortlist.`);
@@ -101,14 +106,14 @@ export function projectCheck(p:Profile,opportunities:Opportunity[],funders:Funde
  if(!p.raiseTarget)gaps.push("Add a raise target to compare it with public amounts in the same currency.");
  else {
   const {currency,amount}=p.raiseTarget;
-  const same=report.flatMap(r=>r.ranges).filter(r=>r.currency===currency);
+  const same=routes.flatMap(r=>r.ranges).filter(r=>r.currency===currency);
   if(!same.length)gaps.push("No comparable published amounts in your target currency.");
   else if(same.every(r=>r.high<amount))gaps.push("Your target exceeds every shortlisted published amount in the same currency.");
  }
- return {disclaimer:projectDisclaimer,fit:{stage:p.stage,sector:p.sector,region:companyCountry(p)??regions[p.region]},strengths,gaps,routes:report};
+ return {strengths,gaps};
 }
 
-export function visibleProjectCheck(check:ProjectCheck,limit:number):ProjectCheck{
+export function visibleProjectCheck(check:ProjectCheck,limit:number,profile:Profile):ProjectCheck{
  let remaining=limit,lockedCount=0;
  const routes=check.routes.map(route=>({ ...route,matches:[] as Candidate[],ranges:[] as Range[] }));
  for(let i=0;i<3;i++)for(const [index,route] of check.routes.entries()){
@@ -117,5 +122,5 @@ export function visibleProjectCheck(check:ProjectCheck,limit:number):ProjectChec
   else lockedCount++;
  }
  for(const route of routes)route.ranges=publishedRanges(route.matches);
- return {...check,routes,lockedCount};
+ return {...check,...conclusions(profile,routes),routes,lockedCount};
 }

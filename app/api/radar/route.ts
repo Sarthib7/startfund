@@ -14,7 +14,7 @@ export async function POST(request:Request){
   const id=radarProfileId(request.headers,identity.accountId)??randomUUID();
   const result={...await completedRadar(profile.data,identity.actor),scanId:randomUUID()};
   await save(id,profile.data,result);
-  const response=NextResponse.json(visibleRadar(result,identity.plan));
+  const response=NextResponse.json(visibleRadar(result,identity.plan,profile.data));
   if(!identity.accountId)
    response.cookies.set(profileCookie,id,{httpOnly:true,sameSite:"lax",path:"/",secure:request.headers.get("x-forwarded-proto")==="https" || new URL(request.url).protocol==="https:",maxAge:60*60*24*90});
   return response;

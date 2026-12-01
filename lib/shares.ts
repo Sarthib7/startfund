@@ -11,7 +11,7 @@ export function publicSnapshot(profile:Profile, radar:Radar,plan:Plan="Free"){
   scannedAt:radar.scannedAt,
   matchCount:radar.matches.length,
   topScore:radar.matches.length?Math.max(...radar.matches.map(m=>m.score)):null,
-  ...(check?{projectCheck:plan==="Free"?visibleProjectCheck(check,freeVisibleOpportunities()):check}:{}),
+  ...(check?{projectCheck:plan==="Free"?visibleProjectCheck(check,freeVisibleOpportunities(),profile):check}:{}),
   matches:radar.matches.slice(0,8).flatMap(({title,kind,source,url,score})=>{
    const link=URL.parse(url);
    return link?.protocol==="https:"&&!link.username&&!link.password?[{title,kind,source,url:link.href,score}]:[];
