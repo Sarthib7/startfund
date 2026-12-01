@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {createClient} from "@libsql/client";
+import {demo,type Opportunity} from "../lib/domain";
+import {embeddingDimensions,hybridFunding} from "../lib/funding-hybrid";
+import {fundingTrackRecords,fundingVectorSearch,opportunityDoc,refreshFundingVectors} from "../lib/funding-vector-store";
+
+const now=Date.parse("2026-12-01");
+const profile={...demo,stage:"Seed" as const,needs:["Grant" as const],companyCountry:"US",companySubdivision:"US-CA"};
+const grant:Opportunity={id:"grant",title:"Energy efficiency grant",kind:"Grant",region:"US",currency:"USD",source:"Official",
+ url:"https://example.com/grant",deadline:null,amount:null,eligibility:null,fetchedAt:"2026-11-01"};
+
+test("hybrid constrains vector candidates and breaks fit ties with cited track record then freshness",async()=>{
+ const items:Opportunity[]=[{...grant,id:"stage",targetStages:["Growth"]},{...grant,id:"place",region:"Global",subdivisions:["US-NY"]},
+  {...grant,id:"country",region:"DE"},{...grant,id:"status",sourceClosed:true},{...grant,id:"route",kind:"VC"},
+  {...grant,id:"future",postedAt:"2026-11-20"},{...grant,id:"old",postedAt:"2026-11-01"},{...grant,id:"track"}];
+ const records=fundingTrackRecords([
+  {id:"e1",type:"evidence",entityId:"track",source:"Official",url:"https://example.com/fact",text:"Fact",factKind:"Award"},
+  {id:"e2",type:"evidence",entityId:"track",source:"Official",url:"https://example.com/fact",text:"Duplicate",factKind:"Award"},
+  {id:"e3",type:"evidence",entityId:"track",source:"Official",url:"https://example.com/terms",text:"Terms",factKind:"Program terms"},
+ ]);
+ assert.equal(records.get("track")?.count,1);
+ const result=await hybridFunding(items,profile,now,async allowed=>{
+  assert.deepEqual(allowed.map(o=>o.id),["future","old","track"]);
+  return new Map(allowed.map(o=>[o.id,0.5]));
+ },records);
+ assert.deepEqual(result.map(o=>o.id),["track","future","old"]);
+});
+
+test("native libSQL index uses changed text hashes, removes missing documents, and rejects stale vectors",async()=>{
+ const client=createClient({url:":memory:"});
+ const store={
+  all:async(sql:string,...args:(string|number|null)[])=>(await client.execute({sql,args})).rows,
+  run:async(sql:string,...args:(string|number|null)[])=>(await client.execute({sql,args})).rowsAffected,
+ };
+ const vector=Array.from({length:embeddingDimensions},(_,i)=>i===0?1:0);
+ const embedded:string[]=[];
+ const embed=async(texts:string[])=>{embedded.push(...texts);return texts.map(()=>vector);};
+ const original=opportunityDoc(grant), changed={...original,text:"Updated material"};
+ try{
+  assert.deepEqual(await refreshFundingVectors(store,[original],embed),{changed:1,pending:0});
+  assert.equal((await fundingVectorSearch(store,vector,[original])).get(original.id),1);
+  assert.equal((await fundingVectorSearch(store,vector,[changed])).size,0);
+  assert.deepEqual(await refreshFundingVectors(store,[{...original,url:"https://example.com/new"}],embed),{changed:0,pending:0});
+  assert.deepEqual(await refreshFundingVectors(store,[changed],embed),{changed:1,pending:0});
+  assert.deepEqual(embedded,[original.text,changed.text]);
+  await refreshFundingVectors(store,[],embed);
+  assert.equal((await fundingVectorSearch(store,vector,[changed])).size,0);
+ }finally{client.close();}
+});
