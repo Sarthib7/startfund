@@ -189,7 +189,7 @@ const ukCompetitionUrl=(url:string)=>{
   const parsed=URL.parse(url);
   return parsed && parsed.hostname.replace(/^www\./,"")+parsed.pathname.replace(/\/+$/,"");
 };
-export function mergeOpportunities(rows:Opportunity[]) {
+export function mergeOpportunities(rows:Opportunity[],mergedIds?:Map<string,string>) {
   const byId=new Map<string,Opportunity>();
   const statusEvidence=(row:Opportunity)=>row.sourceClosed?2:row.synopsisStatusVerified?1:0;
   for(const row of rows){
@@ -218,6 +218,7 @@ export function mergeOpportunities(rows:Opportunity[]) {
       ...(!current.subdivisions?.length && row.subdivisions?.length ? {subdivisions:row.subdivisions}:{}),
       ...(timed?{deadline:row.deadline,status:row.status}:{})});
     byId.delete(row.id);
+    mergedIds?.set(row.id,match.id);
   }
   return [...byId.values()];
 }

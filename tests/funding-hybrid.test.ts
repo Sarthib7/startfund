@@ -62,6 +62,28 @@ test("the vector corpus uses the exact closing time and subdivision from a dupli
  assert.equal(eligibleFunding(items[0],scotland,close),false);
 });
 
+test("source-filtered search scores UK Find a Grant copies with their canonical vectors",async()=>{
+ const direct:Opportunity={...grant,id:"innovate-uk-heat",title:"Low-carbon manufacturing",source:"Innovate UK",region:"UK",
+  url:"https://example.com/competition",description:"Industrial heat pumps",deadline:"2026-12-20",status:"Open"};
+ const duplicate:Opportunity={...direct,id:"find-a-grant-heat",source:"UK Find a Grant",description:undefined,
+  deadline:"2026-12-20T10:00:00.000Z"};
+ const store=await db();
+ const vector=Array.from({length:embeddingDimensions},(_,i)=>i===0?1:0);
+ try{
+  for(const item of [direct,duplicate])await store.run("INSERT INTO opportunities VALUES (?,?,?,?)",
+   item.id,item.source,null,JSON.stringify(item));
+  const {documents}=await fundingCorpus();
+  const doc=documents.find(d=>d.id==="catalog:"+direct.id)!;
+  assert.equal(documents.some(d=>d.id==="catalog:"+duplicate.id),false);
+  await refreshFundingVectors(store,[doc],async()=>[vector],250,"wasm");
+  const results=await rankFundingSearch(store,[duplicate],[],"heat pumps",new Date(now).toISOString(),async()=>vector);
+  assert.deepEqual(results,[duplicate]);
+ }finally{
+  await store.run("DELETE FROM opportunities WHERE id IN (?,?)",direct.id,duplicate.id);
+  await refreshFundingVectors(store,[],async()=>[],250,"wasm");
+ }
+});
+
 test("the SQLite app database can index and serve WASM vectors",async()=>{
  const store=await db();
  const vector=Array.from({length:embeddingDimensions},(_,i)=>i===0?1:0);

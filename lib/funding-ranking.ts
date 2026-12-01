@@ -2,7 +2,7 @@ import {db} from "./database";
 import {byListingStatus,catalogWords,listingStatus,type Opportunity,type Profile} from "./domain";
 import type {Funder} from "./funders";
 import {hybridFunding,hybridWeights,profileFundingText} from "./funding-hybrid";
-import {directoryDoc,fundingAliases,fundingDirectoryCandidates,fundingEvidenceDocuments,fundingTrackRecords,fundingVectorSearch,hasWasmFundingVectors,opportunityDoc} from "./funding-vector-store";
+import {directoryDoc,fundingAliases,fundingCatalogSearchDocuments,fundingDirectoryCandidates,fundingEvidenceDocuments,fundingTrackRecords,fundingVectorSearch,hasWasmFundingVectors,opportunityDoc} from "./funding-vector-store";
 
 type Read=Pick<Awaited<ReturnType<typeof db>>,"all">;
 export type FundingRankingMode="baseline"|"hybrid";
@@ -57,8 +57,8 @@ export async function rankFundingSearch(store:Read,items:Opportunity[],baseline:
  try{
   const lexical=new Set(baseline.map(o=>o.id)),words=[...new Set(catalogWords(term))];
   if(!words.length||!items.length)return baseline;
-  const docs=items.map(opportunityDoc);
-  const hits=await fundingVectorSearch(store,await encode(term),docs,"wasm");
+  const [query,docs]=await Promise.all([encode(term),fundingCatalogSearchDocuments(store,items)]);
+  const hits=await fundingVectorSearch(store,query,docs,"wasm");
   if(!hits.size)return baseline;
   return items.flatMap((item,i)=>{
    const semantic=Math.max(0,Math.min(1,hits.get(docs[i].id)??0));

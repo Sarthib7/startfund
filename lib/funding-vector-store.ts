@@ -31,6 +31,16 @@ export const directoryDoc=(o:Funder):Document=>({id:"directory:"+o.id,type:"dire
  text:[o.name,...o.focusTopics,o.terms,o.intake].filter(Boolean).join(". ")});
 const evidenceDoc=(o:Fact):Document=>({id:"evidence:"+o.source+":"+o.id,type:"evidence",source:o.source,url:o.url,
  entityId:o.entityId,factKind:o.kind,text:[o.entity,o.title,o.kind].join(". ")});
+const isCatalogDocument=(o:Opportunity)=>!o.signal&&o.kind!=="Market signal"&&attributed(o.url);
+
+export async function fundingCatalogSearchDocuments(store:Read,items:Opportunity[]){
+ if(!items.some(o=>o.source==="UK Find a Grant"))return items.map(opportunityDoc);
+ const rows=await store.all("SELECT data FROM opportunities WHERE source IN ('Innovate UK','UK Find a Grant')");
+ const mergedIds=new Map<string,string>();
+ const canonical=new Map(mergeOpportunities(rows.map(row=>JSON.parse(String(row.data)) as Opportunity)
+  .filter(isCatalogDocument),mergedIds).map(o=>[o.id,o]));
+ return items.map(o=>opportunityDoc(canonical.get(mergedIds.get(o.id)??"")??o));
+}
 
 export const fundingAliases=new Map([["techstars","ts"],["nsf-sbir","nsf-seed"]]);
 
@@ -48,7 +58,7 @@ export async function fundingCorpus(){
   store.all("SELECT data FROM opportunities"),approvedOpportunities(),projectFunders(),fundingEvidenceDocuments(store),
  ]);
  const items=mergeOpportunities([...catalog.map(row=>JSON.parse(String(row.data)) as Opportunity),...approved]
-  .filter(o=>!o.signal&&o.kind!=="Market signal"&&attributed(o.url)));
+  .filter(isCatalogDocument));
  const documents=[
   ...items.map(opportunityDoc),
   ...directory.filter(f=>f.status!=="Inactive"&&f.linkLive!==false).map(directoryDoc),
