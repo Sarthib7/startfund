@@ -62,6 +62,19 @@ test("the vector corpus uses the exact closing time and subdivision from a dupli
  assert.equal(eligibleFunding(items[0],scotland,close),false);
 });
 
+test("the SQLite app database can index and serve WASM vectors",async()=>{
+ const store=await db();
+ const vector=Array.from({length:embeddingDimensions},(_,i)=>i===0?1:0);
+ const doc=opportunityDoc(grant);
+ assert.equal(await activeFundingRanking(store),"baseline");
+ assert.deepEqual(await refreshFundingVectors(store,[doc],async()=>[vector],250,"wasm"),{changed:1,pending:0});
+ assert.equal(await activeFundingRanking(store),"hybrid");
+ assert.equal((await fundingVectorSearch(store,vector,[doc],"wasm")).get(doc.id),1);
+ assert.equal((await fundingVectorSearch(store,vector,[{...doc,text:"Changed"}],"wasm")).size,0);
+ await refreshFundingVectors(store,[],async()=>[],250,"wasm");
+ assert.equal(await activeFundingRanking(store),"baseline");
+});
+
 test("hybrid constrains vector candidates and breaks fit ties with cited track record then freshness",async()=>{
  const items:Opportunity[]=[{...grant,id:"stage",targetStages:["Growth"]},{...grant,id:"place",region:"Global",subdivisions:["US-NY"]},
   {...grant,id:"country",region:"DE"},{...grant,id:"status",sourceClosed:true},{...grant,id:"route",kind:"VC"},

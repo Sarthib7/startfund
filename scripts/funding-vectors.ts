@@ -11,7 +11,7 @@ if(command!=="index"&&command!=="index-wasm"&&!(command==="shadow"&&process.env.
  process.exit(1);
 }
 const appStore=await db();
-const local=appStore.remote?undefined:await openLocalFundingVectors();
+const local=appStore.remote||command==="index-wasm"?undefined:await openLocalFundingVectors();
 const store=local?{
  all:async(sql:string,...args:(string|number|null)[])=>(await local.execute({sql,args})).rows,
  run:async(sql:string,...args:(string|number|null)[])=>(await local.execute({sql,args})).rowsAffected,
