@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { BrandMark } from "./brand-mark";
+import { FundingLogo } from "./funding-logo";
 import { kinds, listingStatus, opportunityLocation, regions, selectProfileRegion, type Profile, type Radar, type Match, type Opportunity } from "../lib/domain";
 import { digestHtml } from "../lib/digest";
 import { ShareControls } from "./share-controls";
@@ -181,10 +182,10 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
      {!shownBundle&&<MatchAnalytics radar={radar} initialNow={initialNow}/>}
      <nav className="filters" aria-label="Filter opportunities">{(["All",...kinds] as const).map(x=><button type="button" key={x} className={filter===x?"selected":""} aria-pressed={filter===x} onClick={()=>setFilter(x)}>{x==="All"?x:names[x]}</button>)}</nav>
      {radar.warnings.length>0&&<p className="warning">{radar.warnings.join(" · ")}</p>}
-     <ul className="rows">{shownBundle ? shownBundle.map(item=><li key={item.id}><div className="rowmain">
+     <ul className="rows">{shownBundle ? shownBundle.map(item=><li key={item.id}><FundingLogo id={item.programId??item.id} url={item.url}/><div className="rowmain">
       <div className="rowtag">{item.source}</div><a className="rowtitle" href={item.url} target="_blank" rel="noreferrer">{item.title} ↗</a>
       <p className="rowmeta">{item.eligibility}</p>
-     </div></li>) : shown.map(m=><li key={m.id}><div className="rowmain">
+     </div></li>) : shown.map(m=><li key={m.id}><FundingLogo id={m.programId??m.id} url={m.url}/><div className="rowmain">
       <div className="rowtag">{m.kind} · {m.source} · {listingStatus(m)}</div>
       <button className="rowtitle" onClick={()=>choose(m)}>{m.title} <span aria-hidden>›</span></button>
       <div className="rowmeta">{m.opensAt&&listingStatus(m)==="Forthcoming"&&<span>Opens {formatDate(m.opensAt)}</span>}
