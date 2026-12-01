@@ -5,7 +5,6 @@ import {fundingVectorSearch,opportunityDoc,refreshFundingVectors} from "../lib/f
 import {evaluationDate,evaluationEligible,fundingCases} from "./funding-eval-cases";
 import {evaluateRanking,printFundingEval} from "./funding-eval";
 import corpus from "./funding-eval-corpus.json";
-import {createFundingEmbedder} from "./funding-embed-model";
 
 const client=createClient({url:":memory:"});
 const store={
@@ -13,20 +12,23 @@ const store={
  run:async(sql:string,...args:(string|number|null)[])=>(await client.execute({sql,args})).rowsAffected,
 };
 const items=corpus as Opportunity[];
-const embedder=await createFundingEmbedder();
+const encoder=process.argv.includes("--wasm")?"wasm":"operator";
+const embedder=encoder==="wasm"?
+ {embed:(await import("../lib/funding-wasm")).embedFundingDocuments,close:()=>{}}:
+ await (await import("./funding-embed-model")).createFundingEmbedder();
 try{
- await refreshFundingVectors(store,items.map(opportunityDoc),embedder.embed);
+ await refreshFundingVectors(store,items.map(opportunityDoc),embedder.embed,250,encoder);
  const lookup=new Map<Profile,Opportunity[]>();
  for(const c of fundingCases){
   const [query]=await embedder.embed([profileFundingText(c.profile)]);
   lookup.set(c.profile,await hybridFunding(items,c.profile,Date.parse(evaluationDate),async allowed=>{
-   const hits=await fundingVectorSearch(store,query,allowed.map(opportunityDoc));
+   const hits=await fundingVectorSearch(store,query,allowed.map(opportunityDoc),encoder);
    return new Map(allowed.map(o=>[o.id,hits.get(opportunityDoc(o).id)??0]));
   }));
  }
  const baseline=evaluateRanking(),hybrid=evaluateRanking(profile=>lookup.get(profile)!);
  console.log("Baseline");printFundingEval(baseline);
- console.log("Hybrid");printFundingEval(hybrid);
+ console.log(encoder==="wasm"?"Hybrid (WASM singleton)":"Hybrid");printFundingEval(hybrid);
  const [,b]=baseline,[,h]=hybrid;
  const held=fundingCases.filter(c=>c.split==="held-out");
  const upperBound=held.reduce((sum,c)=>sum+Math.min(5,items.filter(o=>c.grades[o.id]&&evaluationEligible(o,c)).length),0)/(5*held.length);

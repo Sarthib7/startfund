@@ -5,6 +5,8 @@ export const embeddingDimensions=384;
 export const embeddingModelId="Xenova/all-MiniLM-L6-v2";
 export const embeddingRevision="751bff37182d3f1213fa05d7196b954e230abad9";
 export const embeddingModel=`${embeddingModelId}@${embeddingRevision}:q8:mean:256`;
+export const wasmOrtVersion="1.31.1";
+export const wasmEncoderId=embeddingModel+":ort-wasm-"+wasmOrtVersion+":singleton-v1";
 export type TrackRecord={count:number;urls:string[]};
 export type VectorSearch=(eligible:Opportunity[])=>Promise<Map<string,number>>;
 

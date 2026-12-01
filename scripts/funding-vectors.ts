@@ -3,12 +3,11 @@ import {db} from "../lib/database";
 import {profileSchema,rank,shortlist,type Opportunity} from "../lib/domain";
 import {hybridFunding,hybridWeights,profileFundingText} from "../lib/funding-hybrid";
 import {directoryDoc,fundingAliases,fundingCorpus,fundingDirectoryCandidates,fundingTrackRecords,fundingVectorSearch,opportunityDoc,refreshFundingVectors} from "../lib/funding-vector-store";
-import {createFundingEmbedder} from "./funding-embed-model";
 import {openLocalFundingVectors} from "./funding-vector-client";
 
 const command=process.argv[2];
-if(command!=="index"&&!(command==="shadow"&&process.env.RADAR_FUNDING_HYBRID==="shadow"&&process.argv[3])){
- console.error("Use index, or RADAR_FUNDING_HYBRID=shadow with shadow <profile.json>.");
+if(command!=="index"&&command!=="index-wasm"&&!(command==="shadow"&&process.env.RADAR_FUNDING_HYBRID==="shadow"&&process.argv[3])){
+ console.error("Use index, index-wasm, or RADAR_FUNDING_HYBRID=shadow with shadow <profile.json>.");
  process.exit(1);
 }
 const appStore=await db();
@@ -18,9 +17,11 @@ const store=local?{
  run:async(sql:string,...args:(string|number|null)[])=>(await local.execute({sql,args})).rowsAffected,
 }:appStore;
 const {items,directory,documents}=await fundingCorpus();
-const embedder=await createFundingEmbedder();
+const embedder=command==="index-wasm"?
+ {embed:(await import("../lib/funding-wasm")).embedFundingDocuments,close:()=>{}}:
+ await (await import("./funding-embed-model")).createFundingEmbedder();
 try{
- if(command==="index")console.log(JSON.stringify(await refreshFundingVectors(store,documents,embedder.embed)));
+ if(command==="index"||command==="index-wasm")console.log(JSON.stringify(await refreshFundingVectors(store,documents,embedder.embed,250,command==="index-wasm"?"wasm":"operator")));
  else{
   const profile=profileSchema.parse(JSON.parse(await readFile(process.argv[3],"utf8")));
   const [query]=await embedder.embed([profileFundingText(profile)]);
