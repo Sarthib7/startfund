@@ -6,6 +6,7 @@ import { accountSchema } from "./account-schema";
 import { billingSchema } from "./billing-schema";
 import { premiumDeliverySchema } from "./premium-delivery-schema";
 import { catalogMatch } from "./domain";
+import { evidenceSchema } from "./evidence-schema";
 
 type Scalar=string|number|null;
 type Row=Record<string,unknown>;
@@ -16,7 +17,7 @@ type Database={
  run(sql:string,...args:Scalar[]):Promise<number>;
  batch(statements:Statement[]):Promise<void>;
 }&({remote:true}|{remote:false;connection:DatabaseSync});
-const signalMetadata=",'$.fetchedAt','$.region','$.countries','$.topicText','$.opportunityId','$.deliveryDeadline','$.deliveryClosed'";
+const signalMetadata=",'$.fetchedAt','$.observed','$.region','$.countries','$.topicText','$.opportunityId','$.deliveryDeadline','$.deliveryClosed'";
 const schema=[
  "CREATE TABLE IF NOT EXISTS sources (name TEXT PRIMARY KEY, scanned TEXT NOT NULL, data TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, data TEXT NOT NULL, digest TEXT, sent TEXT, updated TEXT NOT NULL)",
@@ -32,12 +33,13 @@ const schema=[
  `CREATE TRIGGER IF NOT EXISTS signal_events_insert AFTER INSERT ON signals BEGIN
   INSERT INTO signal_events(signal_id,source,observed,data) VALUES (NEW.id,NEW.source,NEW.observed,NEW.data);
  END`,
- `CREATE TRIGGER IF NOT EXISTS signal_events_update_v3 AFTER UPDATE ON signals
- WHEN OLD.observed<>NEW.observed OR json_remove(OLD.data${signalMetadata})<>json_remove(NEW.data${signalMetadata}) BEGIN
+ `CREATE TRIGGER IF NOT EXISTS signal_events_update_v4 AFTER UPDATE ON signals
+ WHEN json_remove(OLD.data${signalMetadata})<>json_remove(NEW.data${signalMetadata}) BEGIN
   INSERT INTO signal_events(signal_id,source,observed,data) VALUES (NEW.id,NEW.source,NEW.observed,NEW.data);
  END`,
  "DROP TRIGGER IF EXISTS signal_events_update",
  "DROP TRIGGER IF EXISTS signal_events_update_v2",
+ "DROP TRIGGER IF EXISTS signal_events_update_v3",
  "CREATE TABLE IF NOT EXISTS funders (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, status TEXT NOT NULL, hq_country TEXT, markets TEXT NOT NULL, updated TEXT NOT NULL, data TEXT NOT NULL)",
  "CREATE INDEX IF NOT EXISTS funders_status ON funders(status)",
  "CREATE TABLE IF NOT EXISTS fact_runs (source TEXT PRIMARY KEY, scanned TEXT NOT NULL)",
@@ -78,6 +80,7 @@ const schema=[
  ...accountSchema,
  ...billingSchema,
  ...premiumDeliverySchema,
+ ...evidenceSchema,
 ];
 async function open():Promise<Database>{
  const url=process.env.TURSO_DATABASE_URL,authToken=process.env.TURSO_AUTH_TOKEN;

@@ -10,6 +10,7 @@ import { approvedOpportunities, communityRevision, communitySource } from "./sug
 
 import { db, type Statement } from "./database";
 import { matchesCatalogFilters,type CatalogInput } from "./catalog-input";
+import { observeSource } from "./evidence-ingest";
 
 const ttl = 20*60*1000;
 const inFlight = new Map<Source,Promise<{items: Opportunity[]; warning?: string}>>();
@@ -40,8 +41,8 @@ export async function sourceRows(name: Source) {
     if (previous && current && Date.now()-Date.parse(previous.scanned) < ttl) return {items: stored};
     const at = new Date().toISOString();
     try {
-      const items = await sources[name](at,auditedRead(name,at));
-      const writes:Statement[]=[{sql:"DELETE FROM opportunities WHERE source=?",args:[name]}];
+      const {items,writes:evidenceWrites,warning} = await observeSource(name,at,auditedRead(name,at));
+      const writes:Statement[]=[...evidenceWrites,{sql:"DELETE FROM opportunities WHERE source=?",args:[name]}];
       for(const item of items){
         if(item.programId) writes.push({sql:"INSERT INTO programs VALUES (?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name",args:[item.programId,item.title]});
         writes.push({sql:"INSERT INTO opportunities VALUES (?,?,?,?)",args:[item.id,name,item.programId??null,JSON.stringify(item)]});
@@ -50,16 +51,21 @@ export async function sourceRows(name: Source) {
         if(change){
           const id=item.signal ? item.id : `${item.id}-${at}`;
           const observed=change==="Deadline changed"?at:item.postedAt??at;
-          writes.push({sql:"INSERT INTO signals VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET observed=excluded.observed,data=excluded.data",
+          const prior="SELECT 1 FROM sources, json_each(sources.data) AS item WHERE sources.name=? AND json_extract(item.value,'$.id')=?";
+          const condition=item.signal?"1":change==="Deadline changed"
+           ?`EXISTS (${prior} AND json_extract(item.value,'$.deadline') IS NOT ?)`
+           :`NOT EXISTS (${prior})`;
+          writes.push({sql:`INSERT INTO signals SELECT ?,?,?,? WHERE ${condition} ON CONFLICT(id) DO UPDATE SET observed=excluded.observed,data=excluded.data`,
             args:[id,name,observed,signalJson({id,title:item.title,kind:change,source:name,url:item.url,observed,postedAt:item.postedAt,fetchedAt:at,rights:rights[name],
              region:item.region,countries:item.countries,topicText:[item.kind,...(item.focusTopics??[]),item.description??""].join(" ").slice(0,1500),
              opportunityId:item.id,deliveryDeadline:item.deadline,deliveryClosed:item.status==="Closed"||item.sourceClosed===true,
-             ...(change==="Deadline changed"?{deadline:item.deadline}:{})})]});
+             ...(change==="Deadline changed"?{deadline:item.deadline}:{})}),
+             ...(item.signal?[]:change==="Deadline changed"?[name,item.id,item.deadline]:[name,item.id])]});
         }
       }
       writes.push({sql:"INSERT INTO sources VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET scanned=excluded.scanned,data=excluded.data",args:[name,at,JSON.stringify(items)]});
       await store.batch(writes);
-      return {items};
+      return {items,warning};
     } catch {
       const items=name==="TED" ? stored.filter(hasCompleteTenderCpv) : stored;
       return {items, warning: `${name}: ${previous && (name!=="TED" || items.length) ? "showing cached listings" : "temporarily unavailable"}`};

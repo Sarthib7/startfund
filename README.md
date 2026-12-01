@@ -75,6 +75,22 @@ A safe URL uses HTTPS and has no credentials. Only events with safe URLs are emi
 
 Update requests use the separate `agent_updates` usage action. Pro keys get 500 requests per UTC day across the API and MCP, with an 8-per-minute burst limit. Free accounts get no update-feed quota. The interactive eve agent keeps its separate `agent` quota.
 
+### Funding evidence and ranking evaluation
+
+The Phase A pilot records immutable normalized observations for Grants.gov, EU Funding & Tenders, Förderdatenbank, Innovate UK, UK Find a Grant and the curated government links. The registry records covered markets, source authority, rights and parser version. Identical refreshes don't create events; material changes link to the previous observation in a separate evidence journal. The public funding-update cursor is unchanged.
+
+Changed runs retain private, replayable inputs for 14 days (purged when their source refreshes). `replayEvidence(runId)` re-runs the recorded parser without network calls or publishing changes; keep the old parser implementation or use its Git revision when upgrading a version. Oversized recordings are skipped without blocking the catalog. Candidates use the existing admin review queue; only verified authoritative adapters can request automatic approval. Candidate discovery, founder reports, vectors and reputation scores are not shipped in Phase A.
+
+Run `npm run eval:funding` for the offline baseline. The fixed corpus is a snapshot of official program links, government links and accelerator catalog rows as of 2026-12-01; the profiles are synthetic. It measures the existing recommendation shortlist, capped at 14 results today, without live topical search or stage-specific project-check routes. Labels use grades 1 (related), 2 (good) and 3 (strong); unlabelled results get zero. P@5 uses five slots, even when fewer results are returned. Eligibility violations count hard geographic, deadline or case-specific exclusions, not generic low fit. Citation coverage is the fraction with an attributed HTTPS link, not verification of every claim.
+
+| Split | Cases | P@5 | nDCG@5 | Recall@20 | Eligibility violations | Citation coverage |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Development | 20 | 0.380 | 0.946 | 0.938 | 1 / 55 | 55 / 55 |
+| Held out | 8 | 0.525 | 0.909 | 0.885 | 2 / 29 | 29 / 29 |
+| All | 28 | 0.421 | 0.936 | 0.923 | 3 / 84 | 84 / 84 |
+
+Tune on the development split, then report the held-out metrics without changing its labels. The baseline is a small, curated benchmark, not an estimate of live-catalog coverage.
+
 ### MCP
 
 With the server running, add this stdio bridge to a compatible MCP host (use the absolute path to your checkout). Tools: `search_funding`, `analyze_company`, `recommend`, `builder_bundle`, and `get_funding_updates`. On the private beta deployment, all tool calls require a valid `STARTFUND_API_KEY`. Give evaluators only a dedicated operator-provisioned `RADAR_API_KEYS` key, never a Stripe-backed Pro key: the latter can restore access to the subscription’s Customer Portal. The update tool uses the Pro quota and cursor contract above. The bridge cannot read saved startup profiles or send messages; only the parameters you supply are processed. Set `STARTFUND_URL` in the MCP host’s environment to point at another installation.

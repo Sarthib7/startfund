@@ -25,6 +25,25 @@ export async function submitSuggestion(input:Suggestion){
   randomUUID(),new Date().toISOString(),JSON.stringify(input));
 }
 
+export async function submitEvidenceCandidate(observationSeq:number,requestAutoApproval=false){
+ const store=await db();
+ const [row]=await store.all(`SELECT o.data,s.authoritative FROM evidence_observations o
+  JOIN evidence_sources s ON s.name=o.source WHERE o.seq=?`,observationSeq);
+ if(!row)return null;
+ const item=JSON.parse(String(row.data)) as Opportunity;
+ const result=suggestionSchema.safeParse({type:item.kind,name:item.title,url:item.url,region:item.region,
+  deadline:item.deadline?.slice(0,10)??"",amount:item.amount,currency:item.currency,description:item.description?.slice(0,600)??item.title});
+ if(!result.success)return null;
+ const approved=requestAutoApproval&&Number(row.authoritative)===1;
+ const id="evidence-"+observationSeq, at=new Date().toISOString();
+ await store.batch([
+  {sql:"INSERT OR IGNORE INTO opportunity_suggestions(id,status,created,reviewed,data) VALUES (?,?,?,?,?)",
+   args:[id,approved?"approved":"pending",at,approved?at:null,JSON.stringify(result.data)]},
+  {sql:"INSERT OR IGNORE INTO evidence_candidates(suggestion_id,observation_seq) VALUES (?,?)",args:[id,observationSeq]},
+ ]);
+ return id;
+}
+
 export async function pendingSuggestions(){
  const rows=await (await db()).all("SELECT id,data FROM opportunity_suggestions WHERE status='pending' ORDER BY created,id LIMIT 50");
  return rows.map(row=>({id:String(row.id),...JSON.parse(String(row.data)) as Suggestion}));
@@ -36,8 +55,11 @@ export async function reviewSuggestion(id:string,decision:"approved"|"rejected")
 }
 
 export async function approvedOpportunities():Promise<Opportunity[]>{
- const rows=await (await db()).all("SELECT id,reviewed,data FROM opportunity_suggestions WHERE status='approved' ORDER BY created,id");
+ const rows=await (await db()).all(`SELECT s.id,s.reviewed,s.data,o.data AS evidence FROM opportunity_suggestions s
+  LEFT JOIN evidence_candidates c ON c.suggestion_id=s.id LEFT JOIN evidence_observations o ON o.seq=c.observation_seq
+  WHERE s.status='approved' ORDER BY s.created,s.id`);
  return rows.map(row=>{
+  if(row.evidence)return {...JSON.parse(String(row.evidence)) as Opportunity,fetchedAt:String(row.reviewed)};
   const {name,type,url,region,deadline,amount,currency,description}=JSON.parse(String(row.data)) as Suggestion;
   return {id:"community-"+row.id,title:name,source:communitySource,url,kind:type==="Other"?"Growth":type,region,
    deadline:deadline||null,status:deadline?"Open":"Program link",amount,currency,description,eligibility:null,fetchedAt:String(row.reviewed)};

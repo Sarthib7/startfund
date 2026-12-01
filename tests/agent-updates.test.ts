@@ -106,6 +106,7 @@ test("upserted market signals append journal events without relying on the signa
  const rowid=String((await store.all("SELECT rowid AS id FROM signals WHERE id=?","market-upsert"))[0].id);
 
  await write("Original market title","2026-01-01T00:00:00.000Z","2026-01-01T01:00:00.000Z");
+ await write("Original market title","2026-01-01T02:00:00.000Z");
  assert.equal((await store.all("SELECT count(*) AS count FROM signal_events WHERE signal_id=?","market-upsert"))[0].count,1);
 
  await write("Corrected market title","2026-01-02T00:00:00.000Z");
