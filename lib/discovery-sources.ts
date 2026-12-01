@@ -47,20 +47,31 @@ const iso=(year:string,month:number,day:string)=>{
  const value=[year,String(month).padStart(2,"0"),day.padStart(2,"0")].join("-"), stamp=Date.parse(value);
  return Number.isFinite(stamp)&&new Date(stamp).toISOString().slice(0,10)===value?value:null;
 };
+function ukriEligibility(body:string){
+ const headings=[...body.matchAll(/<h([2-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi)];
+ const sections:string[]=[];
+ for(const [index,heading] of headings.entries()){
+  if(!/^(?:Eligibility(?: summary)?|Who can apply)\??$/i.test(plain(heading[2])))continue;
+  const end=headings.slice(index+1).find(next=>next[1]<=heading[1])?.index;
+  sections.push(plain(body.slice(heading.index+heading[0].length,end)));
+ }
+ return sections.filter(Boolean).join(" ");
+}
 export function discoveryCandidate(source:DiscoverySource,link:Link,body:string,at:string){
  const title=plain(tag(body,"h1")??"");
  const content=plain(body.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,""));
  if(!title||title.length>120||excluded.test(title)||/\b(?:applications? (?:are |is )?closed|no longer accepting applications|not accepting applications)\b/i.test(content))return null;
- let deadline:string|null=null, postedAt:string|undefined, verified=false;
+ let deadline:string|null=null, postedAt:string|undefined, open=false, explicitEligibility=false;
  if(source.format==="feed"){
   const close=body.match(/Closing date:\s*<\/dt>\s*<dd[^>]*>\s*<time datetime="(\d{4})-(\d\d)-(\d\d)T/i);
   const state=body.match(/Opportunity status:\s*<\/dt>\s*<dd[^>]*>\s*<span[^>]*>\s*(Open|Upcoming)\s*<\/span>/i);
-  const eligibility=plain(body.split(/<h[2-4][^>]*>\s*(?:Who can apply|Eligibility)\s*<\/h[2-4]>/i)[1]?.split(/<h[2-4]\b/i)[0]??"");
-  const eligible=/\b(?:SMEs?|small businesses|start[- ]?ups) (?:can apply|are eligible|may apply)\b|\b(?:open to|eligible applicants include) (?:UK[- ](?:based|registered) )?(?:SMEs?|small businesses|start[- ]?ups)\b/i;
-  if(!close||!state||!link.date||!current(link.date,at)||!eligible.test(eligibility)||/\b(?:not eligible|cannot apply|may not apply|academics? only)\b/i.test(eligibility))return null;
+  const eligibility=ukriEligibility(body);
+  const eligible=/\b(?:SMEs?|small businesses|start[- ]?ups) (?:can apply|are eligible|may apply)\b|\b(?:open to|eligible applicants include) (?:UK[- ](?:based|registered) )?(?:SMEs?|small businesses|start[- ]?ups)\b|\bmust be (?:an? )?UK[- ]registered:\s*(?:micro,\s*)?small or medium[- ]sized enterprise\b/i;
+  explicitEligibility=eligible.test(eligibility);
+  if(!close||!state||!link.date||!current(link.date,at)||eligibility&&(!explicitEligibility||/\b(?:not eligible|cannot apply|may not apply|academics? only)\b/i.test(eligibility)))return null;
   deadline=iso(close[1],Number(close[2]),close[3]);
   postedAt=new Date(link.date).toISOString().slice(0,10);
-  verified=state[1].toLowerCase()==="open";
+  open=state[1].toLowerCase()==="open";
  }else if(source.format==="directory"){
   const close=body.match(/class="end-date"[^>]*>\s*(\d\d)\/(\d\d)\/(\d{4})/i);
   if(!close||!/\b(?:open call|call for (?:proposals|applications)|apply now)\b/i.test(title)||!/\b(?:SMEs?|small businesses|start[- ]?ups)\b/i.test(content))return null;
@@ -78,7 +89,7 @@ export function discoveryCandidate(source:DiscoverySource,link:Link,body:string,
  const item:Omit<Opportunity,"id">={title,kind:source.format==="newsroom"||source.format==="sitemap"?"Accelerator":"Grant",
   source:source.name,url:link.url,region:source.market,deadline,postedAt,amount:null,
   currency:source.market==="US"?"USD":source.market==="UK"?"GBP":"EUR",eligibility:null,
-  status:deadline?(verified?"Open":"Unknown"):"Program link",fetchedAt:at,
+  status:deadline?(open?"Open":"Unknown"):"Program link",fetchedAt:at,
   description:"See the original source for eligibility, funding terms, and application details."};
- return {item,autoApprove:verified&&source.authoritative};
+ return {item,autoApprove:open&&explicitEligibility&&source.authoritative};
 }
