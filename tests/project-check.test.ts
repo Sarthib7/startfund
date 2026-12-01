@@ -5,6 +5,7 @@ import type {Funder} from "../lib/funders";
 import {projectCheck,visibleProjectCheck} from "../lib/project-check";
 import {publicSnapshot} from "../lib/shares";
 import {visibleRadar} from "../lib/visibility";
+import {curatedProgramRows} from "../lib/programs";
 
 const now=Date.parse("2026-12-01T12:00:00Z");
 const profile=profileSchema.parse({name:"Example Ltd",description:"Climate software",sector:"Climate software",stage:"Seed",needs:["VC"],companyCountry:"GB",
@@ -24,6 +25,15 @@ test("visible project conclusions are based only on the remaining matches and qu
  assert.ok(free.gaps.some(g=>g.includes("No explicit stage alignment")));
  assert.ok(!free.gaps.some(g=>g.includes("exceeds every shortlisted")));
  assert.ok(!free.strengths.some(s=>s.includes("your stage")));
+});
+
+test("the directory and catalog versions of NSF's seed fund count once",()=>{
+ const catalog=curatedProgramRows(new Date(now).toISOString()).filter(row=>row.id==="nsf-seed");
+ const usProfile=profileSchema.parse({...profile,companyCountry:"US",sector:"AI software",description:"AI software for manufacturing"});
+ const nsf=funder({id:"nsf-sbir",name:"NSF SBIR/STTR",kind:"Grant",url:"https://seedfund.nsf.gov/",markets:["US"],focusTopics:["AI"]});
+ const route=projectCheck(usProfile,catalog,[nsf],now).routes[0];
+ assert.deepEqual(route.matches.map(match=>match.id),["nsf-sbir"]);
+ assert.equal(route.ranges[0].sampleSize,1);
 });
 const funder=(data:Partial<Funder>):Funder=>({id:"hoxton",name:"Hoxton",kind:"VC",url:"https://www.hoxtonventures.com/",status:"Active",
  hq:null,markets:["GB"],focusTopics:["software"],stages:["Seed"],registration:null,linkLive:true,evidence:[],checkedAt:"",fetchedAt:"",...data});

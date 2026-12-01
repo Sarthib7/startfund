@@ -30,6 +30,7 @@ const terms:Record<string,Amount>={
  techstars:{currency:"USD",low:220_000,high:220_000,url:"https://www.techstars.com/newsroom/investment-terms",note:"Published standard offer; exceptions apply, check the specific program."},
  hoxton:{currency:"USD",low:250_000,high:10_000_000,url:"https://www.hoxtonventures.com/",note:"Published inception/pre-seed and seed check sizes; not total round size."},
 };
+const directoryAliases=new Map([["nsf-seed","nsf-sbir"],["ts","techstars"]]);
 const https=(url:string)=>{
  const link=URL.parse(url);
  return link?.protocol==="https:"&&!link.username&&!link.password?link.href:undefined;
@@ -70,8 +71,9 @@ export function projectCheck(p:Profile,opportunities:Opportunity[],funders:Funde
  const directoryIds=new Set(candidates.map(m=>m.id));
  for(const m of rank(opportunities,{...p,needs:kinds},now)){
   const url=https(m.url);
-  if(!url||m.score<38||m.signal||m.sourceClosed||m.regionNote||directoryUrls.has(url)||directoryIds.has(m.id)||
-   m.id==="ts"&&directoryIds.has("techstars")||m.kind==="VC"&&p.stage==="Growth")continue;
+  const directoryId=directoryAliases.get(m.programId??m.id)??m.id;
+  if(!url||m.score<38||m.signal||m.sourceClosed||m.regionNote||directoryUrls.has(url)||directoryIds.has(directoryId)||
+   m.kind==="VC"&&p.stage==="Growth")continue;
   const fits=[...(m.matchedTerms?.length?["sector"]:[]),...(stageMatches(m.targetStages??[],p.stage)||m.reason.includes("Stage signal")?["stage"]:[]),
    ...(m.reason.includes("Matches your region")||m.reason.includes("Matches your state")?["region"]:[])];
   const status=listingStatus(m,new Date(now).toISOString());
