@@ -1,14 +1,27 @@
 import assert from "node:assert/strict";
+import {mkdtemp,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import test from "node:test";
 import {createClient} from "@libsql/client";
 import {demo,type Opportunity} from "../lib/domain";
 import {embeddingDimensions,hybridFunding} from "../lib/funding-hybrid";
 import {fundingTrackRecords,fundingVectorSearch,opportunityDoc,refreshFundingVectors} from "../lib/funding-vector-store";
+import {openLocalFundingVectors} from "../scripts/funding-vector-client";
 
 const now=Date.parse("2026-12-01");
 const profile={...demo,stage:"Seed" as const,needs:["Grant" as const],companyCountry:"US",companySubdivision:"US-CA"};
 const grant:Opportunity={id:"grant",title:"Energy efficiency grant",kind:"Grant",region:"US",currency:"USD",source:"Official",
  url:"https://example.com/grant",deadline:null,amount:null,eligibility:null,fetchedAt:"2026-11-01"};
+
+test("local vector database creates its own parent in a fresh working directory",async()=>{
+ const base=await mkdtemp(join(tmpdir(),"startfund-vectors-"));
+ try{
+  const client=await openLocalFundingVectors(join(base,".radar","funding-vectors.sqlite"));
+  try{assert.deepEqual((await client.execute("SELECT 1 AS ready")).rows,[{ready:1}]);}
+  finally{client.close();}
+ }finally{await rm(base,{recursive:true,force:true});}
+});
 
 test("hybrid constrains vector candidates and breaks fit ties with cited track record then freshness",async()=>{
  const items:Opportunity[]=[{...grant,id:"stage",targetStages:["Growth"]},{...grant,id:"place",region:"Global",subdivisions:["US-NY"]},

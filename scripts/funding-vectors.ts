@@ -1,10 +1,10 @@
 import {readFile} from "node:fs/promises";
-import {createClient} from "@libsql/client";
 import {db} from "../lib/database";
 import {profileSchema,rank,shortlist,type Opportunity} from "../lib/domain";
 import {hybridFunding,hybridWeights,profileFundingText} from "../lib/funding-hybrid";
 import {directoryDoc,fundingCorpus,fundingTrackRecords,fundingVectorSearch,opportunityDoc,refreshFundingVectors} from "../lib/funding-vector-store";
 import {createFundingEmbedder} from "./funding-embed-model";
+import {openLocalFundingVectors} from "./funding-vector-client";
 
 const command=process.argv[2];
 if(command!=="index"&&!(command==="shadow"&&process.env.RADAR_FUNDING_HYBRID==="shadow"&&process.argv[3])){
@@ -12,7 +12,7 @@ if(command!=="index"&&!(command==="shadow"&&process.env.RADAR_FUNDING_HYBRID==="
  process.exit(1);
 }
 const appStore=await db();
-const local=appStore.remote?undefined:createClient({url:"file:.radar/funding-vectors.sqlite"});
+const local=appStore.remote?undefined:await openLocalFundingVectors();
 const store=local?{
  all:async(sql:string,...args:(string|number|null)[])=>(await local.execute({sql,args})).rows,
  run:async(sql:string,...args:(string|number|null)[])=>(await local.execute({sql,args})).rowsAffected,
