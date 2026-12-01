@@ -92,6 +92,16 @@ test("hybrid constrains vector candidates and breaks fit ties with cited track r
  assert.deepEqual(result.map(o=>o.id),["track","future","old"]);
 });
 
+test("hybrid reserves two places per selected funding type without changing rank order",async()=>{
+ const items:Opportunity[]=[
+  ...Array.from({length:16},(_,i)=>({...grant,id:"grant-"+String(i).padStart(2,"0")})),
+  ...Array.from({length:2},(_,i)=>({...grant,id:"vc-"+i,title:"Industrial decarbonization",kind:"VC" as const})),
+ ];
+ const matches=await hybridFunding(items,{...profile,needs:["Grant","VC"]},now,
+  async allowed=>new Map(allowed.map(o=>[o.id,o.kind==="Grant"?1:0.2])));
+ assert.deepEqual(matches.map(o=>o.id),items.slice(0,12).concat(items.slice(-2)).map(o=>o.id));
+});
+
 test("native libSQL index uses changed text hashes, removes missing documents, and rejects stale vectors",async()=>{
  const client=createClient({url:":memory:"});
  const store={
