@@ -81,17 +81,33 @@ The Phase A pilot records immutable normalized observations for Grants.gov, EU F
 
 Changed runs retain private, replayable inputs for 14 days (purged when their source refreshes). `replayEvidence(runId)` re-runs the recorded parser without network calls or publishing changes; keep the old parser implementation or use its Git revision when upgrading a version. Oversized recordings are skipped without blocking the catalog. Candidates use the existing admin review queue; only verified authoritative adapters can request automatic approval. Candidate discovery, founder reports, vectors and reputation scores are not shipped in Phase A.
 
-Run `npm run eval:funding` for the offline baseline. The fixed corpus is a snapshot of official program links, government links and accelerator catalog rows as of 2026-12-01; the profiles are synthetic. It measures the existing recommendation shortlist, capped at 14 results today, without live topical search or stage-specific project-check routes. Labels use grades 1 (related), 2 (good) and 3 (strong); unlabelled results get zero. P@5 uses five slots, even when fewer results are returned. Eligibility violations count hard geographic, deadline or case-specific exclusions, not generic low fit. Citation coverage is the fraction with an attributed HTTPS link, not verification of every claim.
+Run `npm run eval:funding` for the offline baseline. The fixed corpus is a snapshot of official program links, government links and accelerator catalog rows as of 2026-12-01; the profiles are synthetic. It measures the existing recommendation shortlist, capped at 14 results today, without live topical search or stage-specific project-check routes. Labels use grades 1 (related), 2 (good) and 3 (strong); ineligible and unlabelled results earn no relevance credit. P@5 uses five slots, even when fewer results are returned. Both rankings are scored against the same hard stage, geography, route, and status checks, plus explicit case exclusions. The baseline still returns the original shortlist, so ineligible results count as violations rather than being silently removed. Citation coverage is the fraction with an attributed HTTPS link, not verification of every claim.
 
 | Split | Cases | P@5 | nDCG@5 | Recall@20 | Eligibility violations | Citation coverage |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Development | 20 | 0.380 | 0.946 | 0.938 | 1 / 55 | 55 / 55 |
-| Held out | 8 | 0.525 | 0.909 | 0.885 | 2 / 29 | 29 / 29 |
-| All | 28 | 0.421 | 0.936 | 0.923 | 3 / 84 | 84 / 84 |
+| Development | 20 | 0.360 | 0.930 | 0.933 | 10 / 55 | 55 / 55 |
+| Held out | 8 | 0.450 | 0.909 | 0.885 | 9 / 29 | 29 / 29 |
+| All | 28 | 0.386 | 0.924 | 0.920 | 19 / 84 | 84 / 84 |
 
-Tune on the development split, then report the held-out metrics without changing its labels. The baseline is a small, curated benchmark, not an estimate of live-catalog coverage.
+The benchmark owner corrected these positive labels to ineligible, using the same rule on both splits. The corpus and all other labels are unchanged.
+
+| Split | Profile | Listing | Previous grade | Reason |
+| --- | --- | --- | ---: | --- |
+| Development | `de-research-spinout` | `pre-seed-bolt` | 1 | US listing; the profile is in Germany. |
+| Development | `uk-developer-tooling` | `a16z-speedrun` | 3 | US listing; the profile is in the UK. |
+| Held out | `de-seed-investment` | `pear` | 1 | US listing; the profile is in Germany. |
+| Held out | `eu-french-health-prototype` | `fr-innovup` | 1 | Requires Pre-seed or Seed; the profile is at Idea stage. |
+| Held out | `uk-scottish-industrial-heat` | `innoenergy` | 2 | EU listing; the profile is in Scotland, UK. |
+
+Tune on the development split. The baseline is a small, curated benchmark, not an estimate of live-catalog coverage.
 
 **Scheduled crawler pilot:** The existing 05:48 UTC Eve funder scan records Seedcamp portfolio and Techstars cohort facts as evidence, not application listings. The 09:17 UTC catalog schedule inspects the Techstars newsroom (US), EIT directory (EU), German Accelerator sitemap (Germany) and UKRI opportunity feed (UK). The additional budget is 20 HTTP requests per day across both schedules (including robots.txt), up to two detail pages per discovery source, and a 1 MiB cap per source response. HTTPS links must stay on the exact allowlisted origin; redirects are not followed. A durable host lease prevents overlap and preserves 429 backoff, and a per-source cursor rotates through detail URLs. HTTP-date and delay-seconds Retry-After are supported; a missing or invalid header defaults to a one-day pause.
+
+**Phase C operator shadow:** Public scans, shares, and recommendation APIs still use the original ranking. Before running the hybrid eval or operator commands, run `npm ci --prefix scripts/funding-operator`. This separate package is not installed by the root package's `npm ci` and is not used by Next.js or Eve. In an operator shell pointed at a local or staging database, run `npm run funding:vectors -- index` to index up to 250 changed documents per invocation; repeat until `pending` is zero. This reads the existing catalog, approved suggestions, active directory entries, and attributed factual evidence. It never indexes profiles, unapproved suggestions, or raw snapshots. With Turso configured it adds a native 384-dimensional cosine index; without it, vectors stay in a separate local libSQL file under `.radar/`. Use one indexing operator at a time.
+
+Run `RADAR_FUNDING_HYBRID=shadow npm run funding:vectors -- shadow profile.json` to compare the two result sets from a local profile JSON file. Profile embeddings are computed locally and are not persisted. The output includes cited track-record links, which are not a reputation or outcome score. The model is pinned quantized MiniLM via Transformers.js, with CPU-only ONNX Runtime. The first run downloads the model into `.radar/model-cache`; there is no paid embedding endpoint. A local Eve schedule probe failed to resolve ONNX's native binding, so no model is loaded by Eve or the web app.
+
+`npm run eval:funding:hybrid` compares the two rankings against the same Phase A corpus and corrected labels. It exits nonzero if the held-out promotion gate fails. Passing the gate does not activate the hybrid ranking.
 
 Discovery discards known non-opportunity and stale records, keeps factual metadata with source links, and deduplicates against existing listings and suggestions by URL. The existing admin queue handles review; only an authoritative UKRI notice with explicit startup/SME eligibility, a future closing date, and an open status can auto-approve in this pilot. Historical portfolio/cohort records and normalized discovery observations do not enter ranking or reputation scoring automatically.
 

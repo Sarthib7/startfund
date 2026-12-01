@@ -1,15 +1,19 @@
 import {pathToFileURL} from "node:url";
-import {rank,shortlist,type Opportunity} from "../lib/domain";
+import {rank,shortlist,type Opportunity,type Profile} from "../lib/domain";
 import {evaluationDate,evaluationEligible,fundingCases} from "./funding-eval-cases";
 import corpus from "./funding-eval-corpus.json";
 
 const gain=(grade:number,index:number)=>(2**grade-1)/Math.log2(index+2);
-export function evaluateRanking(){
- const entries=corpus as Opportunity[], ids=new Set(entries.map(row=>row.id));
- if(ids.size!==entries.length)throw new Error("Duplicate corpus ID");
+export function evaluateRanking(alternate?: (profile:Profile)=>Opportunity[]){
+ const entries=corpus as Opportunity[], byId=new Map(entries.map(row=>[row.id,row]));
+ if(byId.size!==entries.length)throw new Error("Duplicate corpus ID");
  const scores=fundingCases.map(c=>{
-  if(Object.keys(c.grades).some(id=>!ids.has(id)))throw new Error(`Unknown label in ${c.id}`);
-  const ranked=shortlist(rank(entries,c.profile,Date.parse(evaluationDate))).slice(0,20);
+  for(const id of [...Object.keys(c.grades),...c.excluded??[]]){
+   const item=byId.get(id);
+   if(!item)throw new Error(`Unknown label ${id} in ${c.id}`);
+   if(c.grades[id]&&!evaluationEligible(item,c))throw new Error(`Positive label ${id} is ineligible in ${c.id}`);
+  }
+  const ranked=(alternate?alternate(c.profile):shortlist(rank(entries,c.profile,Date.parse(evaluationDate)))).slice(0,20);
   const top=ranked.slice(0,5), ideal=Object.values(c.grades).sort((a,b)=>b-a).slice(0,5);
   const grade=(id:string)=>Object.prototype.hasOwnProperty.call(c.grades,id)?c.grades[id]:0;
   return {split:c.split,precision:top.filter(row=>grade(row.id)>0).length/5,
@@ -25,7 +29,10 @@ export function evaluateRanking(){
    violations:sum("violations"),returned:sum("returned"),cited:sum("cited")};
  });
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+export function printFundingEval(rows:ReturnType<typeof evaluateRanking>){
  const ratio=(value:number)=>value.toFixed(3);
- for(const row of evaluateRanking())console.log(`${row.split} (${row.cases}): P@5 ${ratio(row.precision)} | nDCG@5 ${ratio(row.ndcg)} | Recall@20 ${ratio(row.recall)} | eligibility violations ${row.violations}/${row.returned} | citation coverage ${row.cited}/${row.returned}`);
+ for(const row of rows)console.log(`${row.split} (${row.cases}): P@5 ${ratio(row.precision)} | nDCG@5 ${ratio(row.ndcg)} | Recall@20 ${ratio(row.recall)} | eligibility violations ${row.violations}/${row.returned} | citation coverage ${row.cited}/${row.returned}`);
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ printFundingEval(evaluateRanking());
 }

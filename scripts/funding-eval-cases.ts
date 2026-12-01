@@ -1,4 +1,5 @@
 import {profileSchema,type Opportunity,type Profile} from "../lib/domain";
+import {eligibleFunding} from "../lib/funding-hybrid";
 
 type Case={id:string;split:"development"|"held-out";profile:Profile;grades:Record<string,1|2|3>;excluded?:string[]};
 type Labels=[primary:string[],secondary?:string[],related?:string[]];
@@ -32,7 +33,7 @@ export const fundingCases=[
  label("us-fintech-accelerator",held,"US","Seed",[...accel],"Fintech","Digital payments and banking reconciliation for small merchants; wants a payment-network partner.",
   [["mastercard-start-path"],["ts","yc"],["a16z-speedrun"]]),
  label("de-research-spinout",dev,"DE","Pre-seed",["Grant","VC"],"Robotics","German university spinout commercializing robotics for industrial manufacturing.",
-  [["exist","htgf"],["hcvc"],["pre-seed-bolt"]]),
+  [["exist","htgf"],["hcvc"]],["pre-seed-bolt"]),
  label("de-clean-heat",dev,"DE","Seed",[...accel],"Clean energy","Industrial decarbonisation by electrifying heat intensive manufacturing facilities.",
   [["innoenergy","climate-kic"],["ts"]]),
  label("de-open-maintainers",dev,"DE","Seed",[...grant],"Open source infrastructure","Maintaining open-source package repositories, build pipelines and critical digital infrastructure.",
@@ -44,7 +45,7 @@ export const fundingCases=[
  label("de-growth-storage",held,"DE","Growth",[...accel],"Energy storage","Revenue stage company scaling commercial energy storage and industrial electricity efficiency.",
   [["innoenergy","climate-kic"]],["yc","ts"]),
  label("de-seed-investment",held,"DE","Seed",[...vc],"Industrial software","Deep tech efficiency software for automated manufacturing and robotics, selling to German industry.",
-  [["htgf"],["hcvc","lowercarbon"],["pear"]]),
+  [["htgf"],["hcvc","lowercarbon"]],["pear"]),
  label("eu-iledefrance-prototype",dev,"FR-IDF","Pre-seed",[...grant],"Deep tech","Paris-based research team tests a prototype for digital technology manufacturing.",
   [["fr-innovup","fr-french-tech"],["fr-2030"]]),
  label("eu-ireland-research",dev,"IE","Seed",[...grant],"Product research","Irish company seeks a voucher to develop a product prototype with a local university knowledge provider.",
@@ -58,7 +59,7 @@ export const fundingCases=[
  label("eu-open-repackaging",held,"NL","Seed",[...grant],"Open source packaging","Open source maintainers improve build pipelines, packaging and distribution of public software.",
   [["nlnet-codesupply","nlnet-restack"],["sovereign-tech-fund"]]),
  label("eu-french-health-prototype",held,"FR-IDF","Idea",[...grant],"Medical deep tech","Paris startup needs feasibility funding for an initial healthcare hardware prototype.",
-  [["fr-french-tech"],["fr-2030"],["fr-innovup"]]),
+  [["fr-french-tech"],["fr-2030"]],["fr-innovup"]),
  label("uk-scottish-scale",dev,"GB-SCT","Growth",[...grant],"Product implementation","Glasgow company is scaling implementation and commercialization of an innovative product.",
   [["gb-scot-scale"]]),
  label("uk-welsh-research",dev,"GB-WLS","Seed",[...grant],"Research and development","Welsh company needs research, product development and commercialization support for a new component.",
@@ -68,21 +69,13 @@ export const fundingCases=[
  label("uk-english-rural",dev,"GB-ENG","Growth",[...grant],"Rural enterprise","Rural English business seeks capital investment through its local council.",
   [["gb-eng-rural"]]),
  label("uk-developer-tooling",dev,"GB","Pre-seed",[...accel],"Developer tools","AI developer infrastructure and software prototyping; open to global accelerator programs.",
-  [["yc","ts","a16z-speedrun"]]),
+  [["yc","ts"]],["a16z-speedrun"]),
  label("uk-financial-access",held,"GB","Seed",[...vc],"Fintech","Digital banking expands payment and credit access for underserved small businesses.",
   [["qed-investors","ribbit-capital"],["fin-capital"]]),
  label("uk-scottish-industrial-heat",held,"GB-SCT","Seed",["Grant","Accelerator"],"Industrial decarbonization","Scottish enterprise commercializes heat efficiency hardware for manufacturing.",
-  [["gb-scot-scale","climate-kic"],["innoenergy"]]),
+  [["gb-scot-scale","climate-kic"]],["innoenergy"]),
 ];
 
 export function evaluationEligible(item:Opportunity,c:Case){
- const location=c.profile.companySubdivision, country=c.profile.companyCountry!;
- const eu=["AT","BE","BG","HR","CY","CZ","DE","DK","EE","ES","FI","FR","GR","HU","IE","IT","LT","LU","LV","MT","NL","PL","PT","RO","SE","SI","SK"];
- if(c.excluded?.includes(item.id)||item.sourceClosed||item.status==="Closed")return false;
- if(item.deadline&&item.status!=="Late applications"&&(item.deadline.includes("T")?
-  Date.parse(item.deadline)<=Date.parse(evaluationDate):item.deadline<evaluationDate.slice(0,10)))return false;
- if(item.subdivisions?.length)return Boolean(location&&item.subdivisions.includes(location));
- if(item.countries?.length)return item.countries.includes(country);
- if(item.kind!=="Grant"&&item.kind!=="Tender")return true;
- return item.region==="Global"||(item.region==="EU"?eu.includes(country):country===(item.region==="UK"?"GB":item.region));
+ return !c.excluded?.includes(item.id)&&eligibleFunding(item,c.profile,Date.parse(evaluationDate));
 }

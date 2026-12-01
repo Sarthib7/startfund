@@ -184,6 +184,10 @@ function regionalNote(o: Opportunity, locations:ReturnType<typeof profileLocatio
   return { local, nationalOrRegional, restricted:region!=="Global" || Boolean(o.countries?.length), note: !local && region !== "Global" ?
     opportunityLocation(o) ?? (label ? `${region}-only per source; outside your region` : `${region} call; check eligibility for your region`) : undefined };
 }
+export function opportunityGeography(o:Opportunity,p:Profile){
+  const geography=regionalNote(o,profileLocations(p));
+  return {...geography,restricted:geography.restricted||Boolean(o.subdivisions?.length)};
+}
 export function listingStatus(o:Opportunity,asOf=new Date().toISOString()):ListingStatus {
   const day=asOf.slice(0,10);
   if (o.status==="Late applications") return o.deadline && o.deadline>=day ? "Open" : o.status;

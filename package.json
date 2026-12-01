@@ -12,6 +12,8 @@
     "start": "next start -p 3100",
     "mcp": "node scripts/mcp.mjs",
     "eval:funding": "tsx scripts/funding-eval.ts",
+    "eval:funding:hybrid": "tsx scripts/funding-hybrid-eval.ts",
+    "funding:vectors": "tsx scripts/funding-vectors.ts",
     "test": "tsx --import ./scripts/test-env.mjs --test tests/*.test.ts"
   },
   "dependencies": {
