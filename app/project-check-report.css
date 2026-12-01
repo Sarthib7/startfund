@@ -25,9 +25,15 @@
 .project-check-route {
   margin-block: 0.75rem;
 }
-.project-check-estimate > strong {
-  display: inline-block;
-  margin-inline-end: 0.5rem;
+.project-check-estimate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+}
+.project-check-estimate > p {
+  flex-basis: 100%;
+  margin-block-start: 0;
 }
 .project-check-matches {
   padding-inline-start: 1.15rem;
