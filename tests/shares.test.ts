@@ -57,6 +57,7 @@ test("loading an older saved scan backfills a stable, shareable ID",async t=>{
 });
 
 test("a Free owner cannot publish locked project matches or their quotes",async t=>{
+ t.mock.method(Date,"now",()=>Date.parse("2030-01-01T00:00:00Z"));
  const profileId=randomUUID(),scanId=randomUUID(),scannedAt="2026-11-25T12:00:00Z";
  const now=Date.parse(scannedAt),profile={...demo,companyCountry:"US"};
  const rows=Array.from({length:3},(_,index)=>({id:`project-grant-${index}`,kind:"Grant" as const,
