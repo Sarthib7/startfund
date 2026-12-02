@@ -45,9 +45,11 @@ export default function Landing(){
        </div>
       </div>}
       agent={<div className="agent-command">
-       <pre className="agent-config"><code>{skillCurlCommand}</code></pre>
-       <SkillCopy actions={[{label:"Copy command",value:skillCurlCommand,confirmation:"Command copied."}]}/>
-       <p className="agent-endpoint">Endpoint <code>{mcpEndpoint}</code></p>
+       <div className="agent-field">
+        <code>{skillCurlCommand}</code>
+        <SkillCopy actions={[{label:"Copy command",value:skillCurlCommand,confirmation:"Copied to clipboard."}]}/>
+       </div>
+       <p className="agent-endpoint"><span>Endpoint</span> <code>{mcpEndpoint}</code></p>
       </div>}
      />
     </section>

@@ -366,7 +366,7 @@ footer{color:#6c7c71}
 @media(prefers-reduced-motion:reduce){.funding-brand-grid a,.explore-card{transition:none}}
 .agent-access{grid-column:1/-1;min-width:0;margin:0 0 48px;padding:26px 0 0;border-top:1px solid #d8d1c1}
 .agent-access-head{display:flex;flex-wrap:wrap;gap:18px 26px;align-items:center;justify-content:space-between;margin-bottom:16px}
-.agent-access-head h2{margin:0;font-size:clamp(24px,2.8vw,34px);letter-spacing:-.035em;line-height:1.05;text-wrap:balance}
+.agent-access-head h2{margin:0;font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:clamp(23px,2.4vw,32px);letter-spacing:-.04em;line-height:1.15;text-wrap:balance}
 .agent-audience{display:inline-flex;gap:2px;padding:3px;border:1px solid #ddd8c9;border-radius:999px;background:#f2eee2}
 .agent-audience button{min-height:36px;padding:0 15px;border:0;border-radius:999px;background:transparent;color:#35443b;font-size:13px;font-weight:650}
 .agent-audience button:hover{background:#e7e2d2}
@@ -376,14 +376,22 @@ footer{color:#6c7c71}
 .agent-pane[aria-hidden=true]{visibility:hidden}
 .agent-lead{margin:0;max-width:58ch;color:#3d4b42;font-size:16px;line-height:1.55}
 .agent-lead a{color:#203729;font-weight:650;text-underline-offset:3px}
-.agent-command{display:grid;gap:12px;max-width:760px}
-.agent-config{margin:0;padding:13px 16px;overflow-x:auto;border:1px solid #1b3026;border-radius:12px;background:#12211a;color:#e9e3d2;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.6}
-.agent-config::selection,.agent-config *::selection{background:#c4a15d;color:#10231b}
-.agent-config code{font:inherit;white-space:pre}
-.agent-endpoint{margin:0;color:#5f6b62;font-size:13px}
+.agent-command{display:grid;gap:11px;max-width:720px}
+.agent-field{display:flex;align-items:stretch;min-height:0;overflow:hidden;border:1px solid #d8d1c1;border-radius:10px;background:#fffdf8}
+.agent-field>code{flex:1;min-width:0;padding:9px 13px;overflow-x:auto;scrollbar-width:none;color:#203729;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;line-height:1;white-space:nowrap}
+.agent-field>code::-webkit-scrollbar{display:none}
+.agent-field .agent-copy{display:contents}
+.agent-field .agent-copy .landing-cta{display:contents}
+.agent-field .agent-copy button{flex:0 0 auto;min-height:0;padding:0 15px;border:0;border-left:1px solid #e4dfd2;border-radius:0;background:transparent;color:#203729;font-size:12.5px;font-weight:650}
+.agent-field .agent-copy button:hover{background:#f4f0e3}
+.agent-endpoint{display:flex;flex-wrap:wrap;gap:7px;align-items:baseline;margin:0;color:#4a5a50;font-size:12.5px}
+.agent-endpoint span{color:#7a8579;font-size:10px;font-weight:750;letter-spacing:.11em;text-transform:uppercase}
 .agent-endpoint code{overflow-wrap:anywhere;color:#203729;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
 .agent-access-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
 .agent-copy{display:grid;gap:6px;justify-items:start}
-.agent-copy-status{min-height:18px;margin:0;color:#456249;font-size:13px}
-@media(max-width:520px){.agent-access{padding-top:22px;margin-bottom:30px}.agent-access-head h2{font-size:24px}.agent-config{font-size:11px;padding:11px 13px}}
+.agent-copy-status{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+@media(max-width:520px){.agent-access{padding-top:22px;margin-bottom:30px}.agent-access-head h2{font-size:23px}
+ .agent-field{flex-direction:column}
+ .agent-field>code{padding:11px 13px;overflow:visible;white-space:pre-wrap;word-break:break-word}
+ .agent-field .agent-copy button{width:100%;min-height:42px;border-left:0;border-top:1px solid #e4dfd2}}
 
