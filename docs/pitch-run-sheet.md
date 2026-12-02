@@ -73,40 +73,40 @@ Do not create a new profile on stage. Do not type a long company description. Us
 
 ## Q&A prep
 
-0. **Who is the first user?**
+1. **Who is the first user?**
    Open-source founders looking for OSS funding, and EU startups at pre-seed or seed. Technical teams of two or three with no finance hire.
 
-1. **Why not Crunchbase, Dealroom or F6S?**
+2. **Why not Crunchbase, Dealroom or F6S?**
    They index companies or investors. They do not answer "what can I apply to this quarter, and where is the source?" Startfund keeps the deadline and the source on every record.
 
-2. **Why not just ask ChatGPT?**
+3. **Why not just ask ChatGPT?**
    A model cannot guarantee a live deadline. It will produce a plausible call that closed last year. We retrieve first, then the model writes. The index decides what is true.
 
-3. **Will founders pay EUR 9?**
+4. **Will founders pay EUR 9?**
    One hour of a grants consultant costs more than a year of Startfund. A missed call costs six months. 22 people joined the waitlist before the product was open.
 
-4. **Why Token Factory and open models?**
+5. **Why Token Factory and open models?**
    Cost, control and data residency. About 20x cheaper per scan at list price, EU hosting, and a choice of Llama or Qwen. The model layer is not the moat.
 
-5. **What stops a competitor from copying this?**
+6. **What stops a competitor from copying this?**
    The parsers are work, but the durable asset is coverage and freshness. Ten sources with rights notes, conditional fetches and stored provenance. Every contributed program makes the map better.
 
-6. **Two-sided product. Which side first?**
+7. **Two-sided product. Which side first?**
    Founders first. They feel the pain weekly. The fund view uses the same index, so it does not need a second data pipeline.
 
-7. **Would a fund pay for this?**
+8. **Would a fund pay for this?**
    Not for deal data. PitchBook and Dealroom own that. Pay for program and application data: who funds what, which programs convert, and who is raising. No incumbent has the application outcomes.
 
-8. **Traction is thin.**
+9. **Traction is thin.**
    True. The beta is private. We have 22 on the waitlist and 6 teams testing it. None are paying yet. The stack is live: invite beta, Stripe billing, agent drafts. MCP is next.
 
-9. **What is the ask?**
+10. **What is the ask?**
    A Start Fund check for 12 months. One engineer, US source coverage, and a security review. Targets: 1,000 paying founders, 50 fund seats, 3,000 records.
 
-10. **How do you keep contributed data clean?**
+11. **How do you keep contributed data clean?**
    Suggestions go to a review queue. A reviewer checks the source before approval. Only approved records enter the catalog.
 
-11. **What is live today and what is next?**
+12. **What is live today and what is next?**
     Live: the catalog, the ranked shortlist, source links, drafts, billing. Next: MCP, the application agent and the fund view. The deck labels the fund seat and MCP as next.
 
 ## Open items
