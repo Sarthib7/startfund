@@ -3,6 +3,7 @@ import { readAccount } from "./lib/accounts";
 import { readBetaSession } from "./lib/beta-auth";
 
 const apiPath=(path:string)=>path.startsWith("/api/")||path.startsWith("/eve/v1/");
+const wantsMarkdown=(request:NextRequest)=>(request.headers.get("accept")??"").toLowerCase().includes("text/markdown");
 function internalNext(request:NextRequest){
  const path=request.nextUrl.pathname;
  if(!path.startsWith("/")||path.startsWith("//")||path.includes("\\"))return "/";
@@ -19,7 +20,9 @@ function loginRedirect(request:NextRequest){
 
 export default async function proxy(request:NextRequest){
  const path=request.nextUrl.pathname;
- if(path==="/"||path==="/api/waitlist"||path==="/api/digest/unsubscribe")return NextResponse.next();
+ if(path==="/"&&wantsMarkdown(request))return NextResponse.rewrite(new URL("/agent-markdown",request.url));
+ // /agent-markdown holds the landing copy only, so it needs no beta session.
+ if(path==="/"||path==="/agent-markdown"||path==="/api/waitlist"||path==="/api/digest/unsubscribe")return NextResponse.next();
  const api=apiPath(path);
  if(api&&request.headers.has("authorization"))return NextResponse.next();
  if(readBetaSession(request.headers))return NextResponse.next();
