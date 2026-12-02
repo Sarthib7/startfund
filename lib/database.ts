@@ -7,6 +7,7 @@ import { billingSchema } from "./billing-schema";
 import { premiumDeliverySchema } from "./premium-delivery-schema";
 import { catalogMatch } from "./domain";
 import { evidenceSchema } from "./evidence-schema";
+import { oauthSchema } from "./oauth-schema";
 
 type Scalar=string|number|null;
 type Row=Record<string,unknown>;
@@ -82,6 +83,7 @@ const schema=[
  ...billingSchema,
  ...premiumDeliverySchema,
  ...evidenceSchema,
+ ...oauthSchema,
 ];
 async function open():Promise<Database>{
  const url=process.env.TURSO_DATABASE_URL,authToken=process.env.TURSO_AUTH_TOKEN;
