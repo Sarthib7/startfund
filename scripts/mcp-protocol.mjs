@@ -10,16 +10,64 @@ const profile={type:"object",properties:{name:{type:"string"},description:{type:
 const reportSpec={name:"funding_report",description:"Return a funding report for a confirmed profile: shortlisted grants, accelerators and investors, the published amount for each, per-currency ranges with their basis, totals and source citations. Amounts are estimates from public data, not financial advice, and a missing amount stays null.",inputSchema:{
  type:"object",properties:{profile,query:{type:"string",maxLength:160},kind:{type:"string",enum:["Grant","Tender","Accelerator","VC","Perks","Growth"]},region:{type:"string",minLength:2,maxLength:2,pattern:"^[A-Za-z]{2}$"}},required:["profile"],additionalProperties:false
 }};
+// Operator-only tools. The remote gate accepts the admin bearer from
+// MCP_ADMIN_TOKEN and forwards it upstream, where the admin routes check it.
+// The protocol adds no tool-level authorization: a normal user token reaches
+// the upstream route and the route answers 404.
+const adminInviteSpec={name:"admin_create_invites",description:"Mint beta invite codes. Needs an admin bearer: set MCP_ADMIN_TOKEN on the MCP server to the app's RADAR_ADMIN_TOKEN and send it in Authorization. A normal user token is rejected: the admin route answers 404. count is 1 to 10 and defaults to 1. Returns {codes:[{code,expiresAt}],requested}.",inputSchema:{
+ type:"object",properties:{count:{type:"integer",minimum:1,maximum:10}},additionalProperties:false
+}};
+const adminWaitlistSpec={name:"admin_list_applications",description:"List beta applications from the operator waitlist. Needs an admin bearer: set MCP_ADMIN_TOKEN on the MCP server to the app's RADAR_ADMIN_TOKEN and send it in Authorization. A normal user token is rejected: the admin route answers 404. Returns the entries array.",inputSchema:{
+ type:"object",properties:{},additionalProperties:false
+}};
+const adminWhitelistSpec={name:"admin_whitelist_candidate",description:"Whitelist one email and mint its single-use invite. Sends the invite email when the app has a mail transport. Needs an admin bearer: set MCP_ADMIN_TOKEN on the MCP server to the app's RADAR_ADMIN_TOKEN and send it in Authorization. A normal user token is rejected: the admin route answers 404. Returns the admin route body unchanged.",inputSchema:{
+ type:"object",properties:{email:{type:"string",maxLength:254}},required:["email"],additionalProperties:false
+}};
+export const adminSpecs=[adminInviteSpec,adminWaitlistSpec,adminWhitelistSpec];
 export const specs=[spec,
  {name:"analyze_company",description:"Infer a draft profile from a public company website.",inputSchema:{type:"object",properties:{company:{type:"string",maxLength:240}},required:["company"]}},
  {name:"recommend",description:"Rank funding opportunities and return a project funding check. Ranges are estimates from public data, not financial advice.",inputSchema:{type:"object",properties:{profile},required:["profile"]}},
  {name:"builder_bundle",description:"Find official free tiers and startup credits.",inputSchema:{type:"object",properties:{profile}}},
  reportSpec,
  updateSpec,
+ ...adminSpecs,
 ];
 const version="2025-11-25";
 const supported=new Set([version,"2025-06-18","2025-03-26","2024-11-05"]);
 const response=(id,value)=>({jsonrpc:"2.0",id,...value});
+const adminHeaders=config=>({
+ "x-startfund-client":"mcp",
+ "content-type":"application/json",
+ ...(config.apiKey?{authorization:`Bearer ${config.apiKey}`}:{}),
+});
+const adminFetch=async(config,path,init)=>{
+ const r=await (config.fetchImpl??fetch)(new URL(path,config.url),{signal:AbortSignal.timeout(30000),headers:adminHeaders(config),...init});
+ const body=await r.json().catch(()=>null);
+ if(!r.ok)throw new Error(body?.error??`Startfund HTTP ${r.status}`);
+ return body;
+};
+// Every admin call forwards config.apiKey, which is the caller's own bearer.
+// A user token therefore reaches the admin route unchanged and gets its 404.
+const adminCall=async(name,args,config)=>{
+ const content=value=>({content:[{type:"text",text:JSON.stringify(value)}]});
+ try{
+  if(name===adminInviteSpec.name){
+   const count=args?.count??1;
+   if(!Number.isInteger(count)||count<1||count>10)throw new Error("count must be an integer from 1 to 10");
+   const codes=[];
+   for(let index=0;index<count;index+=1){
+    const invite=await adminFetch(config,"/api/admin/invites",{method:"POST",body:"{}"});
+    codes.push({code:invite?.code,expiresAt:invite?.expiresAt});
+   }
+   return content({codes,requested:count});
+  }
+  if(name===adminWaitlistSpec.name){
+   const body=await adminFetch(config,"/api/admin/waitlist",{method:"GET"});
+   return content(body?.entries??[]);
+  }
+  return content(await adminFetch(config,"/api/admin/whitelist",{method:"POST",body:JSON.stringify({email:args?.email})}));
+ }catch(error){return {isError:true,content:[{type:"text",text:String(error?.message??error)}]};}
+};
 export async function respond(message,config){
  if(typeof message?.method!=="string"||message.jsonrpc!=="2.0")return response(message?.id??null,{error:{code:-32600,message:"Invalid request"}});
  if(!Object.hasOwn(message,"id"))return;
@@ -34,6 +82,7 @@ export async function respond(message,config){
    const name=message.params?.name;
    if(!specs.some(tool=>tool.name===name))return error(-32602,"Unknown tool");
    const args=message.params.arguments??{};
+   if(adminSpecs.some(tool=>tool.name===name))return result(await adminCall(name,args,config));
    const catalog=name===spec.name, updates=name===updateSpec.name, report=name===reportSpec.name;
    try{
     const target=new URL(report?"/api/report":updates?"/api/agent/updates":catalog?"/api/catalog":"/api/assistant",config.url);
