@@ -3,7 +3,7 @@ FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 
-COPY --chown=node:node mcp-protocol.mjs server.mjs ./
+COPY --chown=node:node mcp-protocol.mjs auth.mjs server.mjs ./
 
 USER node
 EXPOSE 8080
