@@ -38,6 +38,12 @@ test("the served SKILL.md is an install and use guide, not one tool reference", 
  assert.match(document, /"STARTFUND_URL": "http:\/\/127\.0\.0\.1:3100"/);
  assert.match(document, /"STARTFUND_API_KEY"/);
 
+ // Sign-up path and the private beta invite gate.
+ assert.ok(
+  document.includes("https://startfund.ironvale.llc/login") && /invite code/i.test(document),
+  "the guide must name the login path and the invite requirement",
+ );
+
  // Every published tool is named.
  for (const tool of tools) assert.ok(document.includes(tool), `missing tool ${tool}`);
  assert.match(document, /\| Tool \| Use it when \|/);

@@ -28,7 +28,7 @@ export default function Landing(){
   <main>
    <section className="landing-hero">
     <div className="landing-copy"><p className="eyebrow"><span className="live"/> PRIVATE BETA</p><h1>Find the funding your startup is missing.</h1></div>
-    <div className="landing-aside"><p>Startfund scans public funding sources, ranks what fits your company, and prepares the first outreach. Builders see the evidence before they spend time applying.</p><div className="landing-cta"><a className="landing-button dark" href="#waitlist">Request access</a><Link className="landing-button light" href="/login?next=%2Fapp">Sign in</Link></div></div>
+    <div className="landing-aside"><p>Startfund scans public funding sources and ranks what fits your company. It prepares a first outreach and shows the source for every match before you apply.</p><div className="landing-cta"><a className="landing-button dark" href="#waitlist">Request access</a><Link className="landing-button light" href="/login?next=%2Fapp">Sign in</Link></div></div>
     <ul className="lane-strip" aria-label="Funding lanes">{lanes.map(lane=><li key={lane}>{lane}</li>)}</ul>
     <section className="funding-coverage" aria-labelledby="coverage-title">
      <div className="coverage-heading"><div><p className="eyebrow">A WIDER FUNDING LANDSCAPE</p><h2 id="coverage-title">From your first credits to your next round.</h2></div><Link href="/catalog">Explore the catalog <span aria-hidden="true">↗</span></Link></div>
@@ -59,11 +59,11 @@ export default function Landing(){
     <dl className="work-list">{productCards.map(card=><div key={card.title}><dt>{card.title}</dt><dd>{card.body}</dd></div>)}</dl>
    </section>
    <section className="landing-split">
-    <div><p className="eyebrow"><span className="live"/> OPEN-SOURCE PATHS</p><h2>Built for maintainers and venture-backed teams.</h2></div>
-    <div><p>Direct open-source grants sit beside startup-dependent credits. Credits are labeled as credits, not cash. Closed programs do not inflate the count.</p><p>The catalog separates official program links from live opportunities, so builders can tell what is actually open.</p></div>
+    <div><h2>Open-source funding for maintainers and venture-backed teams.</h2></div>
+    <div className="source-notes"><p>Direct open-source grants sit beside startup-dependent credits.</p><p>Credits are labeled as credits, not cash.</p><p>Closed programs do not inflate the count.</p><p>The catalog separates official program links from live opportunities, so builders can tell what is actually open.</p></div>
    </section>
    <section className="waitlist-section" id="waitlist">
-    <div><p className="eyebrow"><span className="live"/> PRIVATE BETA ACCESS</p><h2>Join the waitlist.</h2><p>Leave your email. Invites are released in small batches while the beta stays private.</p></div>
+    <div><h2>Apply for the beta.</h2><p>Leave your email and we send an invite when a place opens. Invited already? Sign in with your email and the code we sent you.</p></div>
     <div className="waitlist-card" id="access"><WaitlistForm/><p className="signin-note">Already invited? <Link href="/login?next=%2Fapp">Sign in with your invite code</Link>.</p></div>
    </section>
   </main>
