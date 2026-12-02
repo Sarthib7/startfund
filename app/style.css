@@ -154,6 +154,18 @@ footer{color:#6c7c71}
 .invite-admin{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
 .invite-admin output{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700;letter-spacing:.08em;background:var(--wash);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 
+.access-console{display:grid;gap:16px}
+.access-console .panel{display:grid;gap:12px;align-content:start}
+.access-console .panel>*{margin:0}
+.access-form{display:flex;flex-wrap:wrap;align-items:end;gap:10px}
+.access-form label{display:grid;gap:5px;min-width:0;font-size:12px;font-weight:650}
+.access-form label:first-child{flex:1 1 240px}
+.access-form input,.access-form select{margin:0;min-width:0;min-height:44px;border:1px solid #dde6dc;border-radius:8px;background:#fff;color:#244234;padding:8px}
+.access-codes{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.access-codes li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;border-top:1px solid #edf1eb;padding-top:8px}
+.access-codes li:first-child{border-top:0;padding-top:0}
+.access-codes output{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700;letter-spacing:.08em;background:var(--surface-soft);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+
 .landing-shell{min-height:100vh;background:#f7f4ec;color:#101914}
 .landing-shell a{text-decoration:none}
 .landing-nav{width:min(1380px,calc(100% - 48px));margin:0 auto;min-height:84px;display:flex;align-items:center;gap:28px}

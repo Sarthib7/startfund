@@ -12,7 +12,7 @@ export default async function Admin(){
  if(!isAdmin(await headers()))notFound();
  const pending=await pendingSuggestions();
  return <div className="shell">
-  <header><Link href="/" className="brand"><BrandMark/> Startfund</Link><span className="topline">OPERATOR</span><Link className="secondary nav-link pricing-link" href="/admin/usage">Usage ↗</Link></header>
+  <header><Link href="/" className="brand"><BrandMark/> Startfund</Link><span className="topline">OPERATOR</span><Link className="secondary nav-link pricing-link" href="/admin/access">Access ↗</Link><Link className="secondary pricing-link" href="/admin/usage">Usage ↗</Link></header>
   <main><div className="hero"><p className="eyebrow"><span className="live"/> MODERATION</p><h1>Opportunity review<span>.</span></h1><p>Verify the official source and terms before adding a community suggestion to the catalog.</p></div>
    <ReviewQueue initial={pending}/>
   </main>
