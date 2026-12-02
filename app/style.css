@@ -165,6 +165,9 @@ footer{color:#6c7c71}
 .access-codes li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;border-top:1px solid #edf1eb;padding-top:8px}
 .access-codes li:first-child{border-top:0;padding-top:0}
 .access-codes output{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700;letter-spacing:.08em;background:var(--surface-soft);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.access-code{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:8px}
+.access-code output{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700;letter-spacing:.08em;background:var(--surface-soft);border:1px solid var(--line);border-radius:12px;padding:6px 8px}
+.access-code small{display:block;color:#5a6d60}
 
 .landing-shell{min-height:100vh;background:#f7f4ec;color:#101914}
 .landing-shell a{text-decoration:none}

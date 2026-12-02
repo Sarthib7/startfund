@@ -91,6 +91,15 @@ test("the console keeps the operator token out of storage, cookies and URLs",()=
  assert.doesNotMatch(source,/localStorage|sessionStorage/);
  assert.doesNotMatch(source,/document\.cookie/);
  assert.doesNotMatch(source,/[?&][^\s"'`]*token/i);
- assert.equal((source.match(/fetch\(/g)??[]).length,2);
  assert.match(source,/authorization:`Bearer \$\{token\.trim\(\)\}`/);
+});
+
+test("the console calls exactly the documented operator endpoints",()=>{
+ const source=readFileSync(new URL("../app/admin/access-console.tsx",import.meta.url),"utf8");
+ const endpoints=[...new Set(source.match(/\/api\/[A-Za-z0-9/_-]+/g)??[])].sort();
+ assert.deepEqual(endpoints,["/api/admin/invites","/api/admin/waitlist","/api/admin/whitelist"]);
+ // One inline fetch per endpoint so the operator token stays on the
+ // Authorization header only. Adding an endpoint without extending the list
+ // above fails here.
+ assert.equal((source.match(/fetch\(/g)??[]).length,endpoints.length);
 });
