@@ -202,13 +202,14 @@ footer{color:#6c7c71}
 .preview-list span{padding:14px;border:1px solid #e0ddd1;border-radius:9px;background:#fff;color:#59665e}
 .preview-list b{display:block;margin-top:4px;color:#101914}
 .landing-section,.landing-split,.waitlist-section{width:min(1380px,calc(100% - 48px));margin:auto;padding:86px 0;border-top:1px solid #d8d1c1}
-.section-heading{display:grid;grid-template-columns:280px minmax(0,1fr);gap:30px;margin-bottom:34px}
-.section-heading p,.landing-split .eyebrow{margin:0;color:#5f6b62;font-size:12px;font-weight:750;letter-spacing:.11em}
-.section-heading h2,.landing-split h2,.waitlist-section h2{margin:0;font-size:clamp(38px,4.5vw,68px);line-height:1.04;text-wrap:balance}
-.landing-card-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
-.landing-card-grid article{min-height:220px;padding:28px;border:1px solid #ddd8c9;border-radius:12px;background:#fffdf8}
-.landing-card-grid h3{margin:0 0 40px;font-size:22px;letter-spacing:-.02em}
-.landing-card-grid p{margin:0;color:#5f6b62;font-size:16px;line-height:1.55}
+.landing-work h2{margin:0;max-width:20ch;font-family:Georgia,"Times New Roman",serif;font-weight:450;letter-spacing:-.035em;color:#101914;font-size:clamp(34px,4vw,58px);line-height:1.05;text-wrap:balance}
+.work-list{display:grid;margin:44px 0 0;padding:0;border-top:1px solid #ddd8c9}
+.work-list>div{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:32px;padding:22px 0;border-bottom:1px solid #ddd8c9}
+.work-list dt{font-size:18px;font-weight:650;letter-spacing:-.015em;color:#101914}
+.work-list dd{margin:0;max-width:62ch;color:#4a5a50;font-size:16px;line-height:1.55;text-wrap:pretty}
+@media(max-width:760px){.work-list{margin-top:30px}.work-list>div{grid-template-columns:minmax(0,1fr);gap:6px;padding:18px 0}}
+.landing-split h2,.waitlist-section h2{margin:0;font-size:clamp(38px,4.5vw,68px);line-height:1.04;text-wrap:balance}
+.landing-split .eyebrow{margin:0 0 10px;color:#5f6b62;font-size:12px;font-weight:750;letter-spacing:.11em}
 .landing-split{display:grid;grid-template-columns:1fr 1fr;gap:70px}
 .landing-split p{font-size:18px;line-height:1.6;color:#38463e}
 .waitlist-section{display:grid;grid-template-columns:1fr minmax(360px,520px);gap:70px;align-items:center;padding-bottom:110px}

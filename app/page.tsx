@@ -54,9 +54,9 @@ export default function Landing(){
      />
     </section>
    </section>
-   <section className="landing-section">
-    <div className="section-heading"><p>ONE FUNDING SURFACE</p><h2>Search less. Apply with better evidence.</h2></div>
-    <div className="landing-card-grid">{productCards.map(card=><article key={card.title}><h3>{card.title}</h3><p>{card.body}</p></article>)}</div>
+   <section className="landing-section landing-work">
+    <h2>Search less. Apply with better evidence.</h2>
+    <dl className="work-list">{productCards.map(card=><div key={card.title}><dt>{card.title}</dt><dd>{card.body}</dd></div>)}</dl>
    </section>
    <section className="landing-split">
     <div><p className="eyebrow"><span className="live"/> OPEN-SOURCE PATHS</p><h2>Built for maintainers and venture-backed teams.</h2></div>
