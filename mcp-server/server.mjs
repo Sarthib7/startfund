@@ -1,18 +1,25 @@
 import { createServer } from "node:http";
+import { pathToFileURL } from "node:url";
+import { ACCESS_TOKEN, createAuthGate, METADATA_PATH } from "./auth.mjs";
 import { respond, specs } from "./mcp-protocol.mjs";
-import { createAuthGate, METADATA_PATH } from "./auth.mjs";
 
 const upstream=process.env.STARTFUND_URL;
-if(!upstream){
- console.error("STARTFUND_URL is required");
- process.exit(1);
-}
 const port=Number(process.env.PORT||process.env.MCP_PORT||8080);
 const host="0.0.0.0";
 const limit=1024*1024;
-const apiKey=process.env.STARTFUND_API_KEY;
-const config={url:upstream,apiKey,visitorCookieRef:{value:undefined}};
+const serviceKey=process.env.STARTFUND_API_KEY;
 const gate=createAuthGate(process.env);
+const visitorCookieRef={value:undefined};
+// OAuth mode acts as the caller, so the upstream credential is the verified
+// caller token from the gate. Shared-secret and open modes keep the operator
+// key. A token is never logged.
+export const upstreamAuthFor=mode=>mode==="oauth"?"user-token":"service-key";
+export const upstreamAuth=()=>upstreamAuthFor(gate.mode);
+export const protocolConfigFor=(mode,auth)=>({
+ url:upstream,
+ apiKey:upstreamAuthFor(mode)==="user-token"?auth?.[ACCESS_TOKEN]:serviceKey,
+ visitorCookieRef,
+});
 const send=(res,status,body,headers={})=>{
  res.writeHead(status,{"content-type":"application/json",...headers});
  res.end(JSON.stringify(body));
@@ -35,7 +42,7 @@ const readBody=req=>new Promise((resolve,reject)=>{
 const handle=async(req,res)=>{
  const {pathname}=new URL(req.url??"/","http://localhost");
  if(pathname==="/health"){
-  return send(res,200,{ok:true,tools:specs.map(tool=>tool.name),upstream,hasKey:Boolean(apiKey),auth:gate.mode});
+  return send(res,200,{ok:true,tools:specs.map(tool=>tool.name),upstream,hasKey:Boolean(serviceKey),auth:gate.mode,upstreamAuth:upstreamAuth()});
  }
  if(pathname===METADATA_PATH){
   if(req.method!=="GET"&&req.method!=="HEAD")return send(res,405,{error:"Method not allowed"},{allow:"GET, HEAD"});
@@ -45,6 +52,7 @@ const handle=async(req,res)=>{
  if(req.method!=="POST")return send(res,405,{error:"Method not allowed"},{allow:"POST"});
  const auth=await gate.authorize(req);
  if(!auth.ok)return deny(res,req,auth);
+ const config=protocolConfigFor(gate.mode,auth);
  const type=(req.headers["content-type"]??"").split(";")[0].trim().toLowerCase();
  if(type!=="application/json")return send(res,415,{error:"Content-Type must be application/json"});
  let body;
@@ -64,13 +72,20 @@ const handle=async(req,res)=>{
  if(!reply){res.writeHead(202);return res.end();}
  return send(res,200,reply);
 };
-const server=createServer((req,res)=>{
- handle(req,res).catch(error=>{
-  if(!res.headersSent)send(res,500,{error:"Internal error"});
-  else res.end();
-  console.error(`${req.method} ${req.url} failed: ${error.message}`);
+function main(){
+ if(!upstream){
+  console.error("STARTFUND_URL is required");
+  process.exit(1);
+ }
+ const server=createServer((req,res)=>{
+  handle(req,res).catch(error=>{
+   if(!res.headersSent)send(res,500,{error:"Internal error"});
+   else res.end();
+   console.error(`${req.method} ${req.url} failed: ${error.message}`);
+  });
  });
-});
-server.listen(port,host,()=>{
- console.log(`startfund mcp http listening on ${host}:${port} upstream=${upstream} hasKey=${Boolean(apiKey)} auth=${gate.mode}`);
-});
+ server.listen(port,host,()=>{
+  console.log(`startfund mcp http listening on ${host}:${port} upstream=${upstream} hasKey=${Boolean(serviceKey)} auth=${gate.mode} upstreamAuth=${upstreamAuth()}`);
+ });
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main();

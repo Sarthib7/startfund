@@ -3,6 +3,9 @@ import { BrandMark } from "./brand-mark";
 import { WaitlistForm } from "./waitlist-form";
 import { FundingLogo } from "./funding-logo";
 import { fundingBrands } from "./funding-brands";
+import { SkillCopy } from "./skill-copy";
+import { mcpEndpoint, skillUrl } from "./.well-known/_lib/discovery";
+import { remoteInstallConfig } from "./.well-known/_lib/skill";
 
 const productCards=[
  {title:"Source-backed discovery",body:"Scan grants, tenders, investors, corporate programs, and open-source funding paths. Every match keeps a link back to its source."},
@@ -10,7 +13,10 @@ const productCards=[
  {title:"Agent-ready monitoring",body:"Track opportunity changes through the API and MCP feed. Weekly digests keep the shortlist current without another manual search."},
 ];
 const lanes=["Grants","Tenders","Investors","Open-source funding","Startup credits"];
+// Readable in the page, copied as the compact form handlers expect.
+const prettyInstallConfig=JSON.stringify(JSON.parse(remoteInstallConfig),null,2);
 const featuredBrands=["sequoia","a16z","accel","yc","techstars","nlnet","sovereign-tech","nsf","vercel","github","aws","cognition"] as const;
+const agentTools=["search_funding","analyze_company","recommend","builder_bundle","funding_report","get_funding_updates"];
 
 export default function Landing(){
  return <div className="landing-shell">
@@ -28,6 +34,33 @@ export default function Landing(){
      <div className="coverage-heading"><div><p className="eyebrow">A WIDER FUNDING LANDSCAPE</p><h2 id="coverage-title">From your first credits to your next round.</h2></div><Link href="/catalog">Explore the catalog <span aria-hidden="true">↗</span></Link></div>
      <ul className="funding-brand-grid">{featuredBrands.map(key=>{const brand=fundingBrands[key];return <li key={key}><a href={brand.url} target="_blank" rel="noreferrer"><FundingLogo url={brand.url}/><span><strong>{brand.name}</strong><small>{brand.group}</small></span><span className="brand-link-arrow" aria-hidden="true">↗</span></a></li>;})}</ul>
      <p className="coverage-note">A selection of tracked organizations and program providers. Independent directory, not a partnership or endorsement.</p>
+    </section>
+    <section className="agent-access" aria-labelledby="agent-access-title">
+     <div className="agent-access-head">
+      <h2 id="agent-access-title">Use Startfund from your agent.</h2>
+      <p>One MCP endpoint. Your agent gets cited funding search, ranked recommendations and a full report with a source link on every row.</p>
+     </div>
+     <div className="agent-access-grid">
+      <div className="agent-access-install">
+       <pre className="agent-config"><code>{prettyInstallConfig}</code></pre>
+       <SkillCopy actions={[
+        {label:"Copy config",value:remoteInstallConfig,confirmation:"Install config copied."},
+        {label:"Copy skill",value:skillUrl,confirmation:"Skill URL copied."},
+       ]}/>
+       <dl className="agent-endpoints">
+        <div><dt>Endpoint</dt><dd><code>{mcpEndpoint}</code></dd></div>
+        <div><dt>Skill</dt><dd><code>{skillUrl}</code></dd></div>
+       </dl>
+      </div>
+      <div className="agent-access-aside">
+       <ol className="agent-flow">
+        <li><span>1</span><p>Add the server. The first call answers <code>401</code>.</p></li>
+        <li><span>2</span><p>Sign in to Startfund and approve the request.</p></li>
+        <li><span>3</span><p>Retry with the token and ask for a funding report.</p></li>
+       </ol>
+       <ul className="agent-tool-list" aria-label="Startfund MCP tools">{agentTools.map(tool=><li key={tool}>{tool}</li>)}</ul>
+      </div>
+     </div>
     </section>
     <div className="product-stage" id="product">
      <div className="product-frame" aria-label="Startfund product preview">

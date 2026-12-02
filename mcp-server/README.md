@@ -12,9 +12,10 @@ From the repo root:
 STARTFUND_URL=http://127.0.0.1:3100 node mcp-server/server.mjs
 ```
 
-`STARTFUND_URL` is required. `STARTFUND_API_KEY` is optional and only needed for
-Pro tools such as `get_funding_updates`. The port comes from `PORT`, then
-`MCP_PORT`, then `8080`.
+`STARTFUND_URL` is required. `STARTFUND_API_KEY` is optional and only needed in
+shared-secret and open modes, where it is the upstream credential. OAuth mode
+forwards the caller's bearer token instead, so no shared key is needed there.
+The port comes from `PORT`, then `MCP_PORT`, then `8080`.
 
 Smoke test:
 
@@ -36,7 +37,9 @@ environment, first match wins:
 3. Else: open mode. The endpoint stays public, exactly as before.
 
 `/health` reports the mode as `auth`: `"oauth"`, `"shared-secret"`, or `"open"`.
-It never echoes the shared secret or any issuer secret.
+It reports the upstream credential as `upstreamAuth`: `"user-token"` in OAuth
+mode and `"service-key"` in the other modes. It never echoes the shared secret,
+the caller token, or any issuer secret.
 
 ### OAuth resource server
 
@@ -55,13 +58,22 @@ It never echoes the shared secret or any issuer secret.
   of clock skew leeway, and checks the audience. `OAUTH_AUDIENCE` sets the
   expected audience. Without it, `aud` must contain the request's resource URL.
 - Tokens are never logged.
+- In OAuth mode the adapter calls the upstream API with the caller's own bearer
+  token, not a shared service key. The app verifies that token again (signature,
+  issuer, MCP resource audience, expiry, and `mcp:tools` when the token carries
+  scopes) and identifies the user from its `sub`, so no shared key is needed
+  (`lib/mcp-token.ts`, `lib/usage.ts`). `/health` shows `upstreamAuth:
+  "user-token"`.
+- In shared-secret and open modes the adapter keeps using `STARTFUND_API_KEY`
+  as the upstream credential, and `/health` shows `upstreamAuth: "service-key"`.
 
 ### Shared-secret mode
 
 Set `MCP_SHARED_SECRET` to a long random value, for example
 `openssl rand -hex 32`. Clients send it in `x-mcp-token`. This mode is for a
-private deployment or an interim rollout. It does not advertise an OAuth
-authorization server: the metadata document has an empty
+private deployment or an interim rollout. Upstream requests keep using
+`STARTFUND_API_KEY`; the shared secret is never forwarded. The mode does not
+advertise an OAuth authorization server: the metadata document has an empty
 `authorization_servers` array.
 
 ## WorkOS AuthKit setup (OAuth mode)
@@ -167,7 +179,7 @@ Build and run:
 docker build -t startfund-mcp mcp-server
 docker run --rm -p 8080:8080 \
   -e STARTFUND_URL=https://your-startfund-host \
-  -e STARTFUND_API_KEY=optional-pro-bearer-key \
+  -e STARTFUND_API_KEY=optional-shared-operator-key \
   startfund-mcp
 ```
 
@@ -186,7 +198,7 @@ Create a service from this repository, then:
 | Variable | Required | Notes |
 | --- | --- | --- |
 | `STARTFUND_URL` | yes | Public origin of the Startfund app, for example `https://startfund.app` |
-| `STARTFUND_API_KEY` | no | Pro bearer key. Store it as a secret. The key stays server-side and is never logged. |
+| `STARTFUND_API_KEY` | no | Shared operator key. Used for upstream requests in shared-secret and open modes. Not needed in OAuth mode, where the caller's token is forwarded. Store it as a secret. The key stays server-side and is never logged. |
 | `PORT` | no | Railway injects it. The server falls back to `MCP_PORT`, then `8080`. |
 | `OAUTH_ISSUER` | no | AuthKit issuer. Setting it turns on OAuth mode. |
 | `OAUTH_AUDIENCE` | no | Expected token audience. Store it as a plain variable. |
@@ -214,19 +226,22 @@ Streamable HTTP MCP client (Claude Desktop, Cursor, and similar):
 }
 ```
 
-Clients do not send the Startfund API key. The server attaches it to upstream
-requests. With `OAUTH_ISSUER` set, MCP clients discover AuthKit from the
-metadata endpoint and send a bearer token. With `MCP_SHARED_SECRET` set, the
-client must add `x-mcp-token`. With neither set the endpoint is open, so keep
-the URL private or put it behind your own gateway if the Pro key must be
-protected.
+Clients never send the Startfund operator key. In OAuth mode the adapter
+forwards the caller's own bearer token upstream, so the API identifies the user
+and no shared key is needed. With `OAUTH_ISSUER` set, MCP clients discover the
+authorization server from the metadata endpoint and send a bearer token. With
+`MCP_SHARED_SECRET` set, the client must add `x-mcp-token`, and the adapter
+keeps using `STARTFUND_API_KEY` upstream. With neither set the endpoint is open
+and also uses `STARTFUND_API_KEY` upstream, so keep the URL private or put it
+behind your own gateway.
 
 ## Endpoints
 
 - `POST /mcp`: one JSON-RPC message or a batch array. Returns `application/json`
   (never SSE). Notifications return `202` with no body. Requires the active auth
   credential when a mode is configured.
-- `GET /health`: `{ok, tools, upstream, hasKey, auth}`.
+- `GET /health`: `{ok, tools, upstream, hasKey, auth, upstreamAuth}`. `upstreamAuth`
+  is `"user-token"` in OAuth mode and `"service-key"` in the other modes.
 - `GET /.well-known/oauth-protected-resource`: RFC 9728 protected-resource
   metadata. Served in every mode.
 

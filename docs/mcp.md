@@ -1,10 +1,10 @@
 # Startfund MCP: client and auth guide
 
-Startfund exposes six MCP tools over two transports. The stdio bridge runs in a local checkout. The remote HTTP server runs on a private deployment.
+Startfund exposes six MCP tools over two transports. The stdio bridge runs in a local checkout. The remote HTTP server runs on the published Railway deployment and is protected by OAuth.
 
 Written against commit `542ab4e`. Every repo claim cites `path:line`. Behavior marked VERIFIED was run in this checkout on 2026-12-02. Deployment facts are marked REPORTED or UNVERIFIED.
 
-The remote URL is private. Do not publish it. `docs/agent-readiness.md:16-17` and `docs/agent-readiness.md:23` keep the MCP server URL out of the agent discovery files until OAuth works end to end. See [OAuth status](#oauth-status).
+The remote endpoint is published: `https://mcp-production-e2dfd411.up.railway.app/mcp`. It is protected by OAuth, and the discovery files name the same endpoint (`docs/agent-readiness.md:16-17`, `docs/agent-readiness.md:23`). See [OAuth status](#oauth-status).
 
 ## Tools
 
@@ -59,7 +59,7 @@ The stdio bridge has no MCP-layer auth. It is a local process, and the API key i
 
 ## Connect over HTTP
 
-The remote adapter is a separate HTTP server. It accepts one JSON-RPC message or a batch array on `POST /mcp` and answers with JSON (`mcp-server/server.mjs:44-65`). `STARTFUND_URL` is required, or the process exits (`mcp-server/server.mjs:5-9`). `STARTFUND_API_KEY` is optional and stays server-side. The port comes from `PORT`, then `MCP_PORT`, then `8080` (`mcp-server/server.mjs:10`).
+The remote adapter is a separate HTTP server. It accepts one JSON-RPC message or a batch array on `POST /mcp` and answers with JSON (`mcp-server/server.mjs:44-65`). `STARTFUND_URL` is required, or the process exits (`mcp-server/server.mjs`). `STARTFUND_API_KEY` is optional and stays server-side: it is the upstream credential in shared-secret and open modes, and OAuth mode forwards the caller's token instead. The port comes from `PORT`, then `MCP_PORT`, then `8080` (`mcp-server/server.mjs:7`).
 
 Exact host config:
 
@@ -68,15 +68,15 @@ Exact host config:
   "mcpServers": {
     "startfund": {
       "type": "http",
-      "url": "https://<private-mcp-host>/mcp"
+      "url": "https://mcp-production-e2dfd411.up.railway.app/mcp"
     }
   }
 }
 ```
 
-Ask the operator for the URL. It is not published here or in the agent discovery files (`docs/agent-readiness.md:16-17`).
+The endpoint is published here and in the agent discovery files (`docs/agent-readiness.md:16-17`).
 
-Clients do not send the Startfund API key. The server attaches its own `STARTFUND_API_KEY` to upstream requests (`mcp-server/server.mjs:13-14`, `scripts/mcp-protocol.mjs:42-43`, `mcp-server/README.md:217-218`). The only credential an HTTP client sends is the MCP-layer credential described in [Authentication](#authentication).
+Clients never send the Startfund operator key. In OAuth mode the adapter forwards the caller's own bearer token upstream, and the app identifies the user from it, so no shared key is needed (`mcp-server/server.mjs:18-21`, `lib/usage.ts:61-70`). In shared-secret and open modes the adapter attaches its own `STARTFUND_API_KEY` to upstream requests (`scripts/mcp-protocol.mjs:42-43`, `mcp-server/README.md`). The only credential an HTTP client sends to the adapter is the MCP-layer credential described in [Authentication](#authentication).
 
 Protocol notes for client authors:
 
@@ -99,9 +99,9 @@ There are two credential layers. Do not confuse them.
 | Layer | Applies to | Credential | Checked by |
 | --- | --- | --- | --- |
 | MCP gate | Remote HTTP adapter only | OAuth bearer JWT, shared secret, or nothing | `mcp-server/auth.mjs` |
-| Upstream API | Both transports | Bearer Startfund API key in `STARTFUND_API_KEY` | The Startfund app routes, behind `proxy.ts:36-40` |
+| Upstream API | Both transports | In OAuth mode, the caller's own MCP bearer token, forwarded by the adapter. In shared-secret and open modes, the operator key in `STARTFUND_API_KEY` | The Startfund app: `usageIdentity` in `lib/usage.ts` verifies the JWT or the API key (`lib/usage.ts:52-72`, `lib/mcp-token.ts:160-194`) |
 
-The stdio bridge has only the upstream layer. The HTTP adapter has both layers when its MCP gate is enabled. The upstream key lives in the client host environment for stdio, and in the remote server environment for HTTP. Clients never send the upstream key to the remote adapter (`mcp-server/README.md:217-218`).
+The stdio bridge has only the upstream layer, and it always uses the operator key. The HTTP adapter has both layers when its MCP gate is enabled. In OAuth mode the adapter forwards the caller's token, so the app identifies the user from its `sub` and no shared key is needed. In shared-secret and open modes the operator key lives in the adapter environment. Clients never send the operator key to the remote adapter.
 
 ### MCP gate modes and precedence
 
@@ -115,10 +115,10 @@ The gate builds one mode from environment variables at startup. First match wins
 
 `OAUTH_ISSUER` wins. `MCP_SHARED_SECRET` is read only when `OAUTH_ISSUER` is empty. It is not a fallback after a failed OAuth check (`mcp-server/auth.mjs:50-54`, `mcp-server/auth.mjs:158-171`, `mcp-server/README.md:141-142`). Clear `OAUTH_ISSUER` to switch to the shared secret.
 
-`GET /health` is public in every mode. It reports the mode as `auth` and never returns the key or the shared secret (`mcp-server/server.mjs:37-39`, `mcp-server/README.md:38-39`). Check it first when debugging:
+`GET /health` is public in every mode. It reports the mode as `auth`, the upstream credential as `upstreamAuth` (`"user-token"` in OAuth mode, `"service-key"` in shared-secret and open modes), and never returns the key, the shared secret, or a token (`mcp-server/server.mjs:44-46`, `mcp-server/README.md`). Check it first when debugging:
 
 ```sh
-curl -s https://<private-mcp-host>/health
+curl -s https://mcp-production-e2dfd411.up.railway.app/health
 ```
 
 ### OAuth mode
@@ -135,6 +135,8 @@ Set `OAUTH_ISSUER` to the authorization server issuer. The gate checks a bearer 
 | Audience | `aud` must contain the expected audience (`mcp-server/auth.mjs:151-152`). |
 
 The expected audience is `OAUTH_AUDIENCE` when set. Otherwise it is `MCP_RESOURCE_URL`, or the request origin plus `/mcp` when neither is set (`mcp-server/auth.mjs:53`, `mcp-server/auth.mjs:59-63`, `mcp-server/auth.mjs:168-169`).
+
+After the gate accepts a token, `POST /mcp` forwards that same bearer token to the upstream API (`mcp-server/server.mjs:18-21`, `mcp-server/server.mjs:55`). The raw token is attached to the gate result as a symbol field, so it is not part of the authorization body or metadata (`mcp-server/auth.mjs:6`, `mcp-server/auth.mjs:158-162`). The app verifies the token again in `usageIdentity` against the same issuer, the MCP resource audience, expiry, and the `mcp:tools` scope when present (`lib/mcp-token.ts:160-194`, `lib/usage.ts:61-70`), then identifies the caller as `account:<sub>` with the plan from the billing lookup. No shared operator key is involved in this mode.
 
 Key handling:
 
@@ -174,7 +176,7 @@ What the provider offers, per the committed tests:
 | Consent | `/consent` re-verifies the signed query before it grants anything | `lib/accounts.ts:165`, `app/consent/page.tsx:46-53`, `app/consent/actions.ts:9-19` |
 | Sign-in | Magic link at `/login`. Invite-only by default | `lib/accounts.ts:164`, `app/login/page.tsx:13-15`, `README.md:23`, `README.md:27` |
 
-The app also serves its own protected-resource metadata and RFC 8414 metadata. `proxy.ts:23-32` hands every `/.well-known/*` request to the auth handler. VERIFIED locally: `GET /.well-known/oauth-protected-resource` returns the configured resource and the issuer, and the RFC 8414 document is served at `/.well-known/oauth-authorization-server/api/auth`.
+The app also serves its own protected-resource metadata and RFC 8414 metadata. `proxy.ts:7-9` limits auth-handler delegation to `/.well-known/oauth-authorization-server*`, `/.well-known/openid-configuration`, and `/.well-known/oauth-protected-resource*`; every other `/.well-known/*` request falls through to its own public Next route (`proxy.ts:31-37`). VERIFIED locally: `GET /.well-known/oauth-protected-resource` returns the configured resource and the issuer, and the RFC 8414 document is served at `/.well-known/oauth-authorization-server/api/auth`.
 
 An MCP client does not need to hardcode those URLs. It reads them from discovery, as described next.
 
@@ -207,7 +209,7 @@ HTTP/1.1 401 Unauthorized
 www-authenticate: Bearer resource_metadata="http://127.0.0.1:8080/.well-known/oauth-protected-resource"
 ```
 
-The metadata document advertises no authorization server in this mode, because `authorization_servers` is empty when `OAUTH_ISSUER` is unset (`mcp-server/auth.mjs:181-186`). The secret does not rotate itself. Change the variable and restart to rotate it.
+The metadata document advertises no authorization server in this mode, because `authorization_servers` is empty when `OAUTH_ISSUER` is unset (`mcp-server/auth.mjs:181-186`). The secret does not rotate itself. Change the variable and restart to rotate it. Upstream requests keep using the adapter's `STARTFUND_API_KEY`; the shared secret is not forwarded (`mcp-server/server.mjs:18-21`).
 
 This mode needs a client that can add `x-mcp-token` to every request. Many clients only support a bearer token or an interactive OAuth flow. Use shared-secret mode as an interim step, not the long-term client path.
 
@@ -221,7 +223,7 @@ With neither `OAUTH_ISSUER` nor `MCP_SHARED_SECRET`, `POST /mcp` is public (`mcp
 
 ```json
 {
-  "resource": "https://<private-mcp-host>/mcp",
+  "resource": "https://mcp-production-e2dfd411.up.railway.app/mcp",
   "authorization_servers": ["https://<app-origin>/api/auth"],
   "bearer_methods_supported": ["header"],
   "scopes_supported": ["mcp:tools"]
@@ -245,7 +247,7 @@ Missing credential:
 ```text
 HTTP/1.1 401 Unauthorized
 content-type: application/json
-www-authenticate: Bearer resource_metadata="https://<private-mcp-host>/.well-known/oauth-protected-resource"
+www-authenticate: Bearer resource_metadata="https://mcp-production-e2dfd411.up.railway.app/.well-known/oauth-protected-resource"
 ```
 
 ```json
@@ -257,7 +259,7 @@ Rejected bearer token:
 ```text
 HTTP/1.1 401 Unauthorized
 content-type: application/json
-www-authenticate: Bearer resource_metadata="https://<private-mcp-host>/.well-known/oauth-protected-resource", error="invalid_token", error_description="Token expired"
+www-authenticate: Bearer resource_metadata="https://mcp-production-e2dfd411.up.railway.app/.well-known/oauth-protected-resource", error="invalid_token", error_description="Token expired"
 ```
 
 ```json
@@ -281,7 +283,7 @@ UNVERIFIED:
 - The full browser flow: authorize, sign in, consent, code exchange, then an access token accepted by a deployed MCP server. No test in this checkout covers the code exchange end to end.
 - Any production deployment of commit `542ab4e`. `HANDOFF.md:5` describes production at an older commit (`cc442e9`).
 
-Keep the remote URL private until the full browser flow is verified against the deployment.
+The endpoint is published. The full browser flow stays UNVERIFIED as listed above, so report an OAuth failure instead of working around it.
 
 ## Local development
 
@@ -330,7 +332,7 @@ A request with no `x-mcp-token` returns the `401` shown in [401 challenge shape]
 | Tool result has `isError: true` and text such as `Authentication required.` | `proxy.ts:36-40`, `scripts/mcp-protocol.mjs:51-56` | Upstream `STARTFUND_URL` points at an app that rejects the request | Confirm `STARTFUND_URL` is the app origin and that the key is valid there. |
 | Tool result has `isError: true` with a validation message such as `Check the company or profile details.` | `app/api/assistant/route.ts:16-17` | Tool arguments do not match the schema | Read `inputSchema` from `tools/list` and resend valid arguments. |
 | Tool result has `isError: true` after about 30 seconds | `scripts/mcp-protocol.mjs:47` | Upstream is slow or unreachable. The fetch has a 30 second timeout | Check `/health` for `upstream`, then request that origin from the adapter host. |
-| Connection refused, or no reply at all | `mcp-server/server.mjs:10`, `mcp-server/server.mjs:74-76` | Server is not running, the port is wrong, or the URL is stale or private | Start the adapter. Check `/health` on the expected port. Default is 8080. |
+| Connection refused, or no reply at all | `mcp-server/server.mjs:10`, `mcp-server/server.mjs:74-76` | Server is not running, the port is wrong, or the URL is stale | Start the adapter. Check `/health` on the expected port. Default is 8080. |
 | `405`, `415`, `413`, or `404` | `mcp-server/server.mjs:12`, `mcp-server/server.mjs:21-34`, `mcp-server/server.mjs:40-45` | Wrong method (`GET /mcp`), wrong `content-type`, body over 1 MiB, or wrong path | Use `POST /mcp` with `content-type: application/json`, a body under 1 MiB, and the exact `/mcp` path. |
 
 ## What is not implemented
@@ -360,4 +362,4 @@ Production facts, kept separate from repo facts:
 - REPORTED: production served commit `cc442e9` when `HANDOFF.md` was written (`HANDOFF.md:5`). That is older than the OAuth provider commit in this checkout (`542ab4e`).
 - UNVERIFIED: the current Railway environment variables and the deployed tool count. The repo only defines what the code reads (`mcp-server/server.mjs:5-15`).
 
-The only host reference in source is the fallback resource URL at `lib/accounts.ts:20`, with the same host as a test fixture at `tests/oauth-as.test.ts:9`. Do not publish it. Treat the remote URL as private until the browser OAuth flow passes against the deployment, as `docs/agent-readiness.md:16-17` requires.
+The deployed endpoint is `https://mcp-production-e2dfd411.up.railway.app/mcp`, published in `app/.well-known/_lib/discovery.ts:7` and in the discovery documents (`docs/agent-readiness.md:16-17`). The same host appears in the fallback resource URL at `lib/accounts.ts:20` and in the test fixture at `tests/oauth-as.test.ts:9`.

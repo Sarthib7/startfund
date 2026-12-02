@@ -1,6 +1,9 @@
 import { createHash, createPublicKey, timingSafeEqual, verify } from "node:crypto";
 
 export const METADATA_PATH="/.well-known/oauth-protected-resource";
+// The verified bearer token is handed to the HTTP adapter on the authorization
+// result. A symbol keeps it out of every JSON response and log line.
+export const ACCESS_TOKEN=Symbol("mcpAccessToken");
 
 const DISCOVERY_PATH="/.well-known/openid-configuration";
 const KEY_TTL_MS=10*60*1000;
@@ -152,7 +155,11 @@ export function createAuthGate(env=process.env,options={}){
   if(!audiences.includes(expectedAudience))throw new Error("Wrong token audience");
   return payload;
  };
- const allow=payload=>({ok:true,error:undefined,description:undefined,message:undefined,payload});
+ const allow=(payload,token)=>{
+  const result={ok:true,error:undefined,description:undefined,message:undefined,payload};
+  if(token!==undefined)result[ACCESS_TOKEN]=token;
+  return result;
+ };
  const missing=()=>({ok:false,error:undefined,description:undefined,message:"Unauthorized",payload:undefined});
  const invalid=description=>({ok:false,error:"invalid_token",description,message:"Invalid token",payload:undefined});
  const authorize=async req=>{
@@ -167,7 +174,7 @@ export function createAuthGate(env=process.env,options={}){
   if(!match)return missing();
   const expected=audience??resourceUrl(req);
   if(!expected)return invalid("Unresolvable resource URL");
-  try{return allow(await verifyJwt(match[1],expected));}
+  try{return allow(await verifyJwt(match[1],expected),match[1]);}
   catch(error){return invalid(shortReason(error));}
  };
  const challenge=(req,result)=>{
