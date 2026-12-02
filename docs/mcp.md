@@ -1,8 +1,8 @@
 # Startfund MCP: client and auth guide
 
-Startfund exposes six MCP tools over two transports. The stdio bridge runs in a local checkout. The remote HTTP server runs in a Railway container behind the app gateway. The public entrypoint is the app domain, and it is protected by OAuth.
+Startfund exposes six public MCP tools and three operator-only tools over two transports. The stdio bridge runs in a local checkout. The remote HTTP server runs in a Railway container behind the app gateway. The public entrypoint is the app domain, and it is protected by OAuth.
 
-Written against `origin/main` at `52cedae` on 2026-12-02. Every repo claim cites `path:line`. Line references were re-checked against that commit on 2026-12-02. Behavior marked VERIFIED was recorded in this checkout on 2026-12-02; the MCP protocol, auth, and OAuth test subset was re-run for this correction (25 pass, 0 fail). Deployment facts are marked REPORTED or UNVERIFIED.
+Written against `origin/main` at `bef4245` on 2026-12-02. Every repo claim cites `path:line`. Line references were re-checked against that commit on 2026-12-02. Behavior marked VERIFIED was recorded in this checkout on 2026-12-02; the MCP protocol, auth, and OAuth test subset was re-run for this correction (25 pass, 0 fail). Deployment facts are marked REPORTED or UNVERIFIED.
 
 The remote endpoint is published at the app domain: `https://startfund.ironvale.llc/mcp`. The app serves that path as a gateway and forwards each request to the Railway container. OAuth protects it, and the discovery files name the same public endpoint (`app/.well-known/_lib/discovery.ts:8`). See [OAuth status](#oauth-status) and [The public gateway](#the-public-gateway).
 
@@ -21,11 +21,19 @@ The server advertises six tools (`scripts/mcp-protocol.mjs:13-19`, confirmed by 
 
 For the question "what funding fits this project", call `recommend` with a confirmed profile. It ranks opportunities and returns a project funding check (`scripts/mcp-protocol.mjs:15`). If you need the cited report with published amounts, per-currency ranges, totals, and sources, call `funding_report` next (`scripts/mcp-protocol.mjs:10`). If you only have a company URL, call `analyze_company` first. `get_funding_updates` requires a Pro bearer credential (`scripts/mcp-protocol.mjs:4`).
 
-The tool schemas are the `inputSchema` values returned by `tools/list` (`scripts/mcp-protocol.mjs:32`). A successful tool call puts the upstream JSON in `result.content[0].text` as a string (`scripts/mcp-protocol.mjs:55`). A failed tool call returns HTTP 200 with `result.isError: true` and the error text in `result.content[0].text` (`scripts/mcp-protocol.mjs:56`).
+The tool schemas are the `inputSchema` values returned by `tools/list` (`scripts/mcp-protocol.mjs:27-34`). A successful tool call puts the upstream JSON in `result.content[0].text` as a string (`scripts/mcp-protocol.mjs:80`). A failed tool call returns HTTP 200 with `result.isError: true` and the error text in `result.content[0].text` (`scripts/mcp-protocol.mjs:105`).
 
-`README.md:118` still says five tools, because that section predates `funding_report`. `HANDOFF.md` now says six. The code and the test above say six.
+The server advertises nine tools: the six public ones above, and three that only an operator can use. `tools/list` returns all nine (`scripts/mcp-protocol.mjs:27-34`).
 
-An unmerged change adds three operator-only tools (`admin_create_invites`, `admin_list_applications`, `admin_whitelist_candidate`) and an `admin` gate mode selected by `MCP_ADMIN_TOKEN`. That change is not on `origin/main` at `52cedae`, so this guide does not cover it.
+| Operator-only tool | What it does | Upstream call |
+| --- | --- | --- |
+| `admin_create_invites` | Mint 1 to 10 one-time invite codes | `POST /api/admin/invites` |
+| `admin_list_applications` | Read the waitlist with each entry's applied flag | `GET /api/admin/waitlist` |
+| `admin_whitelist_candidate` | Invite one candidate and email the code when mail is configured | `POST /api/admin/whitelist` |
+
+They require the admin bearer from `MCP_ADMIN_TOKEN`, which the server forwards upstream (`scripts/mcp-protocol.mjs:85`). A normal user token reaches the admin route and gets a `404` (`app/api/admin/whitelist/route.ts:24`). Setup and call examples are in [docs/admin-via-mcp.md](admin-via-mcp.md).
+
+`HANDOFF.md:17` still says five tools. That predates `funding_report` and the operator tools. `README.md` is current.
 
 ## Connect over stdio
 
@@ -107,17 +115,20 @@ The stdio bridge has only the upstream layer, and it always uses the operator ke
 
 ### MCP gate modes and precedence
 
-The gate builds one mode from environment variables at startup. First match wins (`mcp-server/auth.mjs:53-58`):
+The gate builds one mode from environment variables at startup. The precedence is OAuth token, then admin token, then shared secret, then open (`mcp-server/auth.mjs:62`):
 
 | Order | Condition | Mode | Credential | Empty `authorization_servers`? |
 | --- | --- | --- | --- | --- |
-| 1 | `OAUTH_ISSUER` is set | `oauth` | `Authorization: Bearer <jwt>` | No |
-| 2 | `OAUTH_ISSUER` is unset and `MCP_SHARED_SECRET` is set | `shared-secret` | `x-mcp-token: <secret>` | Yes |
-| 3 | Both are unset | `open` | None | Yes |
+| 1 | `OAUTH_ISSUER` is set | `oauth` | `Authorization: Bearer <jwt>`, or the admin bearer | No |
+| 2 | `OAUTH_ISSUER` unset and `MCP_ADMIN_TOKEN` set | `admin` | `Authorization: Bearer <admin token>` | Yes |
+| 3 | Both unset and `MCP_SHARED_SECRET` set | `shared-secret` | `x-mcp-token: <secret>` | Yes |
+| 4 | All three unset | `open` | None | Yes |
 
-`OAUTH_ISSUER` wins. `MCP_SHARED_SECRET` is read only when `OAUTH_ISSUER` is empty. It is not a fallback after a failed OAuth check (`mcp-server/auth.mjs:53-58`, `mcp-server/auth.mjs:171-185`, `mcp-server/README.md:153-154`). Clear `OAUTH_ISSUER` to switch to the shared secret.
+A JWT is checked first. The admin bearer is accepted only after a failed JWT check (`mcp-server/auth.mjs:176`, `mcp-server/auth.mjs:195-199`). The shared secret is read only when both `OAUTH_ISSUER` and `MCP_ADMIN_TOKEN` are unset (`mcp-server/auth.mjs:62`), so it is not a fallback after a failed check of either.
 
-`GET /health` is public in every mode. It reports the mode as `auth`, the upstream credential as `upstreamAuth` (`"user-token"` in OAuth mode, `"service-key"` in shared-secret and open modes), and never returns the key, the shared secret, or a token (`mcp-server/server.mjs:44-46`, `mcp-server/README.md`). Check it first when debugging:
+In `admin` mode the token is compared in constant time (`mcp-server/auth.mjs:26-31`) and forwarded upstream. Set it to the same value as `RADAR_ADMIN_TOKEN`, which the admin routes verify (`lib/admin.ts:3-7`). An admin bearer over MCP can mint invites, read applications, and email a candidate, so keep it out of shared clients. See [docs/admin-via-mcp.md](admin-via-mcp.md).
+
+`GET /health` is public in every mode. It reports the mode as `auth`, whether an admin bearer is configured as `adminAuth` (`mcp-server/auth.mjs:216`), and the upstream credential as `upstreamAuth` (`"user-token"` in `oauth` and `admin` modes, `"service-key"` in shared-secret and open modes), and never returns the key, the shared secret, or a token (`mcp-server/server.mjs:44-46`, `mcp-server/README.md`). Check it first when debugging:
 
 ```sh
 curl -s https://mcp-production-e2dfd411.up.railway.app/health
@@ -318,7 +329,7 @@ Checks, all VERIFIED against the local adapter:
 
 ```sh
 curl -s http://127.0.0.1:8080/health
-# {"ok":true,"tools":["search_funding","analyze_company","recommend","builder_bundle","funding_report","get_funding_updates"],"upstream":"http://127.0.0.1:3100","hasKey":false,"auth":"open"}
+# {"ok":true,"tools":["search_funding","analyze_company","recommend","builder_bundle","funding_report","get_funding_updates","admin_create_invites","admin_list_applications","admin_whitelist_candidate"],"upstream":"http://127.0.0.1:3100","hasKey":false,"auth":"open","adminAuth":false,"upstreamAuth":"service-key"}
 
 curl -s http://127.0.0.1:8080/.well-known/oauth-protected-resource
 # {"resource":"http://127.0.0.1:8080/mcp","authorization_servers":[],"bearer_methods_supported":["header"],"scopes_supported":["mcp:tools"]}
