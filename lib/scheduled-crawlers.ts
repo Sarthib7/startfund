@@ -5,7 +5,7 @@ import {evidenceObservationWrite,evidenceSourceWrite} from "./evidence-ingest";
 import {CrawlDenied,publicCrawler,retryAt} from "./public-crawler";
 import {researchRights,researchSources,type ResearchSource} from "./research-sources";
 import {submitEvidenceCandidate} from "./suggestions";
-import {reader,SourceHttpError,type Reader} from "./transport";
+import {reader,SourceHttpError,type Reader,type Snapshot} from "./transport";
 
 const day=86400000, leaseMs=120000, parserVersion="crawl-v1";
 const html={headers:{accept:"text/html"}};
@@ -26,9 +26,16 @@ async function crawl(source:Source,budget:number,work:Work,runtime:Runtime={}){
   // Another worker may have completed this source between the due check and lease acquisition.
   const [latest]=await store.all("SELECT next_run,watermark FROM crawler_state WHERE source=?",source.name);
   if(Number(latest?.next_run)>started)return "not_due";
-  const contact=process.env.RADAR_SOURCE_CONTACT;
-  const read=publicCrawler(reader({contact,fetch:runtime.fetch,maxBytes:1024*1024}),{origin,contact,now,wait:runtime.wait,fetchRobots:runtime.fetch,requestBudget:budget});
-  const at=new Date(started).toISOString();
+  const contact=process.env.RADAR_SOURCE_CONTACT, at=new Date(started).toISOString();
+  const read=publicCrawler(reader({contact,fetch:runtime.fetch,maxBytes:1024*1024,
+   async lookUp(url){return (await store.all("SELECT url,body,etag,modified FROM raw_snapshots WHERE source=? AND url=? ORDER BY id DESC LIMIT 1",source.name,url))[0] as Snapshot|undefined;},
+   async capture(s){
+    await store.batch([
+     {sql:"INSERT INTO raw_snapshots (source,url,fetched,rights,body,etag,modified) VALUES (?,?,?,?,?,?,?)",args:[source.name,s.url,at,source.rights,s.body,s.etag,s.modified]},
+     {sql:"DELETE FROM raw_snapshots WHERE source=? AND fetched<?",args:[source.name,new Date(Date.parse(at)-14*86400000).toISOString()]},
+    ]);
+   },
+  }),{origin,contact,now,wait:runtime.wait,fetchRobots:runtime.fetch,requestBudget:budget});
   const watermark=await work(read,at,typeof latest?.watermark==="string"?latest.watermark:null,token);
   await store.run("INSERT INTO crawler_state VALUES (?,?,?,?) ON CONFLICT(source) DO UPDATE SET next_run=excluded.next_run,last_success=excluded.last_success,watermark=excluded.watermark",
    source.name,started+day-60000,started,watermark);
@@ -48,6 +55,9 @@ async function crawl(source:Source,budget:number,work:Work,runtime:Runtime={}){
 function sourceWrite(source:Source){
  return evidenceSourceWrite(source.name,[source.market==="UK"?"GB":source.market],source.authoritative,parserVersion,source.rights);
 }
+function seenWrite(source:string,url:string,at:string):Statement{
+ return {sql:"INSERT INTO crawl_links VALUES (?,?,?,?) ON CONFLICT(source,url) DO UPDATE SET last_seen=excluded.last_seen",args:[source,url,at,at]};
+}
 export async function crawlKnownSource(name:ResearchSource,runtime?:Runtime){
  const adapter=researchSources[name];
  const source={name,url:adapter.url,market:adapter.market,rights:researchRights[name],authoritative:true};
@@ -66,27 +76,27 @@ export async function crawlDiscoverySource(source:DiscoverySource,runtime?:Runti
   const accept=source.format==="feed"?"application/rss+xml":source.format==="sitemap"?"application/xml":"text/html";
   const body=String(await read(source.url,{headers:{accept}}));
   const links=discoveryLinks(source,body,at);
-  const start=links.findIndex(link=>!watermark||link.url>watermark);
-  const queue=links.slice(start<0?0:start,(start<0?0:start)+2);
   const store=await db();
+  const seen=new Set((await store.all("SELECT url FROM crawl_links WHERE source=?",source.name)).map(row=>String(row.url)));
+  const queue=links.filter(link=>!seen.has(link.url)).slice(0,2);
  await store.batch([sourceWrite(source)]);
   for(const link of queue){
    let detail:string;
    try{detail=String(await read(link.url,html));}
    catch(error){
-    if(error instanceof CrawlDenied||error instanceof SourceHttpError&&[404,410].includes(error.status))continue;
+    if(error instanceof CrawlDenied||error instanceof SourceHttpError&&[404,410].includes(error.status)){await store.batch([seenWrite(source.name,link.url,at)]);continue;}
     throw error;
    }
    const candidate=discoveryCandidate(source,link,detail,at);
-   if(!candidate)continue;
+   if(!candidate){await store.batch([seenWrite(source.name,link.url,at)]);continue;}
    const id="discovery-"+createHash("sha256").update(link.url.replace(/\/$/,"")).digest("hex").slice(0,32);
    const {fetchedAt,...material}=candidate.item;
    await store.batch([evidenceObservationWrite({source:source.name,id,url:link.url,observed:material.postedAt??null,fetchedAt,
-    rights:source.rights,version:parserVersion,run,material:{...material,id}})]);
+    rights:source.rights,version:parserVersion,run,material:{...material,id}}),seenWrite(source.name,link.url,at)]);
    const [observation]=await store.all("SELECT seq FROM evidence_observations WHERE source=? AND record_id=? ORDER BY seq DESC LIMIT 1",source.name,id);
    if(observation)await submitEvidenceCandidate(Number(observation.seq),candidate.autoApprove,true);
   }
-  return queue.at(-1)?.url??null;
+  return queue.reduce<string|null>((max,link)=>!max||link.url>max?link.url:max,watermark);
  },runtime);
 }
 
