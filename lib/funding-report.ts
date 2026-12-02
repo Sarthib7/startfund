@@ -1,0 +1,269 @@
+import { catalogRegions, type CatalogInput } from "./catalog-input";
+import { kinds, type Opportunity, type Profile } from "./domain";
+import { factSources } from "./facts";
+import { projectFunders } from "./funders";
+import { projectCheck, projectDisclaimer } from "./project-check";
+import { sources } from "./sources";
+import { catalog, completedRadar } from "./store";
+
+// One report capability behind the site, the agent tools and the MCP bridge.
+// The report only quotes amounts that a source publishes. It never adds, converts
+// or estimates them, and a missing amount stays null with the range basis saying
+// which sources did publish a figure. Ranked matches and range logic come from
+// projectCheck; opportunity and evidence collection comes from catalog and the
+// cached radar scan.
+
+export type ReportAmount = {
+  currency: string;
+  low: number | null;
+  high: number;
+  url: string;
+  note: string;
+};
+
+export type ReportMatch = {
+  id: string;
+  title: string;
+  source: string;
+  url: string;
+  kind: string;
+  score: number;
+  amount: ReportAmount | null;
+  reason: string;
+};
+
+export type ReportRange = {
+  currency: string;
+  low: number | null;
+  high: number;
+  sampleSize: number;
+  confidence: "Low" | "Moderate";
+  basis: string;
+};
+
+export type ReportRoute = {
+  id: string;
+  label: string;
+  matches: ReportMatch[];
+  ranges: ReportRange[];
+};
+
+export type ReportCitation = {
+  title: string;
+  url: string;
+  source: string;
+  observedAt?: string;
+};
+
+export type FundingReport = {
+  generatedAt: string;
+  profile: { stage: string; sector: string; region: string };
+  routes: ReportRoute[];
+  totals: { publishedHighByCurrency: Record<string, number>; matched: number; locked?: number };
+  coverage: { sourcesConsulted: string[]; warnings: string[]; stale: boolean };
+  citations: ReportCitation[];
+  disclaimer: string;
+};
+
+export type FundingReportInput = {
+  profile: Profile;
+  query?: string;
+  kind?: string;
+  region?: string;
+};
+
+export const reportDisclaimer = `${projectDisclaimer} Totals show the highest published amount per currency; amounts are never added or converted, and a missing amount stays null.`;
+
+const radarFreshMs = 5 * 60 * 1000;
+
+const httpsUrl = (value: string) => {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+};
+
+const sourceOf = (
+  id: string,
+  url: string,
+  sourcesById: Map<string, string>,
+  funderIds: Set<string>,
+  funderUrls: Set<string>,
+) => sourcesById.get(id) ?? (funderIds.has(id) || funderUrls.has(url) ? "Funder directory" : "Startfund catalog");
+
+export async function fundingReport(
+  input: FundingReportInput,
+  now = Date.now(),
+): Promise<FundingReport> {
+  const { profile } = input;
+  const query = input.query?.trim() || undefined;
+  const kind = kinds.find((value) => value === input.kind);
+  const region = catalogRegions.find((value) => value === input.region);
+  const filters: CatalogInput = {
+    ...(query ? { q: query } : {}),
+    ...(kind ? { kind } : {}),
+    ...(region ? { region } : {}),
+    limit: 60,
+  };
+  const [found, radar, funders] = await Promise.all([
+    catalog(filters),
+    completedRadar(profile, "report"),
+    projectFunders(),
+  ]);
+
+  const warnings = [...new Set([...found.warnings, ...radar.warnings])];
+  if (input.kind && !kind) warnings.push(`Ignored unknown kind filter "${input.kind}".`);
+  if (input.region && !region) warnings.push(`Ignored unknown region filter "${input.region}".`);
+
+  const available = new Map<string, Opportunity>();
+  for (const row of [...found.opportunities, ...radar.matches]) {
+    if (!available.has(row.id)) available.set(row.id, row);
+  }
+  const opportunities = [...available.values()];
+  const check = projectCheck(profile, opportunities, funders, now);
+
+  const sourcesById = new Map(opportunities.map((row) => [row.id, row.source]));
+  const observedByUrl = new Map<string, string>();
+  for (const row of opportunities) {
+    const observed = row.postedAt ?? row.fetchedAt;
+    if (observed && !observedByUrl.has(row.url)) observedByUrl.set(row.url, observed);
+  }
+  const funderIds = new Set(funders.map((funder) => funder.id));
+  const funderUrls = new Set(funders.map((funder) => funder.url));
+  for (const funder of funders) {
+    const observed = funder.fetchedAt || funder.checkedAt;
+    if (observed && !observedByUrl.has(funder.url)) observedByUrl.set(funder.url, observed);
+  }
+
+  const routes: ReportRoute[] = check.routes.map((route) => ({
+    id: route.id,
+    label: route.label,
+    matches: route.matches.map((match) => ({
+      id: match.id,
+      title: match.name,
+      source: sourceOf(match.id, match.url, sourcesById, funderIds, funderUrls),
+      url: match.url,
+      kind: match.kind,
+      score: match.score,
+      amount: match.amount
+        ? { currency: match.amount.currency, low: match.amount.low, high: match.amount.high, url: match.amount.url, note: match.amount.note }
+        : null,
+      reason: match.reason,
+    })),
+    ranges: route.ranges.map((range) => ({ ...range })),
+  }));
+
+  const citations: ReportCitation[] = [];
+  const cited = new Set<string>();
+  const cite = (title: string, url: string, source: string) => {
+    const safe = httpsUrl(url);
+    if (!safe || cited.has(safe)) return;
+    cited.add(safe);
+    const observedAt = observedByUrl.get(url) ?? (safe === url ? undefined : observedByUrl.get(safe));
+    citations.push({ title, url: safe, source, ...(observedAt ? { observedAt } : {}) });
+  };
+  for (const route of routes) for (const match of route.matches) cite(match.title, match.url, match.source);
+  for (const fact of radar.evidence ?? []) cite(fact.title, fact.url, fact.source);
+
+  const publishedHighByCurrency: Record<string, number> = {};
+  for (const route of routes) {
+    for (const match of route.matches) {
+      if (!match.amount) continue;
+      const { currency, high } = match.amount;
+      publishedHighByCurrency[currency] = Math.max(publishedHighByCurrency[currency] ?? 0, high);
+    }
+  }
+  const matched = routes.reduce((total, route) => total + route.matches.length, 0);
+  const scannedAt = Date.parse(radar.scannedAt);
+  const stale =
+    !Number.isFinite(scannedAt) ||
+    now - scannedAt > radarFreshMs ||
+    warnings.some((warning) => /cached|unavailable|busy|stale/i.test(warning));
+
+  return {
+    generatedAt: new Date(now).toISOString(),
+    profile: { stage: profile.stage, sector: profile.sector, region: check.fit.region },
+    routes,
+    totals: { publishedHighByCurrency, matched },
+    coverage: {
+      sourcesConsulted: [...new Set([...Object.keys(sources), ...Object.keys(factSources), "Funder directory"])],
+      warnings,
+      stale,
+    },
+    citations,
+    disclaimer: reportDisclaimer,
+  };
+}
+
+const number = (value: number) => new Intl.NumberFormat("en", { maximumFractionDigits: 0 }).format(value);
+
+const amountLabel = (amount: ReportAmount) => {
+  if (amount.low === null) return `${amount.currency} ${number(amount.high)} published high`;
+  if (amount.low === amount.high) return `${amount.currency} ${number(amount.high)} published`;
+  return `${amount.currency} ${number(amount.low)} to ${number(amount.high)} published range`;
+};
+
+const rangeLabel = (range: ReportRange) => {
+  const floor = range.low === null ? "unknown floor" : number(range.low);
+  return `${range.currency} ${floor} to ${number(range.high)} from ${range.sampleSize} ${
+    range.sampleSize === 1 ? "source" : "sources"
+  }, ${range.confidence.toLowerCase()} confidence. ${range.basis}`;
+};
+
+export function renderReportMarkdown(report: FundingReport): string {
+  const lines: string[] = [
+    "# Funding report",
+    "",
+    `Generated ${report.generatedAt}. Stage: ${report.profile.stage}. Sector: ${report.profile.sector}. Region: ${report.profile.region}.`,
+    "",
+    `> ${report.disclaimer}`,
+    "",
+  ];
+  for (const route of report.routes) {
+    lines.push(`## ${route.label}`, "");
+    if (!route.matches.length) lines.push("No shortlisted source for this route.", "");
+    for (const match of route.matches) {
+      const amount = match.amount ? amountLabel(match.amount) : "no published amount";
+      lines.push(`- [${match.title}](${match.url}): ${match.kind}, ${match.source}, score ${match.score}, ${amount}.`);
+      lines.push(`  - ${match.reason}`);
+    }
+    if (route.matches.length) lines.push("");
+    for (const range of route.ranges) lines.push(`- Published range: ${rangeLabel(range)}`);
+    if (route.ranges.length) lines.push("");
+  }
+  const currencies = Object.entries(report.totals.publishedHighByCurrency);
+  lines.push(
+    "## Totals",
+    "",
+    `${report.totals.matched} matched ${report.totals.matched === 1 ? "source" : "sources"}.`,
+    currencies.length
+      ? `Highest published amount per currency (not additive): ${currencies
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([currency, high]) => `${currency} ${number(high)}`)
+          .join(", ")}.`
+      : "No matched source published an amount; the ranges above state why.",
+    "",
+    "## Coverage",
+    "",
+    `Sources consulted: ${report.coverage.sourcesConsulted.join(", ")}.`,
+    `Data stale: ${report.coverage.stale ? "yes" : "no"}.`,
+    ...(report.coverage.warnings.length
+      ? ["Warnings:", ...report.coverage.warnings.map((warning) => `- ${warning}`)]
+      : ["No source warnings reported."]),
+    "",
+    "## Citations",
+    "",
+    ...(report.citations.length
+      ? report.citations.map(
+          (citation) =>
+            `- [${citation.title}](${citation.url}): ${citation.source}${
+              citation.observedAt ? `, observed ${citation.observedAt}` : ""
+            }`,
+        )
+      : ["No citation passed the HTTPS check."]),
+    "",
+  );
+  return lines.join("\n");
+}

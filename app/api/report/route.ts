@@ -1,0 +1,23 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { kinds, profileSchema } from "../../../lib/domain";
+import { fundingReport, renderReportMarkdown } from "../../../lib/funding-report";
+import { withUsage } from "../../../lib/usage";
+
+const body = z.object({
+  profile: profileSchema,
+  query: z.string().trim().max(160).optional(),
+  kind: z.enum(kinds).optional(),
+  region: z.string().length(2).optional(),
+});
+
+export async function POST(request: Request) {
+  if (request.headers.get("sec-fetch-site") === "cross-site" || !request.headers.get("content-type")?.startsWith("application/json"))
+    return NextResponse.json({ error: "Invalid request" }, { status: 403 });
+  const input = body.safeParse(await request.json().catch(() => null));
+  if (!input.success) return NextResponse.json({ error: "Check the funding report profile." }, { status: 400 });
+  return withUsage(request, "assistant", "report", async () => {
+    const report = await fundingReport(input.data);
+    return NextResponse.json({ report, markdown: renderReportMarkdown(report) }, { headers: { "Cache-Control": "no-store" } });
+  });
+}
