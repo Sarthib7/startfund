@@ -7,7 +7,9 @@ import {createClient} from "@libsql/client";
 import {db} from "../lib/database";
 import {demo,type Opportunity} from "../lib/domain";
 import {eligibleFunding,embeddingDimensions,hybridFunding} from "../lib/funding-hybrid";
+import {activeFundingRanking,rankFundingProfile,rankFundingSearch} from "../lib/funding-ranking";
 import {directoryDoc,fundingAliases,fundingCorpus,fundingDirectoryCandidates,fundingTrackRecords,fundingVectorSearch,opportunityDoc,refreshFundingVectors} from "../lib/funding-vector-store";
+import {GET as getRanking,POST as postRanking} from "../app/api/admin/funding-ranking/route";
 import {projectFunders} from "../lib/funders";
 import {openLocalFundingVectors} from "../scripts/funding-vector-client";
 
@@ -97,4 +99,53 @@ test("native libSQL index uses changed text hashes, removes missing documents, a
   await refreshFundingVectors(store,[],embed);
   assert.equal((await fundingVectorSearch(store,vector,[changed])).size,0);
  }finally{client.close();}
+});
+
+test("the WASM corpus is isolated from the operator index and empty or failed retrieval falls back",async()=>{
+ const client=createClient({url:":memory:"});
+ const store={
+  all:async(sql:string,...args:(string|number|null)[])=>/FROM (evidence|usage_settings)/.test(sql)?[]:(await client.execute({sql,args})).rows,
+  run:async(sql:string,...args:(string|number|null)[])=>(await client.execute({sql,args})).rowsAffected,
+ };
+ const vector=Array.from({length:embeddingDimensions},(_,i)=>i===0?1:0);
+ const encode=async()=>vector;
+ const restricted={...grant,id:"restricted",region:"DE" as const};
+ const alternative={...grant,id:"alternative",title:"Industrial decarbonization"};
+ const baseline=[grant], items=[grant,alternative,restricted];
+ const fail=async()=>{throw new Error("Encoder unavailable");};
+ try{
+  await refreshFundingVectors(store,[opportunityDoc(grant)],async()=>[vector]);
+  assert.equal(await activeFundingRanking(store),"baseline");
+  await refreshFundingVectors(store,[opportunityDoc(alternative),opportunityDoc(restricted)],async()=>[vector,vector],250,"wasm");
+  assert.equal(await activeFundingRanking(store),"hybrid");
+  assert.equal((await fundingVectorSearch(store,vector,[opportunityDoc(grant)])).get("catalog:grant"),1);
+  assert.deepEqual((await rankFundingProfile(store,[alternative,restricted],[],profile,now,encode))?.map(o=>o.id),["alternative"]);
+  assert.equal(await rankFundingProfile(store,items,[],profile,now,fail),null);
+  assert.equal(await rankFundingSearch(store,items,baseline,"energy efficiency",new Date(now).toISOString(),fail),baseline);
+  assert.deepEqual((await rankFundingSearch(store,[grant,alternative],baseline,"energy efficiency",new Date(now).toISOString(),encode)).map(o=>o.id),["grant","alternative"]);
+  assert.equal(await activeFundingRanking({...store,all:async(sql,...args)=>sql.includes("usage_settings")?[{value:"baseline"}]:store.all(sql,...args)}),"baseline");
+  await refreshFundingVectors(store,[],async()=>[],250,"wasm");
+  assert.equal(await activeFundingRanking(store),"baseline");
+  assert.equal(await rankFundingProfile(store,items,[],profile,now,encode),null);
+  assert.equal(await rankFundingSearch(store,items,baseline,"energy efficiency",new Date(now).toISOString(),encode),baseline);
+  assert.equal((await fundingVectorSearch(store,vector,[opportunityDoc(grant)])).get("catalog:grant"),1);
+ }finally{client.close();}
+});
+
+test("the ranking mode is an admin-only runtime setting",async t=>{
+ const original=process.env.RADAR_ADMIN_TOKEN;
+ t.after(()=>{if(original===undefined)delete process.env.RADAR_ADMIN_TOKEN;else process.env.RADAR_ADMIN_TOKEN=original;});
+ const token=process.env.RADAR_ADMIN_TOKEN="test-only-funding-ranking-admin-token";
+ const request=(method:string,mode?:string,authorization="Bearer "+token,site="same-origin")=>
+  new Request("http://localhost/api/admin/funding-ranking",{method,headers:{authorization,"content-type":"application/json","sec-fetch-site":site},
+   body:mode===undefined?undefined:JSON.stringify({mode})});
+ assert.equal((await getRanking(request("GET",undefined,"Bearer invalid"))).status,404);
+ assert.equal((await postRanking(request("POST","baseline","Bearer invalid"))).status,404);
+ assert.equal((await postRanking(request("POST","baseline",undefined,"cross-site"))).status,403);
+ assert.equal((await postRanking(request("POST","invalid"))).status,400);
+ assert.deepEqual(await (await getRanking(request("GET"))).json(),{mode:"hybrid"});
+ assert.equal((await postRanking(request("POST","baseline"))).status,200);
+ assert.deepEqual(await (await getRanking(request("GET"))).json(),{mode:"baseline"});
+ assert.equal((await postRanking(request("POST","hybrid"))).status,200);
+ assert.deepEqual(await (await getRanking(request("GET"))).json(),{mode:"hybrid"});
 });

@@ -11,6 +11,7 @@ import { approvedOpportunities, communityRevision, communitySource } from "./sug
 import { db, type Statement } from "./database";
 import { matchesCatalogFilters,type CatalogInput } from "./catalog-input";
 import { observeSource } from "./evidence-ingest";
+import { activeFundingRanking,rankFundingProfile,rankFundingSearch,type FundingRankingMode } from "./funding-ranking";
 
 const ttl = 20*60*1000;
 const inFlight = new Map<Source,Promise<{items: Opportunity[]; warning?: string}>>();
@@ -247,8 +248,10 @@ export async function catalog(query:CatalogInput={}){
     filter(communitySource)?approvedOpportunities():Promise.resolve([]),
   ]);
   const asOf=new Date().toISOString();
-  const results=mergeOpportunities([...community,...[...general,...extra].flatMap(x=>x.items)])
-   .filter(x=>!x.signal && (term || listingStatus(x,asOf)!=="Closed") && isMatch(opportunityText(x))&&matchesCatalogFilters(x,query,asOf)).sort(byListingStatus);
+  const eligible=mergeOpportunities([...community,...[...general,...extra].flatMap(x=>x.items)])
+   .filter(x=>!x.signal && (term || listingStatus(x,asOf)!=="Closed")&&matchesCatalogFilters(x,query,asOf));
+  const baseline=eligible.filter(x=>isMatch(opportunityText(x))).sort(byListingStatus);
+  const results=term&&await activeFundingRanking(store)==="hybrid"?await rankFundingSearch(store,eligible,baseline,term,asOf):baseline;
   const offset=query.offset??0;
   const funders=filter("Funder directory") ? (await listFunders())
     .filter(f=>isMatch([f.name,f.kind,f.status,...f.focusTopics,f.hq?.country??"",...f.markets].join(" "))).slice(0,limit) : [];
@@ -260,7 +263,7 @@ export async function catalog(query:CatalogInput={}){
     warnings,
   };
 }
-export async function radar(p: Profile):Promise<Radar>{
+async function loadRadar(p:Profile,mode:FundingRankingMode){
   const terms=profileQueries(p);
   const tenderCountries=profileLocations(p).countries.filter(c=>Object.hasOwn(euCountryCodes,c));
   const evidenceTerms=p.needs.includes("Grant")?terms.slice(0,2):[];
@@ -283,23 +286,29 @@ export async function radar(p: Profile):Promise<Radar>{
   const all=mergeOpportunities([...community,...[...general,...us,...eu,...tenders,...enrich].flatMap(x=>x.items)]);
   const warnings=[...new Set([...general,...us,...eu,...tenders,...facts].flatMap(r=>r.warning?[r.warning]:[]))];
   const now=Date.now();
-  return {matches:shortlist(rank(all,p,now)),evidence:relevantEvidence(facts.flatMap(r=>r.items),p).slice(0,8),warnings,scannedAt:new Date(now).toISOString(),
+  const matches=mode==="hybrid"?await rankFundingProfile(await db(),all,funders,p,now):null;
+  const result:Radar={matches:matches??shortlist(rank(all,p,now)),evidence:relevantEvidence(facts.flatMap(r=>r.items),p).slice(0,8),warnings,scannedAt:new Date(now).toISOString(),
     projectCheck:projectCheck(p,all,funders,now)};
+  return {result,cacheable:mode==="baseline"||matches!==null};
+}
+export async function radar(p:Profile):Promise<Radar>{
+  return (await loadRadar(p,"baseline")).result;
 }
 const pendingScans=new Map<string,Promise<Radar>>();
-export async function completedRadar(p:Profile,scope:string,load=radar):Promise<Radar>{
+export async function completedRadar(p:Profile,scope:string,load?:(p:Profile)=>Promise<Radar>):Promise<Radar>{
+  const store=await db(),mode=load?"baseline":await activeFundingRanking(store);
   const key=createHash("sha256").update(JSON.stringify([
-    scope,p.sector,p.description,p.stage,p.region,[...new Set(p.needs)].sort(),p.priorNihAward===true,p.plansClinicalTrial===true,
+    scope,mode,p.sector,p.description,p.stage,p.region,[...new Set(p.needs)].sort(),p.priorNihAward===true,p.plansClinicalTrial===true,
     p.companyCountry,p.companySubdivision,p.developerCountries??[],p.developerSubdivisions??[],
     p.traction,p.teamSize,p.raiseTarget,await communityRevision(),
   ])).digest("hex");
   const pending=pendingScans.get(key);
   if(pending)return pending;
   const task=(async()=>{
-    const store=await db();
     const cached=(await store.all("SELECT data FROM completed_scans WHERE key=? AND expires>?",key,Date.now()))[0];
     if(cached)return JSON.parse(String(cached.data)) as Radar;
-    const result=await load(p);
+    const {result,cacheable}=load?{result:await load(p),cacheable:true}:await loadRadar(p,mode);
+    if(!cacheable)return result;
     const now=Date.now();
     await store.batch([
       {sql:"DELETE FROM completed_scans WHERE expires<=?",args:[now]},

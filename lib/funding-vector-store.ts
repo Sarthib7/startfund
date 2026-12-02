@@ -1,6 +1,6 @@
 import {createHash} from "node:crypto";
 import {db} from "./database";
-import {fundingText,embeddingDimensions,embeddingModel,type TrackRecord} from "./funding-hybrid";
+import {fundingText,embeddingDimensions,embeddingModel,wasmEncoderId,type TrackRecord} from "./funding-hybrid";
 import type {Opportunity} from "./domain";
 import type {Fact} from "./facts";
 import {projectFunders,type Funder} from "./funders";
@@ -11,13 +11,16 @@ export type FundingDocument={id:string;type:"catalog"|"directory"|"evidence";sou
 type Document=FundingDocument;
 type Read={all:(sql:string,...args:(string|number|null)[])=>Promise<Record<string,unknown>[]>};
 type SQL=Read&{run:(sql:string,...args:(string|number|null)[])=>Promise<number>};
-const table="funding_vectors";
-const index="funding_vector_cosine";
-export const vectorSchema=[
+const indexes={
+ operator:{table:"funding_vectors",index:"funding_vector_cosine",model:embeddingModel},
+ wasm:{table:"funding_vectors_wasm",index:"funding_vector_wasm_cosine",model:wasmEncoderId},
+} as const;
+type Encoder=keyof typeof indexes;
+function vectorSchema({table,index}:typeof indexes[Encoder]){return [
  `CREATE TABLE IF NOT EXISTS ${table} (id TEXT PRIMARY KEY, kind TEXT NOT NULL, source TEXT NOT NULL,
    url TEXT NOT NULL, hash TEXT NOT NULL, model TEXT NOT NULL, embedding F32_BLOB(${embeddingDimensions}) NOT NULL)`,
  `CREATE INDEX IF NOT EXISTS ${index} ON ${table}(libsql_vector_idx(embedding))`,
-];
+];}
 function vector(v:number[]){
  if(v.length!==embeddingDimensions||!v.every(Number.isFinite)||!v.some(n=>n!==0))throw new Error("Invalid funding embedding");
  return JSON.stringify(v);
@@ -41,33 +44,47 @@ export function fundingDirectoryCandidates(directory:Funder[],items:Opportunity[
 
 export async function fundingCorpus(){
  const store=await db();
- const [catalog,approved,directory,facts,observations]=await Promise.all([
-  store.all("SELECT data FROM opportunities"),approvedOpportunities(),projectFunders(),
-  store.all("SELECT data FROM evidence"),
-  store.all(`SELECT o.data FROM evidence_observations o WHERE o.seq=(
-   SELECT latest.seq FROM evidence_observations latest WHERE latest.source=o.source AND latest.record_id=o.record_id ORDER BY latest.seq DESC LIMIT 1)
-   AND json_extract(o.data,'$.entityId') IS NOT NULL AND NOT EXISTS(
-    SELECT 1 FROM evidence_candidates c WHERE c.observation_seq=o.seq)`),
+ const [catalog,approved,directory,evidence]=await Promise.all([
+  store.all("SELECT data FROM opportunities"),approvedOpportunities(),projectFunders(),fundingEvidenceDocuments(store),
  ]);
  const items=mergeOpportunities([...catalog.map(row=>JSON.parse(String(row.data)) as Opportunity),...approved]
   .filter(o=>!o.signal&&o.kind!=="Market signal"&&attributed(o.url)));
  const documents=[
   ...items.map(opportunityDoc),
   ...directory.filter(f=>f.status!=="Inactive"&&f.linkLive!==false).map(directoryDoc),
-  ...[...facts,...observations].map(row=>evidenceDoc(JSON.parse(String(row.data)) as Fact)),
+  ...evidence,
  ];
  return {items,directory,documents:[...new Map(documents.filter(d=>d.source&&attributed(d.url)).map(d=>[d.id,d])).values()]};
 }
 
+export async function fundingEvidenceDocuments(store:Read){
+ const [facts,observations]=await Promise.all([
+  store.all("SELECT data FROM evidence"),
+  store.all(`SELECT o.data FROM evidence_observations o WHERE o.seq=(
+   SELECT latest.seq FROM evidence_observations latest WHERE latest.source=o.source AND latest.record_id=o.record_id ORDER BY latest.seq DESC LIMIT 1)
+   AND json_extract(o.data,'$.entityId') IS NOT NULL AND NOT EXISTS(
+    SELECT 1 FROM evidence_candidates c WHERE c.observation_seq=o.seq)`),
+ ]);
+ return [...facts,...observations].map(row=>evidenceDoc(JSON.parse(String(row.data)) as Fact)).filter(d=>d.source&&attributed(d.url));
+}
+
+export async function hasWasmFundingVectors(store:Read){
+ const {table,index,model}=indexes.wasm;
+ const [row]=await store.all(`SELECT EXISTS(SELECT 1 FROM ${table} WHERE model=?) AS ready
+  WHERE EXISTS(SELECT 1 FROM sqlite_schema WHERE type='index' AND name=?)`,model,index);
+ return Number(row?.ready)===1;
+}
+
 function digest(d:Document){return createHash("sha256").update(d.text).digest("hex");}
-export async function refreshFundingVectors(store:SQL,docs:Document[],embed:(texts:string[])=>Promise<number[][]>,limit=250){
+export async function refreshFundingVectors(store:SQL,docs:Document[],embed:(texts:string[])=>Promise<number[][]>,limit=250,encoder:Encoder="operator"){
  if(!Number.isSafeInteger(limit)||limit<1)throw new Error("Invalid funding embedding budget");
- for(const sql of vectorSchema)await store.run(sql);
+ const version=indexes[encoder],{table,model}=version;
+ for(const sql of vectorSchema(version))await store.run(sql);
  const previous=new Map((await store.all(`SELECT id,kind,source,url,hash,model FROM ${table}`)).map(row=>[String(row.id),row]));
- const changed=docs.filter(d=>previous.get(d.id)?.hash!==digest(d)||previous.get(d.id)?.model!==embeddingModel);
+ const changed=docs.filter(d=>previous.get(d.id)?.hash!==digest(d)||previous.get(d.id)?.model!==model);
  for(const d of docs){
   const old=previous.get(d.id);
-  if(old?.model===embeddingModel&&old.hash===digest(d)&&(old.source!==d.source||old.url!==d.url))
+  if(old?.model===model&&old.hash===digest(d)&&(old.source!==d.source||old.url!==d.url))
    await store.run(`UPDATE ${table} SET source=?,url=? WHERE id=?`,d.source,d.url,d.id);
  }
  const ids=new Set(docs.map(d=>d.id));
@@ -80,25 +97,26 @@ export async function refreshFundingVectors(store:SQL,docs:Document[],embed:(tex
   for(const [i,d] of group.entries())await store.run(`INSERT INTO ${table}(id,kind,source,url,hash,model,embedding)
    VALUES(?,?,?,?,?,?,vector32(?)) ON CONFLICT(id) DO UPDATE SET
     source=excluded.source,url=excluded.url,hash=excluded.hash,model=excluded.model,embedding=excluded.embedding`,
-   d.id,d.type,d.source,d.url,digest(d),embeddingModel,vector(vectors[i]));
+   d.id,d.type,d.source,d.url,digest(d),model,vector(vectors[i]));
  }
  return {changed:selected.length,pending:changed.length-selected.length};
 }
 
-export async function fundingVectorSearch(store:Read,query:number[],eligible:Document[]){
+export async function fundingVectorSearch(store:Read,query:number[],eligible:Document[],encoder:Encoder="operator"){
  const result=new Map<string,number>();
  if(!eligible.length)return result;
+ const {table,index,model}=indexes[encoder];
  const encoded=vector(query), allowed=new Map(eligible.map(d=>[d.id,digest(d)]));
  const hits=await store.all(`SELECT v.id,v.hash,1-vector_distance_cos(v.embedding,vector32(?)) AS score
   FROM vector_top_k('${index}',vector32(?),100) n JOIN ${table} v ON v.rowid=n.id WHERE v.model=?`,
-  encoded,encoded,embeddingModel);
+  encoded,encoded,model);
  for(const hit of hits)if(allowed.get(String(hit.id))===hit.hash)result.set(String(hit.id),Number(hit.score));
  // Constrained exact backfill prevents unconstrained ANN hits from starving an eligible route.
  for(let offset=0;offset<eligible.length;offset+=100){
   const batch=eligible.slice(offset,offset+100).filter(d=>!result.has(d.id));
   if(!batch.length)continue;
   const rows=await store.all(`SELECT id,hash,1-vector_distance_cos(embedding,vector32(?)) AS score FROM ${table}
-   WHERE model=? AND id IN (${batch.map(()=>"?").join(",")})`,encoded,embeddingModel,...batch.map(d=>d.id));
+   WHERE model=? AND id IN (${batch.map(()=>"?").join(",")})`,encoded,model,...batch.map(d=>d.id));
   for(const row of rows)if(allowed.get(String(row.id))===row.hash)result.set(String(row.id),Number(row.score));
  }
  return result;
