@@ -1,19 +1,21 @@
 import {decodeHTML} from "entities";
 import type {Opportunity} from "./domain";
+import {sourceRegistry,type SourceDescriptor,type SourceFormat} from "./source-registry";
+import {structuredCandidate,type StructuredCandidate} from "./structured-data";
 
-type Format="newsroom"|"feed"|"directory"|"sitemap";
-export type DiscoverySource={name:string;url:string;market:"US"|"EU"|"DE"|"UK";format:Format;path:RegExp;authoritative:boolean;rights:string};
-export const discoverySources:readonly DiscoverySource[]=[
- {name:"Techstars newsroom discovery",url:"https://www.techstars.com/newsroom",market:"US",format:"newsroom",path:/^\/newsroom\/[a-z0-9-]*(?:accelerator|applications)[a-z0-9-]*\/?$/,authoritative:false,rights:"Official announcements; factual metadata and original links."},
- {name:"UKRI opportunity feed",url:"https://www.ukri.org/opportunity/feed/",market:"UK",format:"feed",path:/^\/opportunity\/[a-z0-9-]+\/?$/,authoritative:true,rights:"UKRI public opportunities; factual metadata with attribution."},
- {name:"EIT opportunity directory",url:"https://www.eit.europa.eu/our-activities/opportunities",market:"EU",format:"directory",path:/^\/our-activities\/opportunities\/[a-z0-9-]+\/?$/,authoritative:false,rights:"EIT public opportunities; factual metadata and source links."},
- {name:"German Accelerator sitemap",url:"https://www.germanaccelerator.com/sitemap.xml",market:"DE",format:"sitemap",path:/^\/our-programs\/(?:[a-z0-9-]+\/)?[a-z0-9-]+\/?$/,authoritative:false,rights:"Official program pages; factual metadata and source links."},
-];
+export type Format=SourceFormat;
+export type DiscoverySource={name:string;url:string;market:SourceDescriptor["market"];format:Format;path:RegExp;authoritative:boolean;rights:string};
+export function discoverySource(descriptor:SourceDescriptor):DiscoverySource{
+ return {name:descriptor.name,url:new URL(descriptor.entry,descriptor.origin).href,market:descriptor.market,format:descriptor.format,
+  path:descriptor.path,authoritative:descriptor.authoritative,rights:descriptor.rights};
+}
+export const discoverySources:readonly DiscoverySource[]=sourceRegistry.map(discoverySource);
 
 type Link={url:string;date?:string};
 const plain=(value:string)=>decodeHTML(value.replace(/<[^>]*>/g," ")).replace(/\s+/g," ").trim();
 const current=(date:string,at:string)=>{const age=Date.parse(at)-Date.parse(date);return age>=0&&age<=90*86400000;};
 const excluded=/\b(?:cohorts?|class of|demo day|webinars?|fellowships?|procurement|tenders?|past winners|award winners|startup weekend)\b/i;
+const closedNotice=/\b(?:applications? (?:are |is )?closed|no longer accepting applications|not accepting applications)\b/i;
 const tag=(html:string,name:string)=>html.match(new RegExp("<"+name+"\\b[^>]*>([\\s\\S]*?)</"+name+">","i"))?.[1].trim().replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/,"$1");
 
 export function discoveryLinks(source:DiscoverySource,body:string,at:string):Link[]{
@@ -57,10 +59,34 @@ function ukriEligibility(body:string){
  }
  return sections.filter(Boolean).join(" ");
 }
+const fallbackDescription="See the original source for eligibility, funding terms, and application details.";
+const currencies=new Set<string>(["USD","EUR","GBP","INR","AUD","SGD"]);
+const marketCurrency=(market:DiscoverySource["market"]):Opportunity["currency"]=>market==="US"?"USD":market==="UK"?"GBP":"EUR";
+function structuredOpportunity(source:DiscoverySource,link:Link,structured:StructuredCandidate,content:string,at:string){
+ const kind=structured.kind;
+ if(!kind)return null;
+ const title=plain(structured.title);
+ if(!title||title.length>120||excluded.test(title)||closedNotice.test(content))return null;
+ if(structured.deadline&&structured.deadline<=at.slice(0,10))return null;
+ const canonical=structured.url&&new URL(structured.url).origin===new URL(link.url).origin?structured.url:link.url;
+ const deadline=structured.deadline??null;
+ const supported=structured.currency!==undefined&&currencies.has(structured.currency);
+ // Drop a stated amount when its currency is one this app cannot store, so the value is never re-labelled.
+ const amount=structured.amount!==undefined&&(structured.currency===undefined||supported)?structured.amount:null;
+ // Structured data carries no open/closed state, so the item stays unverified for review.
+ const item:Omit<Opportunity,"id">={title,kind,source:source.name,url:canonical,region:source.market,
+  deadline,postedAt:structured.postedAt,amount,
+  currency:supported?structured.currency as Opportunity["currency"]:marketCurrency(source.market),
+  eligibility:null,status:deadline?"Unknown":"Program link",fetchedAt:at,description:structured.description??fallbackDescription};
+ return {item,autoApprove:false};
+}
 export function discoveryCandidate(source:DiscoverySource,link:Link,body:string,at:string){
- const title=plain(tag(body,"h1")??"");
  const content=plain(body.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,""));
- if(!title||title.length>120||excluded.test(title)||/\b(?:applications? (?:are |is )?closed|no longer accepting applications|not accepting applications)\b/i.test(content))return null;
+ // The structured-data rung wins over the format heuristics; heuristics stay as the fallback.
+ const structured=structuredCandidate(body,at);
+ if(structured?.kind)return structuredOpportunity(source,link,structured,content,at);
+ const title=plain(tag(body,"h1")??"");
+ if(!title||title.length>120||excluded.test(title)||closedNotice.test(content))return null;
  let deadline:string|null=null, postedAt:string|undefined, open=false, explicitEligibility=false;
  if(source.format==="feed"){
   const close=body.match(/Closing date:\s*<\/dt>\s*<dd[^>]*>\s*<time datetime="(\d{4})-(\d\d)-(\d\d)T/i);
@@ -88,8 +114,8 @@ export function discoveryCandidate(source:DiscoverySource,link:Link,body:string,
  if((source.format!=="newsroom"&&!deadline)||(deadline&&deadline<=at.slice(0,10)))return null;
  const item:Omit<Opportunity,"id">={title,kind:source.format==="newsroom"||source.format==="sitemap"?"Accelerator":"Grant",
   source:source.name,url:link.url,region:source.market,deadline,postedAt,amount:null,
-  currency:source.market==="US"?"USD":source.market==="UK"?"GBP":"EUR",eligibility:null,
+  currency:marketCurrency(source.market),eligibility:null,
   status:deadline?(open?"Open":"Unknown"):"Program link",fetchedAt:at,
-  description:"See the original source for eligibility, funding terms, and application details."};
+  description:fallbackDescription};
  return {item,autoApprove:open&&explicitEligibility&&source.authoritative};
 }
