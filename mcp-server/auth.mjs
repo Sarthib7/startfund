@@ -53,8 +53,13 @@ export function createAuthGate(env=process.env,options={}){
  const rawIssuer=typeof env.OAUTH_ISSUER==="string"?env.OAUTH_ISSUER.trim():"";
  const issuer=rawIssuer?rawIssuer.replace(/\/+$/,""):undefined;
  const sharedSecret=typeof env.MCP_SHARED_SECRET==="string"&&env.MCP_SHARED_SECRET?env.MCP_SHARED_SECRET:undefined;
+ // The admin bearer is the second credential: the same RADAR_ADMIN_TOKEN the
+ // app's admin routes check. It stays inside this closure.
+ const adminToken=typeof env.MCP_ADMIN_TOKEN==="string"&&env.MCP_ADMIN_TOKEN?env.MCP_ADMIN_TOKEN:undefined;
  const audience=typeof env.OAUTH_AUDIENCE==="string"&&env.OAUTH_AUDIENCE.trim()?env.OAUTH_AUDIENCE.trim():undefined;
- const mode=issuer?"oauth":sharedSecret?"shared-secret":"open";
+ // Credential precedence: OAuth token, then admin token, then shared secret,
+ // then open. OAuth mode also accepts the admin bearer after the JWT check.
+ const mode=issuer?"oauth":adminToken?"admin":sharedSecret?"shared-secret":"open";
  const scopes=scopesOf(env.OAUTH_SCOPES);
  // discovery is fetched once; keys are cached per kid with a TTL and refetched once on unknown kid.
  const state={discovery:null,discoveryPending:null,keys:new Map(),loadedAt:0,pending:null};
@@ -161,27 +166,38 @@ export function createAuthGate(env=process.env,options={}){
   if(!audiences.includes(expectedAudience))throw new Error("Wrong token audience");
   return payload;
  };
- const allow=(payload,token)=>{
-  const result={ok:true,error:undefined,description:undefined,message:undefined,payload};
+ const allow=(payload,token,caller)=>{
+  const result={ok:true,caller,error:undefined,description:undefined,message:undefined,payload};
   if(token!==undefined)result[ACCESS_TOKEN]=token;
   return result;
  };
  const missing=()=>({ok:false,error:undefined,description:undefined,message:"Unauthorized",payload:undefined});
  const invalid=description=>({ok:false,error:"invalid_token",description,message:"Invalid token",payload:undefined});
+ const adminBearer=bearer=>adminToken!==undefined&&safeEqual(bearer,adminToken);
  const authorize=async req=>{
-  if(mode==="open")return allow(undefined);
+  if(mode==="open")return allow(undefined,undefined,"open");
   if(mode==="shared-secret"){
    const provided=header(req,"x-mcp-token");
    if(!safeEqual(provided,sharedSecret))return missing();
-   return allow(undefined);
+   return allow(undefined,undefined,"shared-secret");
   }
   const authorization=header(req,"authorization")??"";
   const match=/^Bearer\s+(\S+)$/i.exec(authorization.trim());
-  if(!match)return missing();
+  const bearer=match?.[1];
+  if(mode==="admin"){
+   if(!bearer)return missing();
+   if(!adminBearer(bearer))return invalid("Invalid admin token");
+   return allow(undefined,bearer,"admin");
+  }
+  if(!bearer)return missing();
   const expected=audience??resourceUrl(req);
   if(!expected)return invalid("Unresolvable resource URL");
-  try{return allow(await verifyJwt(match[1],expected),match[1]);}
-  catch(error){return invalid(shortReason(error));}
+  // OAuth takes precedence. The admin bearer is only a fallback in this mode.
+  try{return allow(await verifyJwt(bearer,expected),bearer,"oauth");}
+  catch(error){
+   if(adminBearer(bearer))return allow(undefined,bearer,"admin");
+   return invalid(shortReason(error));
+  }
  };
  const challenge=(req,result)=>{
   const metadataUrl=metadataUrlOf(req);
@@ -197,5 +213,5 @@ export function createAuthGate(env=process.env,options={}){
   bearer_methods_supported:["header"],
   scopes_supported:scopes,
  });
- return {mode,authorize,metadata,challenge};
+ return {mode,adminAuth:adminToken!==undefined,authorize,metadata,challenge};
 }

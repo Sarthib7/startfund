@@ -10,14 +10,14 @@ const limit=1024*1024;
 const serviceKey=process.env.STARTFUND_API_KEY;
 const gate=createAuthGate(process.env);
 const visitorCookieRef={value:undefined};
-// OAuth mode acts as the caller, so the upstream credential is the verified
-// caller token from the gate. Shared-secret and open modes keep the operator
-// key. A token is never logged.
-export const upstreamAuthFor=mode=>mode==="oauth"?"user-token":"service-key";
+// OAuth and admin callers act as themselves, so the upstream credential is the
+// verified caller token from the gate. Shared-secret and open modes keep the
+// operator key. A token is never logged.
+export const upstreamAuthFor=caller=>caller==="oauth"||caller==="admin"?"user-token":"service-key";
 export const upstreamAuth=()=>upstreamAuthFor(gate.mode);
-export const protocolConfigFor=(mode,auth)=>({
+export const protocolConfigFor=(caller,auth)=>({
  url:upstream,
- apiKey:upstreamAuthFor(mode)==="user-token"?auth?.[ACCESS_TOKEN]:serviceKey,
+ apiKey:upstreamAuthFor(caller)==="user-token"?auth?.[ACCESS_TOKEN]:serviceKey,
  visitorCookieRef,
 });
 const send=(res,status,body,headers={})=>{
@@ -42,7 +42,7 @@ const readBody=req=>new Promise((resolve,reject)=>{
 const handle=async(req,res)=>{
  const {pathname}=new URL(req.url??"/","http://localhost");
  if(pathname==="/health"){
-  return send(res,200,{ok:true,tools:specs.map(tool=>tool.name),upstream,hasKey:Boolean(serviceKey),auth:gate.mode,upstreamAuth:upstreamAuth()});
+  return send(res,200,{ok:true,tools:specs.map(tool=>tool.name),upstream,hasKey:Boolean(serviceKey),auth:gate.mode,adminAuth:gate.adminAuth,upstreamAuth:upstreamAuth()});
  }
  if(pathname===METADATA_PATH){
   if(req.method!=="GET"&&req.method!=="HEAD")return send(res,405,{error:"Method not allowed"},{allow:"GET, HEAD"});
@@ -52,7 +52,7 @@ const handle=async(req,res)=>{
  if(req.method!=="POST")return send(res,405,{error:"Method not allowed"},{allow:"POST"});
  const auth=await gate.authorize(req);
  if(!auth.ok)return deny(res,req,auth);
- const config=protocolConfigFor(gate.mode,auth);
+ const config=protocolConfigFor(auth.caller,auth);
  const type=(req.headers["content-type"]??"").split(";")[0].trim().toLowerCase();
  if(type!=="application/json")return send(res,415,{error:"Content-Type must be application/json"});
  let body;
