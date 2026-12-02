@@ -6,7 +6,7 @@ const catalog = {
  linkset: [
   {
    anchor: mcpEndpoint,
-   "service-doc": [{ href: guideUrl, type: "text/html" }],
+   "service-doc": [{ href: guideUrl, type: "text/markdown" }],
    status: [{ href: mcpHealthUrl, type: "application/json" }],
   },
  ],

@@ -387,8 +387,18 @@ footer{color:#6c7c71}
 .agent-flow code{padding:1px 4px;border-radius:4px;background:#f2eee2;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em}
 .agent-tool-list{display:flex;flex-wrap:wrap;gap:7px;margin:0;padding:0;list-style:none}
 .agent-tool-list li{padding:5px 9px;border:1px solid #ddd8c9;border-radius:999px;background:#f7f4ec;color:#35443b;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.4}
+.agent-audience{display:inline-flex;gap:2px;margin-top:14px;padding:3px;border:1px solid #ddd8c9;border-radius:999px;background:#f2eee2}
+.agent-audience button{min-height:40px;padding:0 16px;border:0;border-radius:999px;background:transparent;color:#35443b;font-size:13px;font-weight:650}
+.agent-audience button:hover{background:#e7e2d2}
+.agent-audience button[aria-pressed=true]{background:#071d17;color:#fff}
+.agent-audience button[aria-pressed=true]:hover{background:#102b22}
+.agent-access-stage{display:grid;min-width:0}
+.agent-pane{grid-area:1/1;min-width:0}
+.agent-pane[aria-hidden=true]{visibility:hidden}
+.agent-config-label{margin:0 0 7px;color:#5f6b62;font-size:10px;font-weight:750;letter-spacing:.11em;text-transform:uppercase}
+.agent-endpoints+.agent-config-label{margin-top:14px}
 @media(max-width:900px){.agent-access-head,.agent-access-grid{grid-template-columns:minmax(0,1fr);gap:20px}}
-@media(max-width:520px){.agent-access{padding-top:22px;margin-bottom:26px}.agent-access-head h2{font-size:26px}.agent-access-head p{font-size:15px}.agent-config{font-size:10.5px;padding:12px 13px;overflow-x:visible}.agent-config code{white-space:pre-wrap;word-break:break-word}}
+@media(max-width:520px){.agent-access{padding-top:22px;margin-bottom:26px}.agent-access-head h2{font-size:26px}.agent-access-head p{font-size:15px}.agent-config{font-size:10.5px;padding:12px 13px;overflow-x:visible}.agent-config code{white-space:pre-wrap;word-break:break-word}.agent-audience{display:flex;width:100%}.agent-audience button{flex:1}}
 
 .mcp-session{grid-column:1/-1;margin:0 0 40px;overflow:hidden;border:1px solid #1b3026;border-radius:16px;background:#12211a;color:#e9e3d2}
 .mcp-session-head{display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid rgb(233 227 210 / .14)}

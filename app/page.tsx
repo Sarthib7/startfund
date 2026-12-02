@@ -4,7 +4,8 @@ import { WaitlistForm } from "./waitlist-form";
 import { FundingLogo } from "./funding-logo";
 import { fundingBrands } from "./funding-brands";
 import { SkillCopy } from "./skill-copy";
-import { mcpEndpoint, skillUrl } from "./.well-known/_lib/discovery";
+import { AgentAudience } from "./agent-audience";
+import { guideUrl, mcpEndpoint, skillUrl } from "./.well-known/_lib/discovery";
 import { remoteInstallConfig } from "./.well-known/_lib/skill";
 
 const productCards=[
@@ -15,6 +16,7 @@ const productCards=[
 const lanes=["Grants","Tenders","Investors","Open-source funding","Startup credits"];
 // Readable in the page, copied as the compact form handlers expect.
 const prettyInstallConfig=JSON.stringify(JSON.parse(remoteInstallConfig),null,2);
+const skillCurlCommand=`curl -s ${guideUrl}`;
 const featuredBrands=["sequoia","a16z","accel","yc","techstars","nlnet","sovereign-tech","nsf","vercel","github","aws","cognition"] as const;
 const agentTools=["search_funding","analyze_company","recommend","builder_bundle","funding_report","get_funding_updates"];
 
@@ -36,12 +38,9 @@ export default function Landing(){
      <p className="coverage-note">A selection of tracked organizations and program providers. Independent directory, not a partnership or endorsement.</p>
     </section>
     <section className="agent-access" aria-labelledby="agent-access-title">
-     <div className="agent-access-head">
-      <h2 id="agent-access-title">Use Startfund from your agent.</h2>
-      <p>One MCP endpoint. Your agent gets cited funding search, ranked recommendations and a full report with a source link on every row.</p>
-     </div>
-     <div className="agent-access-grid">
-      <div className="agent-access-install">
+     <AgentAudience
+      note={<p>One MCP endpoint. Your agent gets cited funding search, ranked recommendations and a full report with a source link on every row.</p>}
+      human={<div className="agent-access-install">
        <pre className="agent-config"><code>{prettyInstallConfig}</code></pre>
        <SkillCopy actions={[
         {label:"Copy config",value:remoteInstallConfig,confirmation:"Install config copied."},
@@ -51,16 +50,29 @@ export default function Landing(){
         <div><dt>Endpoint</dt><dd><code>{mcpEndpoint}</code></dd></div>
         <div><dt>Skill</dt><dd><code>{skillUrl}</code></dd></div>
        </dl>
-      </div>
-      <div className="agent-access-aside">
+      </div>}
+      agent={<div className="agent-access-install">
+       <p className="agent-config-label">Skill document</p>
+       <pre className="agent-config agent-curl"><code>{skillCurlCommand}</code></pre>
+       <SkillCopy actions={[
+        {label:"Copy command",value:skillCurlCommand,confirmation:"Skill command copied."},
+        {label:"Copy config",value:remoteInstallConfig,confirmation:"Install config copied."},
+       ]}/>
+       <dl className="agent-endpoints">
+        <div><dt>MCP endpoint</dt><dd><code>{mcpEndpoint}</code></dd></div>
+       </dl>
+       <p className="agent-config-label">Install config</p>
+       <pre className="agent-config"><code>{prettyInstallConfig}</code></pre>
+      </div>}
+      aside={<div className="agent-access-aside">
        <ol className="agent-flow">
         <li><span>1</span><p>Add the server. The first call answers <code>401</code>.</p></li>
         <li><span>2</span><p>Sign in to Startfund and approve the request.</p></li>
         <li><span>3</span><p>Retry with the token and ask for a funding report.</p></li>
        </ol>
        <ul className="agent-tool-list" aria-label="Startfund MCP tools">{agentTools.map(tool=><li key={tool}>{tool}</li>)}</ul>
-      </div>
-     </div>
+      </div>}
+     />
     </section>
     <div className="mcp-session" id="product">
      <div className="mcp-session-head">

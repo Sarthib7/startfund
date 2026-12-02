@@ -30,7 +30,7 @@ const catalog = {
   {
    identifier: "urn:air:startfund.ironvale.llc:guide/mcp",
    displayName: "Startfund MCP client and auth guide",
-   type: "text/html",
+   type: "text/markdown",
    url: guideUrl,
    representativeQueries: [
     "How do I connect Startfund to an MCP client?",
