@@ -9,13 +9,14 @@ export type FundingBrand = (typeof sources)[keyof typeof sources];
 // Rung 1 of the logo ladder: licence values that permit the official local file.
 // "kit" is a published brand kit whose terms allow referential use, "permission"
 // is an explicit grant for this directory, "nominative" is unaltered referential
-// use. "unverified" has no verified grant, so it must fall back to a monogram.
+// use. "unverified" has no verified grant. The owner asked for the real marks,
+// so the default renders every stored official file and the licensed set is one
+// flag away: NEXT_PUBLIC_BRAND_LOGO_MODE=monogram. docs/brand lists which brands
+// have no grant, and that list is the risk record.
 const displayable = new Set(["kit", "permission", "nominative"]);
-// Opt-in for a private review build. Every official file is local, so this only
-// changes what renders, not what ships. Default stays licence-gated: most of
-// these brands publish no grant that covers a commercial directory.
-const showAllLogos = process.env.NEXT_PUBLIC_BRAND_LOGO_MODE === "all";
-const canRender = (brand: FundingBrand) => Boolean(brand.src) && (showAllLogos || displayable.has(brand.license));
+export type LogoMode = "all" | "licensed";
+const defaultMode = (): LogoMode => process.env.NEXT_PUBLIC_BRAND_LOGO_MODE === "monogram" ? "licensed" : "all";
+const canRender = (brand: FundingBrand, mode: LogoMode) => Boolean(brand.src) && (mode === "all" || displayable.has(brand.license));
 
 // Longest domain wins, so a subdomain entry such as devin.ai is not swallowed by
 // a shorter parent domain. Matching stays pure: no network or DNS is consulted.
@@ -67,11 +68,11 @@ export type FundingLogoView =
  | {kind: "monogram"; initials: string; hue: number; label: string}
  | {kind: "neutral"; label: string};
 
-export function brandLogoView(brand: FundingBrand, size: number): FundingLogoView {
+export function brandLogoView(brand: FundingBrand, size: number, mode: LogoMode = defaultMode()): FundingLogoView {
  // The stored file is the official form the organization publishes: colour where
  // published, monochrome where that is the only form. It is never recoloured,
  // cropped or otherwise altered here.
- if (canRender(brand)) {
+ if (canRender(brand, mode)) {
   return {kind: "asset", src: brand.src, width: size * (brand.variant === "wordmark" ? 2 : 1), height: size, scale: brand.opticalScale, label: brand.name};
  }
  return {kind: "monogram", ...monogramTile(brand.name), label: brand.name};
