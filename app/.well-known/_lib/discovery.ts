@@ -1,0 +1,40 @@
+// Published discovery constants. Tests import these instead of touching the
+// network, so a value change shows up as a failing assertion, not a green run.
+export const origin = "https://startfund.ironvale.llc";
+
+// The gateway rewrites the public /mcp path to the internal server. This is the
+// same default mcpResource() returns in lib/accounts.ts.
+export const mcpEndpoint = "https://mcp-production-e2dfd411.up.railway.app/mcp";
+export const mcpHealthUrl = "https://mcp-production-e2dfd411.up.railway.app/health";
+
+// docs/mcp.md is the published client and auth guide. The repository is private
+// today, so external agents need the repo to be public before this URL resolves.
+export const guideUrl = "https://github.com/Sarthib7/startfund/blob/main/docs/mcp.md";
+
+export const serverCardPath = "/.well-known/mcp/server-card.json";
+export const apiCatalogPath = "/.well-known/api-catalog";
+export const skillsIndexPath = "/.well-known/agent-skills/index.json";
+export const aiCatalogPath = "/.well-known/ai-catalog.json";
+export const serverCardUrl = `${origin}${serverCardPath}`;
+export const skillsIndexUrl = `${origin}${skillsIndexPath}`;
+export const aiCatalogUrl = `${origin}${aiCatalogPath}`;
+
+export const skillName = "startfund-funding-report";
+export const skillPath = `/.well-known/agent-skills/${skillName}/SKILL.md`;
+export const skillUrl = `${origin}${skillPath}`;
+
+export const cacheControl = "public, max-age=300";
+
+// Server Card identity. The schema requires a reverse-DNS name with exactly one
+// forward slash, so it is not the bare runtime serverInfo.name.
+export const serverCardName = "llc.ironvale/startfund";
+export const serverCardVersion = "0.1.0";
+
+// Protocol versions the remote endpoint negotiates. scripts/mcp-protocol.mjs
+// echoes a requested version only when it is in its supported set.
+export const protocolVersions = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+
+// The Server Card schema has no field for primitives. The tool names live under
+// this publisher-namespaced _meta key, which is how the schema's MetaObject
+// carries extra metadata without inventing a top-level field.
+export const serverCardToolsKey = "llc.ironvale.startfund/tools";

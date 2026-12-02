@@ -4,6 +4,9 @@ import { readBetaSession } from "./lib/beta-auth";
 
 const apiPath=(path:string)=>path.startsWith("/api/")||path.startsWith("/eve/v1/");
 const wantsMarkdown=(request:NextRequest)=>(request.headers.get("accept")??"").toLowerCase().includes("text/markdown");
+// Only these RFC 8414 / RFC 9728 documents belong to the auth handler. Every
+// other /.well-known path is served by its own public Next route.
+const oauthWellKnown=(path:string)=>path.startsWith("/.well-known/oauth-authorization-server")||path==="/.well-known/openid-configuration"||path.startsWith("/.well-known/oauth-protected-resource");
 function internalNext(request:NextRequest){
  const path=request.nextUrl.pathname;
  if(!path.startsWith("/")||path.startsWith("//")||path.includes("\\"))return "/";
@@ -21,15 +24,17 @@ function loginRedirect(request:NextRequest){
 export default async function proxy(request:NextRequest){
  const path=request.nextUrl.pathname;
  // RFC 8414 and RFC 9728 documents live at the domain root, outside the
- // /api/auth base path that Next forwards to the auth handler. Hand them to the
- // same handler in-process. They are public metadata, so no beta session is
- // needed, and nothing else becomes public.
- if(path.startsWith("/.well-known/")){
+ // /api/auth base path that Next forwards to the auth handler. Hand only those
+ // documents to the same handler in-process. Other /.well-known paths fall
+ // through to their own Next routes. Both kinds are public metadata, so no beta
+ // session is needed, and nothing outside /.well-known/ becomes public.
+ if(oauthWellKnown(path)){
   const auth=await accountAuth();
   if(!auth)return NextResponse.json({error:"Not found."},{status:404,headers:{"Cache-Control":"no-store"}});
   const response=await auth.handler(request);
   return new NextResponse(await response.text(),{status:response.status,headers:response.headers});
  }
+ if(path.startsWith("/.well-known/"))return NextResponse.next();
  if(path==="/"&&wantsMarkdown(request))return NextResponse.rewrite(new URL("/agent-markdown",request.url));
  // /agent-markdown holds the landing copy only, so it needs no beta session.
  if(path==="/"||path==="/agent-markdown"||path==="/api/waitlist"||path==="/api/digest/unsubscribe")return NextResponse.next();
