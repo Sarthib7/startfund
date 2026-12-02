@@ -75,21 +75,20 @@ test("the index digest still matches the sha256 of the served SKILL.md bytes", a
  assert.equal(skill.url, `${origin}/.well-known/agent-skills/${skill.name}/SKILL.md`);
 });
 
-test("the landing page module source references the skill URL and both copy actions", () => {
+test("the landing page keeps the agent block to one command, one link and one copy action", () => {
  const page = source("app/page.tsx");
  const copy = source("app/skill-copy.tsx");
 
  assert.match(page, /from "\.\/\.well-known\/_lib\/discovery"/, "page must read the published URLs");
- assert.ok(page.includes("skillUrl"), "page must reference the skill URL");
  assert.ok(page.includes("mcpEndpoint"), "page must reference the MCP endpoint");
- assert.ok(page.includes("Copy skill"), "page must declare the Copy skill action");
- assert.ok(page.includes("Copy config"), "page must declare the Copy config action");
- assert.ok(page.includes("{label:\"Copy skill\",value:skillUrl"), "Copy skill must copy the skill URL");
- assert.ok(
-  page.includes("{label:\"Copy config\",value:remoteInstallConfig"),
-  "Copy config must copy the install block",
- );
- assert.ok(page.includes("<SkillCopy actions={["), "page must hand the copy actions to the client component");
+ assert.ok(page.includes("skillCurlCommand"), "page must show the one-line skill command");
+ assert.ok(page.includes("href=\"/SKILL.md\""), "the human view must link the published guide");
+ assert.ok(page.includes("{label:\"Copy command\",value:skillCurlCommand"), "Copy command must copy the command");
+ assert.ok(page.includes("<SkillCopy actions={["), "page must hand the copy action to the client component");
+ // The section was cut back on purpose. Guard against the blocks creeping back.
+ for (const removed of ["agent-flow", "agent-tool-list", "mcp-session", "prettyInstallConfig"]) {
+  assert.ok(!page.includes(removed), `the agent section must not render ${removed} again`);
+ }
 
  assert.ok(copy.includes("navigator.clipboard.writeText"), "copy actions must write to the clipboard");
  assert.match(copy, /role="status" aria-live="polite"/, "copy confirmation must be announced politely");

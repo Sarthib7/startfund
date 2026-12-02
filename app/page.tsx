@@ -5,7 +5,7 @@ import { FundingLogo } from "./funding-logo";
 import { fundingBrands } from "./funding-brands";
 import { SkillCopy } from "./skill-copy";
 import { AgentAudience } from "./agent-audience";
-import { guideUrl, mcpEndpoint, skillUrl } from "./.well-known/_lib/discovery";
+import { guideUrl, mcpEndpoint } from "./.well-known/_lib/discovery";
 import { remoteInstallConfig } from "./.well-known/_lib/skill";
 
 const productCards=[
@@ -15,10 +15,8 @@ const productCards=[
 ];
 const lanes=["Grants","Tenders","Investors","Open-source funding","Startup credits"];
 // Readable in the page, copied as the compact form handlers expect.
-const prettyInstallConfig=JSON.stringify(JSON.parse(remoteInstallConfig),null,2);
 const skillCurlCommand=`curl -s ${guideUrl}`;
 const featuredBrands=["sequoia","a16z","accel","yc","techstars","nlnet","sovereign-tech","nsf","vercel","github","aws","cognition"] as const;
-const agentTools=["search_funding","analyze_company","recommend","builder_bundle","funding_report","get_funding_updates"];
 
 export default function Landing(){
  return <div className="landing-shell">
@@ -39,55 +37,20 @@ export default function Landing(){
     </section>
     <section className="agent-access" aria-labelledby="agent-access-title">
      <AgentAudience
-      note={<p>One MCP endpoint. Your agent gets cited funding search, ranked recommendations and a full report with a source link on every row.</p>}
-      human={<div className="agent-access-install">
-       <pre className="agent-config"><code>{prettyInstallConfig}</code></pre>
-       <SkillCopy actions={[
-        {label:"Copy config",value:remoteInstallConfig,confirmation:"Install config copied."},
-        {label:"Copy skill",value:skillUrl,confirmation:"Skill URL copied."},
-       ]}/>
-       <dl className="agent-endpoints">
-        <div><dt>Endpoint</dt><dd><code>{mcpEndpoint}</code></dd></div>
-        <div><dt>Skill</dt><dd><code>{skillUrl}</code></dd></div>
-       </dl>
+      human={<div className="agent-command">
+       <p className="agent-lead">Startfund speaks MCP. Read the guide, or copy the install config and add the server yourself.</p>
+       <div className="agent-access-actions">
+        <a className="landing-button light" href="/SKILL.md">Read the guide</a>
+        <SkillCopy actions={[{label:"Copy config",value:remoteInstallConfig,confirmation:"Config copied."}]}/>
+       </div>
       </div>}
-      agent={<div className="agent-access-install">
-       <p className="agent-config-label">Skill document</p>
-       <pre className="agent-config agent-curl"><code>{skillCurlCommand}</code></pre>
-       <SkillCopy actions={[
-        {label:"Copy command",value:skillCurlCommand,confirmation:"Skill command copied."},
-        {label:"Copy config",value:remoteInstallConfig,confirmation:"Install config copied."},
-       ]}/>
-       <dl className="agent-endpoints">
-        <div><dt>MCP endpoint</dt><dd><code>{mcpEndpoint}</code></dd></div>
-       </dl>
-       <p className="agent-config-label">Install config</p>
-       <pre className="agent-config"><code>{prettyInstallConfig}</code></pre>
-      </div>}
-      aside={<div className="agent-access-aside">
-       <ol className="agent-flow">
-        <li><span>1</span><p>Add the server. The first call answers <code>401</code>.</p></li>
-        <li><span>2</span><p>Sign in to Startfund and approve the request.</p></li>
-        <li><span>3</span><p>Retry with the token and ask for a funding report.</p></li>
-       </ol>
-       <ul className="agent-tool-list" aria-label="Startfund MCP tools">{agentTools.map(tool=><li key={tool}>{tool}</li>)}</ul>
+      agent={<div className="agent-command">
+       <pre className="agent-config"><code>{skillCurlCommand}</code></pre>
+       <SkillCopy actions={[{label:"Copy command",value:skillCurlCommand,confirmation:"Command copied."}]}/>
+       <p className="agent-endpoint">Endpoint <code>{mcpEndpoint}</code></p>
       </div>}
      />
     </section>
-    <div className="mcp-session" id="product">
-     <div className="mcp-session-head">
-      <span className="mcp-session-dots" aria-hidden="true"><i/><i/><i/></span>
-      <span className="mcp-session-title">Startfund MCP · example session</span>
-      <span className="mcp-session-mode">OAuth</span>
-     </div>
-     <ol className="mcp-session-log">
-      <li><span>agent</span><code>tools/call funding_report</code></li>
-      <li><span>server</span><code>401 · resource_metadata challenge</code></li>
-      <li><span>startfund</span><code>sign in · consent · token bound to this endpoint</code></li>
-      <li><span>server</span><code>200 · 3 routes · 9 matches · 17 citations</code></li>
-     </ol>
-     <p className="mcp-session-note">Every row keeps a source link. A published ceiling is a maximum, not an award.</p>
-    </div>
    </section>
    <section className="landing-section">
     <div className="section-heading"><p>ONE FUNDING SURFACE</p><h2>Search less. Apply with better evidence.</h2></div>
