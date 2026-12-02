@@ -324,7 +324,7 @@ footer{color:#6c7c71}
 .funding-logo{--funding-logo-size:40px;--funding-logo-inner:24px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;width:var(--funding-logo-size);height:var(--funding-logo-size);padding:calc((var(--funding-logo-size) - var(--funding-logo-inner))/2 - 1px);border:1px solid #e4e6de;border-radius:10px;background:#fff;vertical-align:middle}
 .funding-logo img{display:block;width:100%;height:100%;object-fit:contain}
 .funding-logo-wordmark{width:calc(var(--funding-logo-size)*2)}
-.funding-logo-monogram{font-weight:650;font-size:calc(var(--funding-logo-inner)*.46);letter-spacing:-.02em;line-height:1;color:hsl(var(--funding-logo-hue) 38% 26%);background:hsl(var(--funding-logo-hue) 42% 93%);border-color:hsl(var(--funding-logo-hue) 28% 84%)}
+.funding-logo-monogram{font-weight:700;font-size:calc(var(--funding-logo-inner)*.46);letter-spacing:-.02em;line-height:1;color:hsl(var(--funding-logo-hue) 42% 22%);background:hsl(var(--funding-logo-hue) 44% 91%);border-color:hsl(var(--funding-logo-hue) 32% 78%)}
 .funding-logo-neutral{color:#748479;background:#f2f5ef}
 .funding-logo svg{display:block;width:var(--funding-logo-inner);height:var(--funding-logo-inner)}
 .funding-coverage{grid-column:1/-1;min-width:0;margin:0 0 40px;padding:28px 0 0;border-top:1px solid #d8d1c1}
@@ -389,3 +389,22 @@ footer{color:#6c7c71}
 .agent-tool-list li{padding:5px 9px;border:1px solid #ddd8c9;border-radius:999px;background:#f7f4ec;color:#35443b;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.4}
 @media(max-width:900px){.agent-access-head,.agent-access-grid{grid-template-columns:minmax(0,1fr);gap:20px}}
 @media(max-width:520px){.agent-access{padding-top:22px;margin-bottom:26px}.agent-access-head h2{font-size:26px}.agent-access-head p{font-size:15px}.agent-config{font-size:10.5px;padding:12px 13px;overflow-x:visible}.agent-config code{white-space:pre-wrap;word-break:break-word}}
+
+.mcp-session{grid-column:1/-1;margin:0 0 40px;overflow:hidden;border:1px solid #1b3026;border-radius:16px;background:#12211a;color:#e9e3d2}
+.mcp-session-head{display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid rgb(233 227 210 / .14)}
+.mcp-session-dots{display:flex;gap:5px}
+.mcp-session-dots i{width:8px;height:8px;border-radius:999px;background:#c4a15d}
+.mcp-session-title{font-size:12px;letter-spacing:.03em;color:#cfc7b3}
+.mcp-session-mode{margin-left:auto;padding:2px 8px;border:1px solid rgb(196 161 93 / .45);border-radius:999px;color:#d7b66f;font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+.mcp-session-log{display:grid;margin:0;padding:6px 0;list-style:none}
+.mcp-session-log li{display:grid;grid-template-columns:96px minmax(0,1fr);gap:14px;padding:9px 18px;font-size:12.5px;opacity:0;transform:translateY(4px);animation:mcp-line .5s var(--motion) forwards}
+.mcp-session-log li:nth-child(1){animation-delay:.06s}
+.mcp-session-log li:nth-child(2){animation-delay:.34s}
+.mcp-session-log li:nth-child(3){animation-delay:.62s}
+.mcp-session-log li:nth-child(4){animation-delay:.9s}
+.mcp-session-log span{color:#8fa596;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.mcp-session-log code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#e9e3d2;white-space:pre-wrap;word-break:break-word}
+.mcp-session-note{margin:0;padding:14px 18px 18px;border-top:1px solid rgb(233 227 210 / .12);color:#a9b8ad;font-size:12.5px;line-height:1.6}
+@keyframes mcp-line{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.mcp-session-log li{animation:none;opacity:1;transform:none}}
+@media(max-width:520px){.mcp-session{margin-bottom:26px}.mcp-session-log li{grid-template-columns:minmax(0,1fr);gap:3px;padding:8px 14px}.mcp-session-log span{font-size:10px}}
