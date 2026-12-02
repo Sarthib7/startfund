@@ -27,7 +27,7 @@ The deck is one HTML file. It makes no external requests and works in incognito.
 | 3:41 | 7 Business | Founders pay EUR 9. Funds pay EUR 149 for the map. |
 | 4:09 | 8 Traction | 22 on the waitlist, 6 teams, 245 records. |
 | 4:22 | 9 Responsible | Source, not promise. |
-| 4:32 | 10 Next | 100 founders in 90 days. No round. |
+| 4:32 | 10 The money | £258M from one source. €2T tenders, €95.5B grants, $44B VC. |
 | 4:45 | 11 Thank you | Point at icandobetter.tech. Stop at 4:50. |
 
 
@@ -101,7 +101,7 @@ Do not create a new profile on stage. Do not type a long company description. Us
    True. The beta is private. We have 22 on the waitlist and 6 teams testing it. None are paying yet. The stack is live: invite beta, Stripe billing, agent drafts. MCP is next.
 
 10. **What is the ask?**
-   No money. 100 beta founders and one accelerator pilot in 90 days. Then we decide whether to raise.
+   No money. The deck ends on the market map. If a judge asks what we need next, say 100 beta founders and one accelerator pilot.
 
 11. **How do you keep contributed data clean?**
    Suggestions go to a review queue. A reviewer checks the source before approval. Only approved records enter the catalog.
