@@ -19,17 +19,17 @@ The deck is one HTML file. It makes no external requests and works in incognito.
 | Time | Slide | What you say |
 | --- | --- | --- |
 | 0:00 | 1 Cover | "Europe has more money for startups than founders can find. Startfund fixes the search." |
-| 0:15 | 2 Problem | The ten portals. One founder. A six-month cycle. |
-| 0:50 | 3 Product | Scan, rank, draft. One profile. |
-| 1:15 | 4 Demo | Switch tabs. Run the live demo. |
-| 2:45 | 5 Model advantage | Open models cut cost 20x. The index carries the accuracy. |
-| 3:20 | 6 Technical | Ten parsers, one index, Token Factory on top. |
-| 3:50 | 7 Business | Founders pay EUR 9. Funds pay for the map. |
-| 4:20 | 8 Traction | 22 on the waitlist, 6 teams, 245 records. |
-| 4:35 | 9 Responsible | Source, not promise. |
-| 4:47 | 10 Next | 100 founders in 90 days. No round. |
+| 0:12 | 2 Problem | The ten portals. One founder. A six-month cycle. |
+| 0:45 | 3 Product | Scan, rank, draft. One profile. |
+| 1:10 | 4 Demo | Switch tabs. Run the live demo. |
+| 2:40 | 5 Model advantage | Open models cut cost 20x. The index carries the accuracy. |
+| 3:13 | 6 Technical | Ten parsers, one index, Token Factory on top. |
+| 3:41 | 7 Business | Founders pay EUR 9. Funds pay EUR 149 for the map. |
+| 4:09 | 8 Traction | 22 on the waitlist, 6 teams, 245 records. |
+| 4:22 | 9 Responsible | Source, not promise. |
+| 4:32 | 10 Next | 100 founders in 90 days. No round. |
+| 4:45 | 11 Thank you | Point at icandobetter.tech. Stop at 4:50. |
 
-Slide 11 is the sources appendix. Do not present it. Leave it for judges who review the deck after the pitch.
 
 ## Demo script
 
