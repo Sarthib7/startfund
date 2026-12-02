@@ -291,8 +291,13 @@ footer{color:#6c7c71}
 .auth-card .login-form p{font-size:13px}
 .auth-alt{margin:22px 0 0;padding-top:18px;border-top:1px solid #e5e3d8;color:#687169;font-size:13px}
 .auth-alt a{color:#183d29;font-weight:700;text-decoration-thickness:1px;text-underline-offset:3px}
+.login-success{display:grid;gap:10px;margin-top:25px;padding:18px;border:1px solid #e2e0d3;border-radius:10px;background:#f8f6ee}
+.login-success-title{display:flex;align-items:center;gap:9px;margin:0;font-family:Georgia,"Times New Roman",serif;font-size:22px;font-weight:500;letter-spacing:-.03em;color:#111c14}
+.login-success-check{flex:0 0 auto;width:1em;height:1em;color:#294f3b}
+.login-success p{margin:0;color:#4f6356;font-size:13px;line-height:1.55}
+.login-success .login-success-note{color:#687169;font-size:12px}
 @media(max-width:880px){.auth-main{grid-template-columns:minmax(0,1fr);align-items:start;gap:34px;padding:36px 0}.auth-intro h1{font-size:clamp(42px,11vw,64px)}}
-@media(max-width:520px){.auth-nav,.auth-main{width:calc(100% - 28px)}.auth-card{padding:22px}}
+@media(max-width:520px){.auth-nav,.auth-main{width:calc(100% - 28px)}.auth-card{padding:22px}.login-success{padding:16px}}
 
 .explore-shell h1,.explore-shell h2,.explore-shell h3,.explore-loading h1{text-wrap:balance}
 .explore-shell p{text-wrap:pretty}

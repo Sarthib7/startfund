@@ -9,6 +9,7 @@ import {getSessionCookie} from "better-auth/cookies";
 import {jwt,magicLink} from "better-auth/plugins";
 import {Kysely,SqliteDialect} from "kysely";
 import {inviteCodeHash} from "./beta-auth";
+import {joinWaitlist} from "./waitlist";
 import {db} from "./database";
 
 const cookiePrefix="startfund-account";
@@ -207,9 +208,16 @@ export async function issueAccountLink(input:{email:string;code?:string;next?:st
  let metadata:Record<string,unknown>|undefined;
  if(!account){
   const inviteHash=input.code?inviteCodeHash(input.code):null;
-  if(!input.code&&registrationMode()==="invite")return "accepted";
-  if(input.code&&(!inviteHash||!(await store.all("SELECT id FROM beta_invites WHERE code_hash=? AND used IS NULL AND expires>?",inviteHash,Date.now())).length))
+  // The sign-in page tells a new member they are on the list, so record them.
+  // Both early returns below mean "no account will be created for this attempt".
+  if(!input.code&&registrationMode()==="invite"){
+   await joinWaitlist({email,applyForBeta:true}).catch(()=>{});
    return "accepted";
+  }
+  if(input.code&&(!inviteHash||!(await store.all("SELECT id FROM beta_invites WHERE code_hash=? AND used IS NULL AND expires>?",inviteHash,Date.now())).length)){
+   await joinWaitlist({email,applyForBeta:true}).catch(()=>{});
+   return "accepted";
+  }
   const value=Number(process.env.STARTER_CREDITS??10);
   const credits=Number.isSafeInteger(value)&&value>=0?value:10;
   metadata={register:true,inviteHash,credits};

@@ -73,27 +73,32 @@ test("a wordmark entry gets a 2:1 tile, never a square crop",()=>{
  assert.equal(view.height,40);
  assert.equal(view.width/view.height,2);
  assert.match(view.src,/\.svg$/);
- // Without a licence the same wordmark must stay a square monogram tile.
- assert.equal(brandLogoView(fundingBrands.nvidia,40).kind,"monogram");
+ // In licensed mode an unverified wordmark must stay a square monogram tile.
+ assert.equal(brandLogoView(fundingBrands.nvidia,40,"licensed").kind,"monogram");
  const wordmarks=Object.entries(fundingBrands).filter(([,brand])=>brand.variant==="wordmark").map(([key])=>key).sort();
  assert.deepEqual(wordmarks,["google","nvidia"]);
 });
 
-test("an unverified brand never renders a third-party file",()=>{
- let licensed=0;
+test("the default renders every stored official file, and licensed mode still gates by licence",()=>{
+ let licensed=0,unverified=0;
  for(const [key,brand] of Object.entries(fundingBrands)){
-  const view=brandLogoView(brand,40);
-  if(brand.license==="unverified")assert.equal(view.kind,"monogram",`${key} must not render an asset`);
-  else{assert.equal(view.kind,"asset",`${key} licence ${brand.license}`);licensed++;}
+  const shown=brandLogoView(brand,40,"all");
+  assert.equal(shown.kind,"asset",`${key} must render its stored file by default`);
+  const gated=brandLogoView(brand,40,"licensed");
+  if(brand.license==="unverified"){assert.equal(gated.kind,"monogram",`${key} must fall back in licensed mode`);unverified++;}
+  else{assert.equal(gated.kind,"asset",`${key} licence ${brand.license}`);licensed++;}
  }
  assert.ok(licensed>0,"at least one entry has a display licence");
- assert.ok(Object.values(fundingBrands).some(brand=>brand.license==="unverified"),"unverified entries are still expected");
+ assert.ok(unverified>0,"unverified entries still exist and must be visible in the licence record");
 });
 
-test("unknown identities fall back to the neutral glyph, known ones to a labelled tile",()=>{
+test("unknown identities fall back to the neutral glyph, known ones resolve to their brand",()=>{
  const known=fundingLogoView({id:"a16z-speedrun"},40);
- assert.equal(known.kind,"monogram");
+ assert.equal(known.kind,"asset");
  assert.equal(known.label,"Andreessen Horowitz");
+ const gated=brandLogoView(fundingBrands.a16z,40,"licensed");
+ assert.equal(gated.kind,"monogram");
+ assert.equal(gated.label,"Andreessen Horowitz");
  const neutral=fundingLogoView({url:"https://example.org/"},40);
  assert.equal(neutral.kind,"neutral");
  assert.equal(neutral.label,"Funding source");
