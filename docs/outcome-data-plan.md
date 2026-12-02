@@ -41,7 +41,7 @@ Insufficient evidence: if `n < 3`, or no identifier mapping, or more than half t
 
 ## Ingestion shape
 
-One descriptor per source in the new registry ([lib/source-registry.ts](lib/source-registry.ts)). Both need a `format` outside `feed|sitemap|newsroom|directory`: `api` for USAspending, `bulk` for 990-PF. Reuse `load(read, at)` from [lib/research-sources.ts](lib/research-sources.ts) and the lease in [lib/scheduled-crawlers.ts:16](lib/scheduled-crawlers.ts).
+One descriptor per source in the new registry ([lib/source-registry.ts](lib/source-registry.ts)). Both need a `format` outside `feed|sitemap|newsroom|directory`: `api` for USAspending, `bulk` for 990-PF. Reuse `load(read, at)` from [lib/research-sources.ts](lib/research-sources.ts) and the host lease in [lib/scheduled-crawlers.ts:21-23](lib/scheduled-crawlers.ts).
 
 USAspending: per tracked funder, one filtered award search, pages at `limit` 100 until `hasNext` is false. Upsert on `generated_internal_id`; it equals `generated_unique_award_id` on the detail response ([detail](https://api.usaspending.gov/api/v2/awards/ASST_NON_2335320_049/)).
 
