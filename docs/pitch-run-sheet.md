@@ -27,7 +27,7 @@ The deck is one HTML file. It makes no external requests and works in incognito.
 | 3:50 | 7 Business | Founders pay EUR 9. Funds pay for the map. |
 | 4:20 | 8 Traction | 22 on the waitlist, 6 teams, 245 records. |
 | 4:35 | 9 Responsible | Source, not promise. |
-| 4:47 | 10 Ask | 12 months. 1,000 founders and 50 funds. |
+| 4:47 | 10 Next | 100 founders in 90 days. No round. |
 
 Slide 11 is the sources appendix. Do not present it. Leave it for judges who review the deck after the pitch.
 
@@ -101,7 +101,7 @@ Do not create a new profile on stage. Do not type a long company description. Us
    True. The beta is private. We have 22 on the waitlist and 6 teams testing it. None are paying yet. The stack is live: invite beta, Stripe billing, agent drafts. MCP is next.
 
 10. **What is the ask?**
-   A Start Fund check for 12 months. One engineer, US source coverage, and a security review. Targets: 1,000 paying founders, 50 fund seats, 3,000 records.
+   No money. 100 beta founders and one accelerator pilot in 90 days. Then we decide whether to raise.
 
 11. **How do you keep contributed data clean?**
    Suggestions go to a review queue. A reviewer checks the source before approval. Only approved records enter the catalog.
