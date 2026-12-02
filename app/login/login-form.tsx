@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import {useState,type FormEvent} from "react";
 
 function formatInviteCode(value:string){
@@ -43,6 +42,6 @@ export function LoginForm({next,inviteOnly}:{next:string;inviteOnly:boolean}){
    <button className="primary" disabled={busy||!email.trim()}>{busy?"Sending…":"Email me a sign-in link"}</button>
    <p role="alert">{error}</p>
   </form>
-  {inviteOnly&&<p className="auth-alt">Need an invite? <Link href="/#waitlist">Join the waitlist</Link>.</p>}
+  {inviteOnly&&<p className="auth-alt">No invite yet? Enter your email above and we add you to the list.</p>}
  </>;
 }
