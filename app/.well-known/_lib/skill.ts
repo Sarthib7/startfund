@@ -23,13 +23,13 @@ Startfund turns one startup profile into a cited funding shortlist. This guide c
 
 ## Install
 
-Remote Streamable HTTP endpoint. No local checkout is needed.
+Remote Streamable HTTP endpoint at \`${mcpEndpoint}\`. No local checkout is needed.
 
 \`\`\`json
 ${remoteInstallConfig}
 \`\`\`
 
-The first call answers \`401\`. The client reads \`resource_metadata\`, opens Startfund sign-in for OAuth consent, then retries with an audience-bound token. The issuer is \`${origin}/api/auth\`.
+This app domain serves the endpoint and forwards each request to the MCP server. The first call answers \`401\`. The client reads \`resource_metadata\` from the challenge, opens Startfund sign-in for OAuth consent, then retries with an audience-bound token for this endpoint. The issuer is \`${origin}/api/auth\`.
 
 Local install runs the stdio bridge from a checkout of this repository:
 

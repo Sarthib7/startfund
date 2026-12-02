@@ -2,14 +2,17 @@
 // network, so a value change shows up as a failing assertion, not a green run.
 export const origin = "https://startfund.ironvale.llc";
 
-// The gateway rewrites the public /mcp path to the internal server. This is the
-// same default mcpResource() returns in lib/accounts.ts.
-export const mcpEndpoint = "https://mcp-production-e2dfd411.up.railway.app/mcp";
+// The public MCP entrypoint. This app serves /mcp as a gateway and forwards to
+// the internal MCP server, so the token audience is this URL. The same value is
+// the default mcpResource() returns in lib/accounts.ts.
+export const mcpEndpoint = "https://startfund.ironvale.llc/mcp";
+
+// Health stays on the internal server. The gateway only proxies /mcp.
 export const mcpHealthUrl = "https://mcp-production-e2dfd411.up.railway.app/health";
 
-// docs/mcp.md is the published client and auth guide. The repository is private
-// today, so external agents need the repo to be public before this URL resolves.
-export const guideUrl = "https://github.com/Sarthib7/startfund/blob/main/docs/mcp.md";
+// /SKILL.md is the canonical skill document. /SKILLS.md serves the same bytes
+// for hosts that expect the plural name. docs/mcp.md is the long-form guide.
+export const guideUrl = "https://startfund.ironvale.llc/SKILL.md";
 
 export const serverCardPath = "/.well-known/mcp/server-card.json";
 export const apiCatalogPath = "/.well-known/api-catalog";

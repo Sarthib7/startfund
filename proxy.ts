@@ -7,6 +7,9 @@ const wantsMarkdown=(request:NextRequest)=>(request.headers.get("accept")??"").t
 // Only these RFC 8414 / RFC 9728 documents belong to the auth handler. Every
 // other /.well-known path is served by its own public Next route.
 const oauthWellKnown=(path:string)=>path.startsWith("/.well-known/oauth-authorization-server")||path==="/.well-known/openid-configuration"||path.startsWith("/.well-known/oauth-protected-resource");
+// The MCP gateway has its own OAuth gate, and the skill documents are meant to
+// be readable by any agent, so the beta session must not cover these paths.
+const publicPaths=new Set(["/mcp","/SKILL.md","/SKILLS.md"]);
 function internalNext(request:NextRequest){
  const path=request.nextUrl.pathname;
  if(!path.startsWith("/")||path.startsWith("//")||path.includes("\\"))return "/";
@@ -37,7 +40,7 @@ export default async function proxy(request:NextRequest){
  if(path.startsWith("/.well-known/"))return NextResponse.next();
  if(path==="/"&&wantsMarkdown(request))return NextResponse.rewrite(new URL("/agent-markdown",request.url));
  // /agent-markdown holds the landing copy only, so it needs no beta session.
- if(path==="/"||path==="/agent-markdown"||path==="/api/waitlist"||path==="/api/digest/unsubscribe")return NextResponse.next();
+ if(path==="/"||path==="/agent-markdown"||path==="/api/waitlist"||path==="/api/digest/unsubscribe"||publicPaths.has(path))return NextResponse.next();
  const api=apiPath(path);
  if(api&&request.headers.has("authorization"))return NextResponse.next();
  if(readBetaSession(request.headers))return NextResponse.next();

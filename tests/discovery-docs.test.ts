@@ -75,7 +75,8 @@ test("the server card follows the SEP-2127 schema and matches the live MCP serve
  assert.equal(others.length, 0);
  assert.equal(remote.type, "streamable-http");
  assert.equal(remote.url, discovery.mcpEndpoint);
- assert.equal(remote.url, "https://mcp-production-e2dfd411.up.railway.app/mcp");
+ assert.equal(remote.url, "https://startfund.ironvale.llc/mcp");
+ assert.equal(new URL(remote.url).origin, discovery.origin);
  for (const protocolVersion of remote.supportedProtocolVersions) {
   const probe = await respond(initialize(protocolVersion), offline);
   assert.equal(probe.result.protocolVersion, protocolVersion, `${protocolVersion} must be negotiated`);
@@ -98,8 +99,8 @@ test("the API catalog linkset anchors the MCP endpoint and names documented rela
  assert.equal(catalog.linkset.length, 1);
  const [entry] = catalog.linkset;
  assert.equal(entry.anchor, discovery.mcpEndpoint);
- assert.equal(entry.anchor, "https://mcp-production-e2dfd411.up.railway.app/mcp");
- assert.deepEqual(entry["service-doc"], [{ href: discovery.guideUrl, type: "text/html" }]);
+ assert.equal(entry.anchor, "https://startfund.ironvale.llc/mcp");
+ assert.deepEqual(entry["service-doc"], [{ href: discovery.guideUrl, type: "text/markdown" }]);
  assert.deepEqual(entry.status, [{ href: discovery.mcpHealthUrl, type: "application/json" }]);
  // No OpenAPI document is served, so no service-desc relation is claimed.
  assert.equal("service-desc" in entry, false);
@@ -110,7 +111,8 @@ test("the API catalog linkset anchors the MCP endpoint and names documented rela
   assert.ok(knownLinks.has(relation.href), `${relation.href} must be a documented constant`);
  }
  assert.equal(discovery.mcpHealthUrl, "https://mcp-production-e2dfd411.up.railway.app/health");
- assert.equal(discovery.mcpHealthUrl, discovery.mcpEndpoint.replace(/\/mcp$/, "/health"));
+ // Health stays on the internal server; only /mcp is public through the app.
+ assert.notEqual(new URL(discovery.mcpHealthUrl).origin, discovery.origin);
 });
 
 test("the Agent Skills digest is the sha256 of the SKILL.md the route serves", async () => {
@@ -162,7 +164,7 @@ test("the AI catalog manifest lists the MCP server and the guide with ARD identi
  const [server, guide] = catalog.entries;
  assert.equal(server.type, "application/mcp-server-card+json");
  assert.equal(server.url, discovery.serverCardUrl);
- assert.equal(guide.type, "text/html");
+ assert.equal(guide.type, "text/markdown");
  assert.equal(guide.url, discovery.guideUrl);
 
  const response = await aiCatalog();

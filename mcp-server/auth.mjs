@@ -64,7 +64,13 @@ export function createAuthGate(env=process.env,options={}){
   const origin=originOf(req);
   return origin?`${origin}/mcp`:undefined;
  };
+ // The public entrypoint is a gateway on another host, so the challenge must
+ // name the published origin when one is configured, not the container's own.
  const metadataUrlOf=req=>{
+  const configured=env.MCP_RESOURCE_URL;
+  if(configured){
+   try{return new URL(METADATA_PATH,configured).href}catch{}
+  }
   const origin=originOf(req);
   return origin?`${origin}${METADATA_PATH}`:undefined;
  };

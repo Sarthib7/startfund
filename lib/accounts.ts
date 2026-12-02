@@ -17,7 +17,7 @@ const digest=(value:string)=>createHash("sha256").update(value).digest("hex");
 const testTransport=()=>process.env.NODE_ENV==="test"||Boolean(process.env.NODE_TEST_CONTEXT);
 const capturedLinks=new Map<string,string>();
 const localSecret=randomBytes(32).toString("hex");
-const defaultMcpResource="https://mcp-production-e2dfd411.up.railway.app/mcp";
+const defaultMcpResource="https://startfund.ironvale.llc/mcp";
 export const registrationMode=()=>process.env.REGISTRATION_MODE==="open"?"open":"invite";
 export const mcpResource=()=>process.env.MCP_RESOURCE_URL||defaultMcpResource;
 
