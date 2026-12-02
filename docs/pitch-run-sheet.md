@@ -5,7 +5,7 @@ Deck: https://sarthib7.github.io/startfund-pitch/
 PDF backup: https://sarthib7.github.io/startfund-pitch/pitch.pdf
 Product: https://startfund.ironvale.llc/
 
-The deck is one HTML file. It makes no external requests and works in incognito. The PDF is the fallback if the browser fails.
+The deck is one HTML file. It makes no external requests and works in incognito. Press `N` for speaker notes. The PDF is the fallback if the browser fails.
 
 ## Stage setup
 
@@ -20,14 +20,14 @@ The deck is one HTML file. It makes no external requests and works in incognito.
 | --- | --- | --- |
 | 0:00 | 1 Cover | "Europe has more money for startups than founders can find. Startfund fixes the search." |
 | 0:15 | 2 Problem | The ten portals. One founder. A six-month cycle. |
-| 0:55 | 3 Product | Scan, rank, draft. One profile. |
-| 1:20 | 4 Demo | Switch tabs. Run the live demo. |
-| 2:50 | 5 Model advantage | Open models cut cost 20x. The index carries the accuracy. |
-| 3:25 | 6 Technical | Ten parsers, one index, Token Factory on top. |
-| 3:55 | 7 Business | Founders pay EUR 9. Funds pay for the map. |
-| 4:25 | 8 Traction | 22 on the waitlist, 6 teams, 245 records. |
-| 4:40 | 9 Responsible | Source, not promise. |
-| 4:52 | 10 Ask | 12 months. 1,000 founders and 50 funds. |
+| 0:50 | 3 Product | Scan, rank, draft. One profile. |
+| 1:15 | 4 Demo | Switch tabs. Run the live demo. |
+| 2:45 | 5 Model advantage | Open models cut cost 20x. The index carries the accuracy. |
+| 3:20 | 6 Technical | Ten parsers, one index, Token Factory on top. |
+| 3:50 | 7 Business | Founders pay EUR 9. Funds pay for the map. |
+| 4:20 | 8 Traction | 22 on the waitlist, 6 teams, 245 records. |
+| 4:35 | 9 Responsible | Source, not promise. |
+| 4:47 | 10 Ask | 12 months. 1,000 founders and 50 funds. |
 
 ## Demo script
 
