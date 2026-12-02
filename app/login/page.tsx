@@ -26,8 +26,7 @@ export default async function Login({searchParams}:{searchParams:Promise<{next?:
    <section className="auth-card" aria-labelledby="signin-title">
     <div className="auth-card-head"><p className="eyebrow">SIGN IN</p><h2 id="signin-title">Continue with email.</h2><p>{inviteOnly?"New accounts need an invite code. Returning members only need their email.":"New and returning members can sign in with their email."}</p></div>
     {params.error&&<p role="alert">That sign-in link is invalid or no longer available. Request a new link.</p>}
-    <LoginForm next={next}/>
-    {inviteOnly&&<p className="auth-alt">Need an invite? <Link href="/#waitlist">Join the waitlist</Link>.</p>}
+    <LoginForm next={next} inviteOnly={inviteOnly}/>
    </section>
   </main>
  </div>;

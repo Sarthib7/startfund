@@ -1,11 +1,29 @@
 "use client";
+import Link from "next/link";
 import {useState,type FormEvent} from "react";
 
 function formatInviteCode(value:string){
  return value.toUpperCase().replace(/[^0-9A-Z]/g,"").slice(0,16).replace(/(.{4})(?=.)/g,"$1-");
 }
 
-export function LoginForm({next}:{next:string}){
+// The success panel applies to both outcomes of /api/auth/link: a returning or
+// invited member gets a magic link, and an unknown email gets the same {ok:true}
+// answer. The client cannot tell the two apart, so every sentence is conditional.
+export function LoginSuccess(){
+ return <section className="login-success" role="status" aria-live="polite" aria-atomic="true">
+  <h3 className="login-success-title">
+   <svg className="login-success-check" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d="M4.5 10.5 8.2 14 15.5 6.5"/>
+   </svg>
+   Check your email.
+  </h3>
+  <p>If your email already has access, a one-time sign-in link is on its way.</p>
+  <p>If you are new, you are on the list, and we will email you when a place opens.</p>
+  <p className="login-success-note">If a link does not arrive in a few minutes, check your spam folder, then request it again.</p>
+ </section>;
+}
+
+export function LoginForm({next,inviteOnly}:{next:string;inviteOnly:boolean}){
  const [email,setEmail]=useState(""),[code,setCode]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[sent,setSent]=useState(false);
  async function submit(event:FormEvent){
   event.preventDefault();setBusy(true);setError("");
@@ -17,11 +35,14 @@ export function LoginForm({next}:{next:string}){
   }catch(error){setError(error instanceof Error?error.message:"Unable to send a sign-in link.");}
   finally{setBusy(false);}
  }
- if(sent)return <p role="status">If you can sign in with those details, check your inbox for a one-time link. New members without a valid invite can <a href="/#waitlist">join the waitlist</a>.</p>;
- return <form className="login-form setup" onSubmit={submit}>
-  <label>Email<input type="email" value={email} onChange={event=>setEmail(event.target.value)} autoComplete="email" maxLength={254} required/></label>
-  <label>Invite code (if you have one)<input type="text" value={code} onChange={event=>setCode(formatInviteCode(event.target.value))} autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX" maxLength={19}/></label>
-  <button className="primary" disabled={busy||!email.trim()}>{busy?"Sending…":"Email me a sign-in link"}</button>
-  <p role="alert">{error}</p>
- </form>;
+ if(sent)return <LoginSuccess/>;
+ return <>
+  <form className="login-form setup" onSubmit={submit}>
+   <label>Email<input type="email" value={email} onChange={event=>setEmail(event.target.value)} autoComplete="email" maxLength={254} required/></label>
+   <label>Invite code (if you have one)<input type="text" value={code} onChange={event=>setCode(formatInviteCode(event.target.value))} autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX" maxLength={19}/></label>
+   <button className="primary" disabled={busy||!email.trim()}>{busy?"Sending…":"Email me a sign-in link"}</button>
+   <p role="alert">{error}</p>
+  </form>
+  {inviteOnly&&<p className="auth-alt">Need an invite? <Link href="/#waitlist">Join the waitlist</Link>.</p>}
+ </>;
 }
