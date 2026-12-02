@@ -73,6 +73,9 @@ Do not create a new profile on stage. Do not type a long company description. Us
 
 ## Q&A prep
 
+0. **Who is the first user?**
+   Open-source founders looking for OSS funding, and EU startups at pre-seed or seed. Technical teams of two or three with no finance hire.
+
 1. **Why not Crunchbase, Dealroom or F6S?**
    They index companies or investors. They do not answer "what can I apply to this quarter, and where is the source?" Startfund keeps the deadline and the source on every record.
 
@@ -95,7 +98,7 @@ Do not create a new profile on stage. Do not type a long company description. Us
    Not for deal data. PitchBook and Dealroom own that. Pay for program and application data: who funds what, which programs convert, and who is raising. No incumbent has the application outcomes.
 
 8. **Traction is thin.**
-   True. The beta is private. We have 22 on the waitlist and 6 teams using it. The full stack is live: invite beta, Stripe billing, agent drafts. MCP is next.
+   True. The beta is private. We have 22 on the waitlist and 6 teams testing it. None are paying yet. The stack is live: invite beta, Stripe billing, agent drafts. MCP is next.
 
 9. **What is the ask?**
    A Start Fund check for 12 months. One engineer, US source coverage, and a security review. Targets: 1,000 paying founders, 50 fund seats, 3,000 records.
