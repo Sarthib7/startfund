@@ -62,20 +62,19 @@ export default function Landing(){
       </div>
      </div>
     </section>
-    <div className="product-stage" id="product">
-     <div className="product-frame" aria-label="Startfund product preview">
-      <aside><div className="preview-brand"><BrandMark size={24}/> Startfund</div><span className="side-active">Funding radar</span><span>Catalog</span><span>Agent updates</span><span>Weekly digest</span><div className="side-note">Private beta workspace</div></aside>
-      <section className="preview-main">
-       <div className="preview-top"><div><span>ILLUSTRATIVE WORKSPACE · CANOPY LABS</span><strong>Your next move, in focus.</strong></div><span className="preview-action">Funding radar</span></div>
-       <div className="preview-alert">14 ranked opportunities · 3 closing soon</div>
-       <div className="preview-grid">
-        <article className="score-card"><small>TOP MATCH FIT</small><strong>88<span>/100</span></strong><p>Heuristic fit, not an eligibility decision.</p></article>
-        <article className="chart-card"><small>FUNDING MIX</small><div className="bars"><i style={{height:"42%"}}/><i style={{height:"68%"}}/><i style={{height:"54%"}}/><i style={{height:"86%"}}/><i style={{height:"62%"}}/><i style={{height:"74%"}}/></div><p>Grants, credits, tenders, and investor signals.</p></article>
-        <article className="deadline-card"><small>NEXT DEADLINE</small><strong>Jan 3</strong><p>NLnet open-source infrastructure grants.</p></article>
-       </div>
-       <div className="preview-opportunities"><div><FundingLogo id="nlnet-restack" size={34}/><span><strong>NLnet Restack</strong><small>Open-source infrastructure · Grant</small></span><b>Source-backed</b></div><div><FundingLogo id="vercel" size={34}/><span><strong>Vercel for Startups</strong><small>Infrastructure · Credits, not cash</small></span><b>Program link</b></div></div>
-      </section>
+    <div className="mcp-session" id="product">
+     <div className="mcp-session-head">
+      <span className="mcp-session-dots" aria-hidden="true"><i/><i/><i/></span>
+      <span className="mcp-session-title">Startfund MCP · example session</span>
+      <span className="mcp-session-mode">OAuth</span>
      </div>
+     <ol className="mcp-session-log">
+      <li><span>agent</span><code>tools/call funding_report</code></li>
+      <li><span>server</span><code>401 · resource_metadata challenge</code></li>
+      <li><span>startfund</span><code>sign in · consent · token bound to this endpoint</code></li>
+      <li><span>server</span><code>200 · 3 routes · 9 matches · 17 citations</code></li>
+     </ol>
+     <p className="mcp-session-note">Every row keeps a source link. A published ceiling is a maximum, not an award.</p>
     </div>
    </section>
    <section className="landing-section">
