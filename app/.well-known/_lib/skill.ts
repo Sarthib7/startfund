@@ -19,9 +19,9 @@ description: ${skillDescription}
 
 # Startfund funding report
 
-Startfund turns one startup profile into a cited funding shortlist. This guide covers install, the six tools, and how to report a result a builder can check.
+Startfund turns one startup profile into a cited funding shortlist. This guide covers MCP setup, sign-up, the six tools, and how to report a result a builder can check.
 
-## Install
+## 1. Set up the MCP
 
 Remote Streamable HTTP endpoint at \`${mcpEndpoint}\`. No local checkout is needed.
 
@@ -29,7 +29,16 @@ Remote Streamable HTTP endpoint at \`${mcpEndpoint}\`. No local checkout is need
 ${remoteInstallConfig}
 \`\`\`
 
-This app domain serves the endpoint and forwards each request to the MCP server. The first call answers \`401\`. The client reads \`resource_metadata\` from the challenge, opens Startfund sign-in for OAuth consent, then retries with an audience-bound token for this endpoint. The issuer is \`${origin}/api/auth\`.
+The first call answers \`401\`. Read \`resource_metadata\` from the \`WWW-Authenticate\` challenge and fetch that document. It names the MCP resource and the authorization server. Then:
+
+1. Fetch OIDC discovery at \`<issuer>/.well-known/openid-configuration\`.
+2. Register the client with a Client ID Metadata Document. Dynamic client registration is not advertised.
+3. Request an authorization code with PKCE \`S256\`.
+4. Sign in at \`https://startfund.ironvale.llc/login\` and accept the OAuth consent screen.
+5. Exchange the code for an audience-bound token for \`${mcpEndpoint}\`.
+6. Retry the call with \`Authorization: Bearer <token>\`.
+
+The remote path needs no Startfund API key. The adapter forwards the caller's token upstream.
 
 Local install runs the stdio bridge from a checkout of this repository:
 
@@ -48,9 +57,17 @@ Local install runs the stdio bridge from a checkout of this repository:
 }
 \`\`\`
 
-The \`args\` path must be absolute. The API key comes from the operator. Never commit it.
+The \`args\` path must be absolute. \`STARTFUND_URL\` defaults to \`http://127.0.0.1:3100\`. The local path needs \`STARTFUND_API_KEY\` from the operator because the stdio bridge has no OAuth layer. Never commit it.
 
-## Tools
+## 2. Sign up and sign in
+
+Startfund accounts use an email magic link at \`https://startfund.ironvale.llc/login\`. Enter your email, then open the one-time link. A link is single use and expires after ten minutes.
+
+New accounts need an invite code while the beta is private. Registration defaults to invite-only, so returning members only need their email. Request an invite from the operator or join the waitlist at \`https://startfund.ironvale.llc/#waitlist\`. There is no self-serve signup while the beta is private.
+
+The same session authorizes the MCP consent screen. After sign-in, the login page returns to the pending authorization request, and \`https://startfund.ironvale.llc/consent\` grants the client access to that account.
+
+## 3. Call the tools
 
 | Tool | Use it when |
 | --- | --- |
@@ -61,9 +78,17 @@ The \`args\` path must be absolute. The API key comes from the operator. Never c
 | \`funding_report\` | You need the cited report with amounts, ranges, totals, and sources. |
 | \`get_funding_updates\` | You need the Pro update journal after a cursor. |
 
+For a funding question, use this order:
+
+1. If you only have a company URL, call \`analyze_company\`, then confirm the profile fields with the builder.
+2. Call \`recommend\` for the ranked shortlist and the project funding check.
+3. Call \`funding_report\` for the cited report with published amounts, ranges, totals, and sources.
+
+\`search_funding\` covers catalog entries before a profile exists. \`builder_bundle\` covers free tiers and credits. \`get_funding_updates\` pages the Pro journal and needs a cursor.
+
 A successful call puts the JSON in \`result.content[0].text\` as a string. A failed call returns \`result.isError: true\` with the error text in the same field.
 
-## How to report results
+## 4. Report a result
 
 - Lead with the route: grant, tender, accelerator, VC, or perk. Then the amount and the deadline.
 - Report every amount as published. Keep the currency and the stated basis.
@@ -72,12 +97,14 @@ A successful call puts the JSON in \`result.content[0].text\` as a string. A fai
 - A published ceiling is a maximum, not an award.
 - Eligibility is confirmed at the source, not by this skill.
 
-## Troubleshooting
+## 5. Troubleshooting
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| \`401\` with \`resource_metadata\` | No token was sent. | Fetch the metadata URL, complete OAuth consent, then retry with the token. |
-| \`401\` with \`invalid_token\` | The token expired, has the wrong issuer, or has the wrong audience. | Request a fresh token for this endpoint. |
-| Tool result is \`isError\` with \`Authentication required\` | The server's upstream key is missing or invalid. | Report it to the operator. Do not retry with another key. |
-| \`events\` is empty and \`hasMore\` is true | The current page has no events. | Keep the cursor and call \`get_funding_updates\` again. |
+| \`401\` with \`resource_metadata\` | No token was sent. | Fetch the metadata URL, then sign in and accept consent. Retry with the token. |
+| \`401\` with \`invalid_token\` | The token expired, has the wrong issuer, or has the wrong audience. | Request a fresh token for \`${mcpEndpoint}\`. Check that the issuer and resource URLs match the deployment. |
+| Tool result is \`isError\` with \`Authentication required\` | The app received no authorization header. The local bridge sends none when \`STARTFUND_API_KEY\` is unset. | Set \`STARTFUND_API_KEY\` in the bridge env and restart the host. Do not retry with a key you do not control. |
+| Tool result is \`isError\` with \`Pro or Premium API access required.\` | The account is Free and the tool needs Pro. | Use \`get_funding_updates\` only with a Pro key or plan, or skip that tool. |
+| \`events\` is empty and \`hasMore\` is true | The current page has no events that match, but unscanned journal rows remain. | Keep the cursor and call \`get_funding_updates\` again while \`hasMore\` is true. |
+| \`503\` with \`Retry-After\` | The gateway cannot reach the MCP upstream. | Wait for the value in \`Retry-After\` and retry. Report it to the operator if it persists. |
 `;

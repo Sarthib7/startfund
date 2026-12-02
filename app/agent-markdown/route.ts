@@ -6,7 +6,7 @@ const landingMarkdown = `# Startfund
 
 Find the funding your startup is missing.
 
-Startfund scans public funding sources, ranks what fits your company, and prepares the first outreach. Builders see the evidence before they spend time applying.
+Startfund scans public funding sources and ranks what fits your company. It prepares a first outreach and shows the source for every match before you apply.
 
 PRIVATE BETA. Invites are released in small batches while the beta stays private.
 
@@ -36,17 +36,17 @@ Enter the company profile once. Startfund ranks deadlines, regions, prerequisite
 
 Track opportunity changes through the API and MCP feed. Weekly digests keep the shortlist current without another manual search.
 
-## Built for maintainers and venture-backed teams
+## Open-source funding for maintainers and venture-backed teams
 
 Direct open-source grants sit beside startup-dependent credits. Credits are labeled as credits, not cash. Closed programs do not inflate the count.
 
 The catalog separates official program links from live opportunities, so builders can tell what is actually open.
 
-## Join the waitlist
+## Apply for the beta
 
-Leave your email. Invites are released in small batches while the beta stays private.
+Leave your email and we send an invite when a place opens. Invited already? Sign in with your email and the code we sent you.
 
-[Request access](${origin}/#waitlist)
+[Apply for the beta](${origin}/#waitlist) · [Sign in](${origin}/login)
 `;
 
 export function GET() {
