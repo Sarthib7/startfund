@@ -9,6 +9,7 @@ import {getSessionCookie} from "better-auth/cookies";
 import {jwt,magicLink} from "better-auth/plugins";
 import {Kysely,SqliteDialect} from "kysely";
 import {inviteCodeHash} from "./beta-auth";
+import {DEFAULT_MCP_RESOURCE,mcpPluginOptions} from "./mcp-oauth-options";
 import {joinWaitlist} from "./waitlist";
 import {db} from "./database";
 
@@ -18,9 +19,8 @@ const digest=(value:string)=>createHash("sha256").update(value).digest("hex");
 const testTransport=()=>process.env.NODE_ENV==="test"||Boolean(process.env.NODE_TEST_CONTEXT);
 const capturedLinks=new Map<string,string>();
 const localSecret=randomBytes(32).toString("hex");
-const defaultMcpResource="https://startfund.ironvale.llc/mcp";
 export const registrationMode=()=>process.env.REGISTRATION_MODE==="open"?"open":"invite";
-export const mcpResource=()=>process.env.MCP_RESOURCE_URL||defaultMcpResource;
+export const mcpResource=()=>process.env.MCP_RESOURCE_URL||DEFAULT_MCP_RESOURCE;
 
 export function accountCallback(value:unknown){
  if(typeof value!=="string"||!value.startsWith("/")||value.startsWith("//")||value.includes("\\"))return "/app";
@@ -161,12 +161,7 @@ async function initAuth(config:NonNullable<ReturnType<typeof authConfig>>){
   // OAuth 2.1 authorization server for the MCP endpoint. The resource server
   // (mcp-server/) accepts only RS256/ES256, so pin ES256 for the signing key.
   jwt({disableSettingJwtHeader:true,jwks:{keyPairConfig:{alg:"ES256"}}}),
-  mcp({
-   loginPage:"/login",
-   consentPage:"/consent",
-   resource:mcpResource(),
-   scopes:["openid","profile","offline_access","mcp:tools"],
-  }),
+  mcp(mcpPluginOptions(process.env)),
   cimd({fetchClientMetadataResource,metadataProfile:"mcp-2026-07-28"}),
  ],
 });
