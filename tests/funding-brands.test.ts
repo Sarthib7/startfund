@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { fundingBrand, fundingBrands } from "../app/funding-brands";
+import { brandLogoView, fundingBrand, fundingBrands, fundingLogoView, monogramHue, monogramInitials, monogramTile, type FundingBrand } from "../app/funding-brands";
 
 test("known program IDs and official subdomains resolve to the same organization",()=>{
  assert.equal(fundingBrand({id:"a16z-speedrun"})?.name,"Andreessen Horowitz");
@@ -27,4 +27,74 @@ test("all verified brand assets are local images with retained official provenan
   const bytes=readFileSync(new URL("../public"+brand.src,import.meta.url));
   assert.ok(brand.src.endsWith(".svg")?bytes.toString().includes("<svg"):bytes.subarray(1,4).toString()==="PNG",brand.name);
  }
+});
+
+test("program ids are unique and no two organizations claim one id",()=>{
+ const owners=new Map<string,string>();
+ for(const [key,brand] of Object.entries(fundingBrands))for(const id of brand.ids){
+  assert.equal(owners.get(id),undefined,`${id} claimed by ${owners.get(id)} and ${key}`);
+  owners.set(id,key);
+ }
+});
+
+test("every entry records licence, terms, checked date and asset geometry",()=>{
+ const licences=["kit","permission","nominative","unverified"];
+ for(const [key,brand] of Object.entries(fundingBrands)){
+  assert.ok(licences.includes(brand.license),`${key} licence ${brand.license}`);
+  assert.ok(brand.termsUrl===null||/^https:\/\/\S+$/.test(brand.termsUrl),`${key} termsUrl`);
+  assert.match(brand.checkedAt,/^\d{4}-\d{2}-\d{2}$/,`${key} checkedAt`);
+  assert.ok(brand.variant==="mark"||brand.variant==="wordmark",`${key} variant`);
+  assert.ok(brand.opticalScale>0&&brand.opticalScale<=1,`${key} opticalScale`);
+  assert.ok(Number.isInteger(brand.width)&&brand.width>0,`${key} width`);
+  assert.ok(Number.isInteger(brand.height)&&brand.height>0,`${key} height`);
+  assert.equal(brand.variant,brand.width/brand.height>=1.6?"wordmark":"mark",`${key} variant must match the local file shape`);
+ }
+});
+
+test("the monogram tile is deterministic and differs between names",()=>{
+ assert.deepEqual(monogramTile("Sequoia Capital"),monogramTile("Sequoia Capital"));
+ assert.notDeepEqual(monogramTile("Sequoia Capital"),monogramTile("Andreessen Horowitz"));
+ assert.equal(monogramInitials("Sequoia Capital"),"SC");
+ assert.equal(monogramInitials("Y Combinator"),"YC");
+ const hue=monogramHue("Sequoia Capital");
+ assert.ok(Number.isInteger(hue)&&hue>=0&&hue<360,`hue ${hue}`);
+ assert.equal(monogramHue("Sequoia Capital"),hue);
+ assert.notEqual(monogramHue("NLnet"),monogramHue("Supabase"));
+});
+
+test("a wordmark entry gets a 2:1 tile, never a square crop",()=>{
+ // NVIDIA and Google are the two stored wordmarks. NVIDIA is unverified today, so
+ // the fixture grants a licence to exercise the official-asset rung of the ladder.
+ const licensed:FundingBrand={...fundingBrands.nvidia,license:"kit"};
+ const view=brandLogoView(licensed,40);
+ assert.equal(view.kind,"asset");
+ if(view.kind!=="asset")return;
+ assert.equal(view.width,80);
+ assert.equal(view.height,40);
+ assert.equal(view.width/view.height,2);
+ assert.match(view.src,/\.svg$/);
+ // Without a licence the same wordmark must stay a square monogram tile.
+ assert.equal(brandLogoView(fundingBrands.nvidia,40).kind,"monogram");
+ const wordmarks=Object.entries(fundingBrands).filter(([,brand])=>brand.variant==="wordmark").map(([key])=>key).sort();
+ assert.deepEqual(wordmarks,["google","nvidia"]);
+});
+
+test("an unverified brand never renders a third-party file",()=>{
+ let licensed=0;
+ for(const [key,brand] of Object.entries(fundingBrands)){
+  const view=brandLogoView(brand,40);
+  if(brand.license==="unverified")assert.equal(view.kind,"monogram",`${key} must not render an asset`);
+  else{assert.equal(view.kind,"asset",`${key} licence ${brand.license}`);licensed++;}
+ }
+ assert.ok(licensed>0,"at least one entry has a display licence");
+ assert.ok(Object.values(fundingBrands).some(brand=>brand.license==="unverified"),"unverified entries are still expected");
+});
+
+test("unknown identities fall back to the neutral glyph, known ones to a labelled tile",()=>{
+ const known=fundingLogoView({id:"a16z-speedrun"},40);
+ assert.equal(known.kind,"monogram");
+ assert.equal(known.label,"Andreessen Horowitz");
+ const neutral=fundingLogoView({url:"https://example.org/"},40);
+ assert.equal(neutral.kind,"neutral");
+ assert.equal(neutral.label,"Funding source");
 });

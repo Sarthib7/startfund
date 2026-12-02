@@ -1,20 +1,78 @@
 import sources from "../public/brand/funders/sources.json";
 
 // Assets are copied from the icon declarations on each organization's official
-// website. sources.json retains the original URLs for review and future updates.
+// website. sources.json retains the original URLs for review and future updates,
+// plus the licence status that decides whether a local file may render at all.
 export const fundingBrands = sources;
 export type FundingBrand = (typeof sources)[keyof typeof sources];
 
-export function fundingBrand({id,url}:{id?:string;url?:string}):FundingBrand|undefined {
- const brands=Object.values(fundingBrands);
- const identity=id?.replace(/^funder-/,"");
- const byId=brands.find(brand=>brand.ids.some(value=>value===identity));
- if(byId)return byId;
- if(!url)return undefined;
- try{
-  const parsed=new URL(url);
-  if(parsed.protocol!=="https:"||parsed.username||parsed.password)return undefined;
-  const host=parsed.hostname.toLowerCase();
-  return brands.find(brand=>brand.domains.some(domain=>host===domain||host.endsWith("."+domain)));
- }catch{return undefined;}
+// Rung 1 of the logo ladder: licence values that permit the official local file.
+// "kit" is a published brand kit whose terms allow referential use, "permission"
+// is an explicit grant for this directory, "nominative" is unaltered referential
+// use. "unverified" has no verified grant, so it must fall back to a monogram.
+const displayable = new Set(["kit", "permission", "nominative"]);
+
+// Longest domain wins, so a subdomain entry such as devin.ai is not swallowed by
+// a shorter parent domain. Matching stays pure: no network or DNS is consulted.
+const domainIndex = Object.values(fundingBrands)
+ .flatMap(brand => brand.domains.map(domain => ({domain, brand})))
+ .sort((left, right) => right.domain.length - left.domain.length);
+
+function matchDomain(url: string): FundingBrand | undefined {
+ try {
+  const parsed = new URL(url);
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) return undefined;
+  const host = parsed.hostname.toLowerCase();
+  return domainIndex.find(({domain}) => host === domain || host.endsWith("." + domain))?.brand;
+ } catch { return undefined; }
+}
+
+export function fundingBrand({id, url}: {id?: string; url?: string}): FundingBrand | undefined {
+ if (url) {
+  const byDomain = matchDomain(url);
+  if (byDomain) return byDomain;
+ }
+ const identity = id?.replace(/^funder-/, "");
+ if (!identity) return undefined;
+ return Object.values(fundingBrands).find(brand => brand.ids.some(value => value === identity));
+}
+
+// The monogram is a pure function of the name. FNV-1a gives a stable hue, so the
+// server and the client paint the same tile. No Date, Math.random or DOM reads.
+export function monogramHue(name: string): number {
+ let hash = 2166136261;
+ for (const character of name) hash = Math.imul(hash ^ character.codePointAt(0)!, 16777619) >>> 0;
+ return hash % 360;
+}
+
+export function monogramInitials(name: string): string {
+ const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+ const picked = words.length > 1 ? words.slice(0, 2).map(word => [...word][0]) : [...(words[0] ?? "")].slice(0, 2);
+ return picked.join("").toUpperCase() || "?";
+}
+
+export function monogramTile(name: string): {initials: string; hue: number} {
+ return {initials: monogramInitials(name), hue: monogramHue(name)};
+}
+
+// The ladder itself, kept as data so tests can assert it without a DOM.
+// A wordmark gets a 2:1 tile so it is never squeezed into a square.
+export type FundingLogoView =
+ | {kind: "asset"; src: string; width: number; height: number; scale: number; label: string}
+ | {kind: "monogram"; initials: string; hue: number; label: string}
+ | {kind: "neutral"; label: string};
+
+export function brandLogoView(brand: FundingBrand, size: number): FundingLogoView {
+ // The stored file is the official form the organization publishes: colour where
+ // published, monochrome where that is the only form. It is never recoloured,
+ // cropped or otherwise altered here.
+ if (displayable.has(brand.license) && brand.src) {
+  return {kind: "asset", src: brand.src, width: size * (brand.variant === "wordmark" ? 2 : 1), height: size, scale: brand.opticalScale, label: brand.name};
+ }
+ return {kind: "monogram", ...monogramTile(brand.name), label: brand.name};
+}
+
+export function fundingLogoView({id, url}: {id?: string; url?: string}, size = 40): FundingLogoView {
+ const brand = fundingBrand({id, url});
+ return brand ? brandLogoView(brand, size) : {kind: "neutral", label: "Funding source"};
 }

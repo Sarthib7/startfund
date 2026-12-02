@@ -122,3 +122,14 @@ With the server running, add this stdio bridge to a compatible MCP host (use the
   }
 }
 ```
+
+### MCP and agent access
+
+Startfund serves six MCP tools over two transports: a local stdio bridge and a private remote HTTP server. The full client and auth guide, with the tool mapping, 401 challenge shape, and troubleshooting table, is in [docs/mcp.md](docs/mcp.md).
+
+Every tool call runs through the Startfund API. The stdio bridge uses `STARTFUND_API_KEY` from its host environment; the remote server holds its own key and never gives it to clients. Add `STARTFUND_URL` and `STARTFUND_API_KEY` to the stdio host config shown above.
+
+The remote endpoint authenticates MCP clients with OAuth, using this app as the authorization server, or with a shared secret as an interim gate. Its URL stays private until the browser OAuth flow is verified end to end ([docs/agent-readiness.md](docs/agent-readiness.md)). Do not publish or commit that URL.
+
+The server advertises six tools: `search_funding`, `analyze_company`, `recommend`, `builder_bundle`, `funding_report`, and `get_funding_updates`. For "what funding fits this project", use `recommend` for the ranked project funding check, then `funding_report` for the cited report. The MCP section above lists five tools because it predates `funding_report`.
+

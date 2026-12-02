@@ -19,8 +19,11 @@
   "dependencies": {
     "@ai-sdk/google": "4.0.126",
     "@ai-sdk/groq": "4.0.86",
+    "@better-auth/cimd": "1.7.29",
+    "@better-auth/mcp": "1.7.29",
     "@libsql/client": "0.18.0",
     "@libsql/kysely-libsql": "0.4.1",
+    "@modelcontextprotocol/server": "2.4.0",
     "ai": "7.0.181",
     "better-auth": "1.7.29",
     "entities": "9.0.0",

@@ -1,9 +1,12 @@
 import {createHash,randomBytes} from "node:crypto";
 import type {SQLInputValue} from "node:sqlite";
 import {LibsqlDialect} from "@libsql/kysely-libsql";
+import {cimd} from "@better-auth/cimd";
+import {fetchClientMetadataResource} from "@better-auth/cimd/node";
+import {mcp} from "@better-auth/mcp";
 import {betterAuth} from "better-auth";
 import {getSessionCookie} from "better-auth/cookies";
-import {magicLink} from "better-auth/plugins";
+import {jwt,magicLink} from "better-auth/plugins";
 import {Kysely,SqliteDialect} from "kysely";
 import {inviteCodeHash} from "./beta-auth";
 import {db} from "./database";
@@ -14,12 +17,32 @@ const digest=(value:string)=>createHash("sha256").update(value).digest("hex");
 const testTransport=()=>process.env.NODE_ENV==="test"||Boolean(process.env.NODE_TEST_CONTEXT);
 const capturedLinks=new Map<string,string>();
 const localSecret=randomBytes(32).toString("hex");
+const defaultMcpResource="https://mcp-production-e2dfd411.up.railway.app/mcp";
 export const registrationMode=()=>process.env.REGISTRATION_MODE==="open"?"open":"invite";
+export const mcpResource=()=>process.env.MCP_RESOURCE_URL||defaultMcpResource;
 
 export function accountCallback(value:unknown){
  if(typeof value!=="string"||!value.startsWith("/")||value.startsWith("//")||value.includes("\\"))return "/app";
  const url=new URL(value,"https://startfund.invalid");
  return url.origin==="https://startfund.invalid"&&!url.pathname.startsWith("//")&&!url.pathname.startsWith("/\\")?url.pathname+url.search:"/app";
+}
+
+// The OAuth provider redirects an unauthenticated caller to the login page with
+// the signed authorization query attached and no `next`, so the browser lands on
+// /app after sign-in instead of finishing the authorization. Rebuild that path
+// here so the login page can pass it through the magic-link flow.
+export function oauthAuthorizePath(params:Record<string,string|string[]|undefined>){
+ const first=(key:string)=>{
+  const value=params[key];
+  return (Array.isArray(value)?value[0]:value)??undefined;
+ };
+ if(!first("client_id")||!first("sig"))return undefined;
+ const query=new URLSearchParams();
+ for(const [key,value] of Object.entries(params)){
+  if(key==="next"||key==="error")continue;
+  for(const item of Array.isArray(value)?value:[value]) if(typeof item==="string") query.append(key,item);
+ }
+ return `/api/auth/oauth2/authorize?${query.toString()}`;
 }
 
 export function takeCapturedAccountLink(email:string){
@@ -105,6 +128,7 @@ async function initAuth(config:NonNullable<ReturnType<typeof authConfig>>){
   secret:config.secret,
   database:{db:new Kysely({dialect}),type:"sqlite"},
   advanced:{cookiePrefix},
+  disabledPaths:["/token"],
   user:{modelName:"auth_user",additionalFields:{registrationKey:{type:"string",required:false,input:false,returned:false}}},
   session:{modelName:"auth_session"},
   account:{modelName:"auth_account"},
@@ -132,8 +156,19 @@ async function initAuth(config:NonNullable<ReturnType<typeof authConfig>>){
     }
     await sendAccountLink(email,url);
    },
-  })],
- });
+  }),
+  // OAuth 2.1 authorization server for the MCP endpoint. The resource server
+  // (mcp-server/) accepts only RS256/ES256, so pin ES256 for the signing key.
+  jwt({disableSettingJwtHeader:true,jwks:{keyPairConfig:{alg:"ES256"}}}),
+  mcp({
+   loginPage:"/login",
+   consentPage:"/consent",
+   resource:mcpResource(),
+   scopes:["openid","profile","offline_access","mcp:tools"],
+  }),
+  cimd({fetchClientMetadataResource,metadataProfile:"mcp-2026-07-28"}),
+ ],
+});
 }
 
 let auth:ReturnType<typeof initAuth>|undefined;

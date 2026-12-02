@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { readAccount } from "./lib/accounts";
+import { accountAuth, readAccount } from "./lib/accounts";
 import { readBetaSession } from "./lib/beta-auth";
 
 const apiPath=(path:string)=>path.startsWith("/api/")||path.startsWith("/eve/v1/");
+const wantsMarkdown=(request:NextRequest)=>(request.headers.get("accept")??"").toLowerCase().includes("text/markdown");
 function internalNext(request:NextRequest){
  const path=request.nextUrl.pathname;
  if(!path.startsWith("/")||path.startsWith("//")||path.includes("\\"))return "/";
@@ -19,7 +20,19 @@ function loginRedirect(request:NextRequest){
 
 export default async function proxy(request:NextRequest){
  const path=request.nextUrl.pathname;
- if(path==="/"||path==="/api/waitlist"||path==="/api/digest/unsubscribe")return NextResponse.next();
+ // RFC 8414 and RFC 9728 documents live at the domain root, outside the
+ // /api/auth base path that Next forwards to the auth handler. Hand them to the
+ // same handler in-process. They are public metadata, so no beta session is
+ // needed, and nothing else becomes public.
+ if(path.startsWith("/.well-known/")){
+  const auth=await accountAuth();
+  if(!auth)return NextResponse.json({error:"Not found."},{status:404,headers:{"Cache-Control":"no-store"}});
+  const response=await auth.handler(request);
+  return new NextResponse(await response.text(),{status:response.status,headers:response.headers});
+ }
+ if(path==="/"&&wantsMarkdown(request))return NextResponse.rewrite(new URL("/agent-markdown",request.url));
+ // /agent-markdown holds the landing copy only, so it needs no beta session.
+ if(path==="/"||path==="/agent-markdown"||path==="/api/waitlist"||path==="/api/digest/unsubscribe")return NextResponse.next();
  const api=apiPath(path);
  if(api&&request.headers.has("authorization"))return NextResponse.next();
  if(readBetaSession(request.headers))return NextResponse.next();

@@ -1,0 +1,76 @@
+import { createServer } from "node:http";
+import { respond, specs } from "./mcp-protocol.mjs";
+import { createAuthGate, METADATA_PATH } from "./auth.mjs";
+
+const upstream=process.env.STARTFUND_URL;
+if(!upstream){
+ console.error("STARTFUND_URL is required");
+ process.exit(1);
+}
+const port=Number(process.env.PORT||process.env.MCP_PORT||8080);
+const host="0.0.0.0";
+const limit=1024*1024;
+const apiKey=process.env.STARTFUND_API_KEY;
+const config={url:upstream,apiKey,visitorCookieRef:{value:undefined}};
+const gate=createAuthGate(process.env);
+const send=(res,status,body,headers={})=>{
+ res.writeHead(status,{"content-type":"application/json",...headers});
+ res.end(JSON.stringify(body));
+};
+const deny=(res,req,result)=>send(res,401,{jsonrpc:"2.0",id:null,error:{code:-32001,message:result.message}},{"www-authenticate":gate.challenge(req,result)});
+const readBody=req=>new Promise((resolve,reject)=>{
+ let total=0, tooLarge=false;
+ const chunks=[];
+ req.on("data",chunk=>{
+  total+=chunk.length;
+  if(total>limit){tooLarge=true;chunks.length=0;}
+  else if(!tooLarge)chunks.push(chunk);
+ });
+ req.on("end",()=>{
+  if(tooLarge)reject(Object.assign(new Error("Payload too large"),{status:413}));
+  else resolve(Buffer.concat(chunks).toString("utf8"));
+ });
+ req.on("error",reject);
+});
+const handle=async(req,res)=>{
+ const {pathname}=new URL(req.url??"/","http://localhost");
+ if(pathname==="/health"){
+  return send(res,200,{ok:true,tools:specs.map(tool=>tool.name),upstream,hasKey:Boolean(apiKey),auth:gate.mode});
+ }
+ if(pathname===METADATA_PATH){
+  if(req.method!=="GET"&&req.method!=="HEAD")return send(res,405,{error:"Method not allowed"},{allow:"GET, HEAD"});
+  return send(res,200,gate.metadata(req));
+ }
+ if(pathname!=="/mcp")return send(res,404,{error:"Not found"});
+ if(req.method!=="POST")return send(res,405,{error:"Method not allowed"},{allow:"POST"});
+ const auth=await gate.authorize(req);
+ if(!auth.ok)return deny(res,req,auth);
+ const type=(req.headers["content-type"]??"").split(";")[0].trim().toLowerCase();
+ if(type!=="application/json")return send(res,415,{error:"Content-Type must be application/json"});
+ let body;
+ try{body=await readBody(req);}
+ catch(e){return send(res,e.status??400,{error:e.message});}
+ let message;
+ try{message=JSON.parse(body);}
+ catch{return send(res,400,{jsonrpc:"2.0",id:null,error:{code:-32700,message:"Invalid JSON"}});}
+ if(Array.isArray(message)){
+  const replies=[];
+  for(const item of message)replies.push(await respond(item,config));
+  const results=replies.filter(Boolean);
+  if(!results.length){res.writeHead(202);return res.end();}
+  return send(res,200,results);
+ }
+ const reply=await respond(message,config);
+ if(!reply){res.writeHead(202);return res.end();}
+ return send(res,200,reply);
+};
+const server=createServer((req,res)=>{
+ handle(req,res).catch(error=>{
+  if(!res.headersSent)send(res,500,{error:"Internal error"});
+  else res.end();
+  console.error(`${req.method} ${req.url} failed: ${error.message}`);
+ });
+});
+server.listen(port,host,()=>{
+ console.log(`startfund mcp http listening on ${host}:${port} upstream=${upstream} hasKey=${Boolean(apiKey)} auth=${gate.mode}`);
+});

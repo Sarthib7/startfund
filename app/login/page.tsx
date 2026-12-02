@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { accountCallback, readAccount, registrationMode } from "../../lib/accounts";
+import { accountCallback, oauthAuthorizePath, readAccount, registrationMode } from "../../lib/accounts";
 import { BrandMark } from "../brand-mark";
 import { LoginForm } from "./login-form";
 
@@ -10,7 +10,9 @@ export const metadata={title:"Sign in - Startfund",robots:{index:false,follow:fa
 
 export default async function Login({searchParams}:{searchParams:Promise<{next?:string|string[];error?:string|string[]}>}){
  const params=await searchParams;
- const next=accountCallback(Array.isArray(params.next)?params.next[0]:params.next);
+ // An OAuth authorization request arrives as a signed query with no `next`.
+ // Send the browser back to /authorize after sign-in instead of /app.
+ const next=accountCallback(oauthAuthorizePath(params) ?? (Array.isArray(params.next)?params.next[0]:params.next));
  if(await readAccount(await headers()))redirect(next);
  const inviteOnly=registrationMode()==="invite";
  return <div className="auth-shell">
