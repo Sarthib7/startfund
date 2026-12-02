@@ -2,6 +2,7 @@ import {createHash,createHmac,randomBytes,randomUUID,timingSafeEqual} from "node
 import {isIP} from "node:net";
 import {billingAccount,billingConfig,billingKeyIdentity} from "./billing-state";
 import {db} from "./database";
+import {looksLikeMcpAccessToken,verifyMcpAccessToken} from "./mcp-token";
 import {plans} from "./plans";
 
 export const dayMs=86_400_000;
@@ -54,11 +55,24 @@ export async function usageIdentity(request:Request,serviceKey?:string):Promise<
  const configured=supplied&&process.env.RADAR_API_KEYS?.split(",").map(key=>key.trim()).some(key=>key.length>=24&&sameSecret(key,supplied));
  const billing=billingConfig();
  const paid=supplied&&!configured&&billing?await billingKeyIdentity(billing.mode,supplied):null;
- if(supplied&&!configured&&!paid)return null;
+ // A bearer JWT is an MCP OAuth access token, not an API key. A failed
+ // verification falls through to the normal identity paths. Every other
+ // unknown bearer value keeps its 401.
+ const jwt=supplied&&!configured&&!paid&&looksLikeMcpAccessToken(supplied)?supplied:undefined;
+ if(supplied&&!configured&&!paid&&!jwt)return null;
+ if(jwt){
+  const claims=await verifyMcpAccessToken(request);
+  if(claims?.sub){
+   const secret=await usageSecret();
+   const ip=networkIdentity(request,secret);
+   const plan=billing?(await billingAccount(billing.mode,claims.sub))?.plan??"Free":"Free";
+   return {actor:"account:"+claims.sub,accountId:claims.sub,ip,plan};
+  }
+ }
  const secret=await usageSecret();
  const ip=networkIdentity(request,secret);
  if(paid&&!serviceKey)return {...paid,ip};
- const key=serviceKey??supplied;
+ const key=serviceKey??(jwt?undefined:supplied);
  if(key)return {actor:"key:"+mac(secret,"key:"+key),ip,plan:"Pro"};
  const hasAccountCookie=request.headers.get("cookie")?.includes("startfund-account.");
  const account=hasAccountCookie?await (await import("./accounts")).readAccount(request.headers):null;
