@@ -29,6 +29,8 @@ The deck is one HTML file. It makes no external requests and works in incognito.
 | 4:35 | 9 Responsible | Source, not promise. |
 | 4:47 | 10 Ask | 12 months. 1,000 founders and 50 funds. |
 
+Slide 11 is the sources appendix. Do not present it. Leave it for judges who review the deck after the pitch.
+
 ## Demo script
 
 1. Switch to the product tab.
@@ -89,8 +91,11 @@ Do not create a new profile on stage. Do not type a long company description. Us
 6. **Two-sided product. Which side first?**
    Founders first. They feel the pain weekly. The fund view uses the same index, so it does not need a second data pipeline.
 
+6b. **Would a fund pay for this?**
+   Not for deal data. PitchBook and Dealroom own that. Pay for program and application data: who funds what, which programs convert, and who is raising. No incumbent has the application outcomes.
+
 7. **Traction is thin.**
-   True. The beta is private. We have 22 on the waitlist and 6 teams using it. The full stack is live: invite beta, Stripe billing, MCP, agent drafts.
+   True. The beta is private. We have 22 on the waitlist and 6 teams using it. The full stack is live: invite beta, Stripe billing, agent drafts. MCP is next.
 
 8. **What is the ask?**
    A Start Fund check for 12 months. One engineer, US source coverage, and a security review. Targets: 1,000 paying founders, 50 fund seats, 3,000 records.
@@ -99,7 +104,7 @@ Do not create a new profile on stage. Do not type a long company description. Us
    Suggestions go to a review queue. A reviewer checks the source before approval. Only approved records enter the catalog.
 
 10. **What is live today and what is next?**
-    Live: the catalog, the ranked shortlist, source links, drafts, MCP, billing. Next: the application agent and the fund view. The deck labels the fund seat as next.
+    Live: the catalog, the ranked shortlist, source links, drafts, billing. Next: MCP, the application agent and the fund view. The deck labels the fund seat and MCP as next.
 
 ## Open items
 
