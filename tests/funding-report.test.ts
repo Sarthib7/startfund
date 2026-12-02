@@ -90,9 +90,9 @@ test("rendered markdown prints every citation URL in the report", async (t) => {
 });
 
 test("the MCP tool list advertises funding_report with the zod schema's required fields", async () => {
-  const text = await readFile(new URL("../scripts/mcp.mjs", import.meta.url), "utf8");
+  const text = await readFile(new URL("../scripts/mcp-protocol.mjs", import.meta.url), "utf8");
   const start = text.indexOf('name:"funding_report"');
-  assert.ok(start > 0, "scripts/mcp.mjs defines funding_report");
+  assert.ok(start > 0, "scripts/mcp-protocol.mjs defines funding_report");
   const section = text.slice(start, text.indexOf("const specs=[", start));
   assert.match(text, /"\/api\/report"/, "the tool dispatches to the report route");
   const required = /required:\[([^\]]*)\]/.exec(section);
