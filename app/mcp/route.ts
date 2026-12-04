@@ -11,12 +11,13 @@ const forwardedHeaders = [
   "authorization",
   "content-type",
   "accept",
+  "origin",
   "mcp-protocol-version",
   "mcp-session-id",
 ];
 
 // The upstream builds its RFC 9728 challenge URL and its origin-default audience
-// from the request origin. Carry the public origin, so a directly reachable
+// from the request origin. Carry the trusted public origin, so a directly reachable
 // upstream names this app domain. The deployed Railway edge overwrites
 // x-forwarded-host with its own host, so the deployed challenge still names the
 // Railway host; docs/mcp.md records that limit and the required audience setting.
@@ -58,8 +59,8 @@ async function gateway(request: Request) {
   }
   const publicUrl = new URL(request.url);
   const publicOrigin = {
-    "x-forwarded-host": request.headers.get("x-forwarded-host") ?? publicUrl.host,
-    "x-forwarded-proto": request.headers.get("x-forwarded-proto") ?? publicUrl.protocol.replace(":", ""),
+    "x-forwarded-host": publicUrl.host,
+    "x-forwarded-proto": publicUrl.protocol.replace(":", ""),
   };
   for (const name of originHeaders) headers.set(name, publicOrigin[name]);
 

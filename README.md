@@ -115,7 +115,7 @@ Discovery discards known non-opportunity and stale records, keeps factual metada
 
 ### MCP
 
-With the server running, add this stdio bridge to a compatible MCP host (use the absolute path to your checkout). Tools: `search_funding`, `analyze_company`, `recommend`, `builder_bundle`, `funding_report`, and `get_funding_updates`, plus three operator-only tools listed below. On the private beta deployment, the public tools require a valid `STARTFUND_API_KEY`. Give evaluators only a dedicated operator-provisioned `RADAR_API_KEYS` key, never a Stripe-backed Pro key: the latter can restore access to the subscription’s Customer Portal. The update tool uses the Pro quota and cursor contract above. The public tools cannot read saved startup profiles or send messages; only the parameters you supply are processed. Set `STARTFUND_URL` in the MCP host’s environment to point at another installation.
+With the server running, add this stdio bridge to a compatible MCP host (use the absolute path to your checkout). Tools: `search_funding`, `analyze_company`, `recommend`, `builder_bundle`, `funding_report`, `get_account_state`, and `get_funding_updates`, plus three operator-only tools listed below. On the private beta deployment, the public tools require a valid `STARTFUND_API_KEY`. Give evaluators only a dedicated operator-provisioned `RADAR_API_KEYS` key, never a Stripe-backed Pro key: the latter can restore access to the subscription’s Customer Portal. The update tool uses the Pro quota and cursor contract above. The public tools cannot read saved startup profiles or send messages; only the parameters you supply are processed. Set `STARTFUND_URL` in the MCP host’s environment to point at another installation.
 
 ```json
 {
@@ -127,11 +127,11 @@ With the server running, add this stdio bridge to a compatible MCP host (use the
 
 ### MCP and agent access
 
-Startfund serves six public MCP tools and three operator-only tools over two transports: a local stdio bridge and a public remote HTTP server at https://startfund.ironvale.llc/mcp. The full client and auth guide, with the tool mapping, 401 challenge shape, and troubleshooting table, is in [docs/mcp.md](docs/mcp.md).
+Startfund serves seven public MCP tools and three operator-only tools over two transports: a local stdio bridge and a public remote HTTP server at https://startfund.ironvale.llc/mcp. The full client and auth guide, with the tool mapping, 401 challenge shape, and troubleshooting table, is in [docs/mcp.md](docs/mcp.md).
 
 Every tool call runs through the Startfund API. The stdio bridge uses `STARTFUND_API_KEY` from its host environment; the remote server holds its own key and never gives it to clients. Add `STARTFUND_URL` and `STARTFUND_API_KEY` to the stdio host config shown above.
 
 The remote endpoint authenticates MCP clients with OAuth, using this app as the authorization server, or with an admin bearer or shared secret as a fallback. The endpoint is public at https://startfund.ironvale.llc/mcp. See [docs/mcp.md](docs/mcp.md) for the gate precedence and the 401 challenge shape.
 
-The server advertises six public tools: `search_funding`, `analyze_company`, `recommend`, `builder_bundle`, `funding_report`, and `get_funding_updates`, plus three operator-only tools: `admin_create_invites`, `admin_list_applications`, and `admin_whitelist_candidate`. For "what funding fits this project", use `recommend` for the ranked project funding check, then `funding_report` for the cited report. The operator tools need the admin bearer in `MCP_ADMIN_TOKEN`; setup is in [docs/admin-via-mcp.md](docs/admin-via-mcp.md).
+The server advertises seven public tools: `search_funding`, `analyze_company`, `recommend`, `builder_bundle`, `funding_report`, `get_account_state`, and `get_funding_updates`, plus three operator-only tools: `admin_create_invites`, `admin_list_applications`, and `admin_whitelist_candidate`. For "what funding fits this project", use `recommend` for the ranked project funding check, then `funding_report` for the cited report. The operator tools need the admin bearer in `MCP_ADMIN_TOKEN`; setup is in [docs/admin-via-mcp.md](docs/admin-via-mcp.md).
 

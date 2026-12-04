@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { adminSpecs, respond, specs } from "../scripts/mcp-protocol.mjs";
+import { adminSpecs, publicSpecs, respond, specs } from "../scripts/mcp-protocol.mjs";
 
 const root=fileURLToPath(new URL("..",import.meta.url));
 const unreachableUrl="http://127.0.0.1:9";
@@ -19,7 +19,7 @@ test("respond answers initialize, tools/list and unknown methods without stdin",
  assert.equal(init?.result.serverInfo.name,"startfund");
  assert.deepEqual(init?.result.capabilities,{tools:{}});
  const list=await respond({jsonrpc:"2.0",id:2,method:"tools/list"},config);
- assert.deepEqual(list?.result.tools.map((tool:{name:string})=>tool.name),specs.map(tool=>tool.name));
+ assert.deepEqual(list?.result.tools.map((tool:{name:string})=>tool.name),publicSpecs.map(tool=>tool.name));
  const unknown=await respond({jsonrpc:"2.0",id:3,method:"resources/list"},config);
  assert.equal(unknown?.result,undefined);
  assert.equal(unknown?.error.code,-32601);
@@ -60,10 +60,10 @@ test("the visitor cookie lives in the config ref and is replayed upstream",async
  assert.equal(calls[1].headers.cookie,"startfund-visitor=abc123");
 });
 
-const publicTools=["search_funding","analyze_company","recommend","builder_bundle","funding_report","get_funding_updates"];
+const publicTools=["search_funding","analyze_company","recommend","builder_bundle","funding_report","get_account_state","get_funding_updates"];
 const adminTools=["admin_create_invites","admin_list_applications","admin_whitelist_candidate"];
 
-test("the extracted specs list the six public tools and the three operator-only tools",()=>{
+test("the extracted specs list the seven public tools and the three operator-only tools",()=>{
  assert.deepEqual(specs.map(tool=>tool.name),[...publicTools,...adminTools],"a new tool must not land in the wrong group");
  assert.deepEqual(adminSpecs.map(tool=>tool.name),adminTools);
  for(const tool of specs){
@@ -99,5 +99,5 @@ test("scripts/mcp.mjs serves initialize and tools/list over stdin and exits on s
  assert.equal(replies.length,2);
  assert.equal(replies[0].id,1);
  assert.equal(replies[0].result.serverInfo.name,"startfund");
- assert.deepEqual(replies[1].result.tools.map((tool:{name:string})=>tool.name),specs.map(tool=>tool.name));
+ assert.deepEqual(replies[1].result.tools.map((tool:{name:string})=>tool.name),specs.map(tool=>tool.name),"the local stdio bridge exposes operator tools and leaves authorization upstream");
 });

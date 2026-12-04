@@ -84,7 +84,7 @@ test("an MCP request without a token is challenged with the RFC 9728 metadata UR
  assert.equal(result.message,"Unauthorized");
  const challenge=gate.challenge({headers},result);
  const metadataUrl=`https://${new URL(resource).host}${METADATA_PATH}`;
- assert.equal(challenge,`Bearer resource_metadata="${metadataUrl}"`);
+ assert.equal(challenge,`Bearer resource_metadata="${metadataUrl}", scope="mcp:tools"`);
  // The 401 body mcp-server/server.mjs sends for a rejected request.
  const body={jsonrpc:"2.0",id:null,error:{code:-32001,message:result.message}};
  const response=Response.json(body,{status:401,headers:{"www-authenticate":challenge}});
@@ -94,7 +94,7 @@ test("an MCP request without a token is challenged with the RFC 9728 metadata UR
  assert.equal(sent.id,null);
  assert.equal(sent.error.code,-32001);
  assert.equal(sent.error.message,"Unauthorized");
- assert.equal(response.headers.get("www-authenticate"),`Bearer resource_metadata="${metadataUrl}"`);
+ assert.equal(response.headers.get("www-authenticate"),`Bearer resource_metadata="${metadataUrl}", scope="mcp:tools"`);
 });
 
 test("ES256 access tokens issued by the auth server verify at the real MCP gate",async()=>{

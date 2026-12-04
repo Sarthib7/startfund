@@ -10,10 +10,12 @@ const profile={type:"object",properties:{name:{type:"string"},description:{type:
 const reportSpec={name:"funding_report",description:"Return a funding report for a confirmed profile: shortlisted grants, accelerators and investors, the published amount for each, per-currency ranges with their basis, totals and source citations. Amounts are estimates from public data, not financial advice, and a missing amount stays null.",inputSchema:{
  type:"object",properties:{profile,query:{type:"string",maxLength:160},kind:{type:"string",enum:["Grant","Tender","Accelerator","VC","Perks","Growth"]},region:{type:"string",minLength:2,maxLength:2,pattern:"^[A-Za-z]{2}$"}},required:["profile"],additionalProperties:false
 }};
+const accountStateSpec={name:"get_account_state",description:"Read the signed-in account's plan, subscription status, analysis balance, and usage limits. Requires a browser-backed OAuth access token. Operator API keys are not account identities. Read-only and returns no secrets.",inputSchema:{
+ type:"object",properties:{},additionalProperties:false
+}};
 // Operator-only tools. The remote gate accepts the admin bearer from
 // MCP_ADMIN_TOKEN and forwards it upstream, where the admin routes check it.
-// The protocol adds no tool-level authorization: a normal user token reaches
-// the upstream route and the route answers 404.
+// Public callers neither see nor invoke these tools.
 const adminInviteSpec={name:"admin_create_invites",description:"Mint beta invite codes. Needs an admin bearer: set MCP_ADMIN_TOKEN on the MCP server to the app's RADAR_ADMIN_TOKEN and send it in Authorization. A normal user token is rejected: the admin route answers 404. count is 1 to 10 and defaults to 1. Returns {codes:[{code,expiresAt}],requested}.",inputSchema:{
  type:"object",properties:{count:{type:"integer",minimum:1,maximum:10}},additionalProperties:false
 }};
@@ -24,14 +26,16 @@ const adminWhitelistSpec={name:"admin_whitelist_candidate",description:"Whitelis
  type:"object",properties:{email:{type:"string",maxLength:254}},required:["email"],additionalProperties:false
 }};
 export const adminSpecs=[adminInviteSpec,adminWaitlistSpec,adminWhitelistSpec];
-export const specs=[spec,
+export const publicSpecs=[spec,
  {name:"analyze_company",description:"Infer a draft profile from a public company website.",inputSchema:{type:"object",properties:{company:{type:"string",maxLength:240}},required:["company"]}},
  {name:"recommend",description:"Rank funding opportunities and return a project funding check. Ranges are estimates from public data, not financial advice.",inputSchema:{type:"object",properties:{profile},required:["profile"]}},
  {name:"builder_bundle",description:"Find official free tiers and startup credits.",inputSchema:{type:"object",properties:{profile}}},
  reportSpec,
+ accountStateSpec,
  updateSpec,
- ...adminSpecs,
 ];
+export const specs=[...publicSpecs,...adminSpecs];
+const visibleSpecs=config=>config?.admin?specs:publicSpecs;
 const version="2025-11-25";
 const supported=new Set([version,"2025-06-18","2025-03-26","2024-11-05"]);
 const response=(id,value)=>({jsonrpc:"2.0",id,...value});
@@ -46,8 +50,8 @@ const adminFetch=async(config,path,init)=>{
  if(!r.ok)throw new Error(body?.error??`Startfund HTTP ${r.status}`);
  return body;
 };
-// Every admin call forwards config.apiKey, which is the caller's own bearer.
-// A user token therefore reaches the admin route unchanged and gets its 404.
+// Every admin call forwards config.apiKey, which is the verified admin bearer.
+// Non-admin callers are stopped before this dispatch.
 const adminCall=async(name,args,config)=>{
  const content=value=>({content:[{type:"text",text:JSON.stringify(value)}]});
  try{
@@ -77,24 +81,24 @@ export async function respond(message,config){
   case "initialize":
    return result({protocolVersion:supported.has(message.params?.protocolVersion)?message.params.protocolVersion:version,capabilities:{tools:{}},serverInfo:{name:"startfund",version:"0.1.0"}});
   case "ping":return result({});
-  case "tools/list":return result({tools:specs});
+  case "tools/list":return result({tools:visibleSpecs(config)});
   case "tools/call":{
    const name=message.params?.name;
-   if(!specs.some(tool=>tool.name===name))return error(-32602,"Unknown tool");
+   if(!visibleSpecs(config).some(tool=>tool.name===name))return error(-32602,"Unknown tool");
    const args=message.params.arguments??{};
    if(adminSpecs.some(tool=>tool.name===name))return result(await adminCall(name,args,config));
-   const catalog=name===spec.name, updates=name===updateSpec.name, report=name===reportSpec.name;
+   const catalog=name===spec.name, updates=name===updateSpec.name, report=name===reportSpec.name, account=name===accountStateSpec.name;
    try{
-    const target=new URL(report?"/api/report":updates?"/api/agent/updates":catalog?"/api/catalog":"/api/assistant",config.url);
+    const target=new URL(account?"/api/account/state":report?"/api/report":updates?"/api/agent/updates":catalog?"/api/catalog":"/api/assistant",config.url);
     if(catalog)for(const k of ["q","source","limit"])if(args[k]!==undefined)target.searchParams.set(k,String(args[k]));
     if(updates)for(const k of ["cursor","limit","type"])if(args[k]!==undefined)target.searchParams.set(k,String(args[k]));
     const headers={"x-startfund-client":"mcp"};
     if(config.apiKey)headers.authorization=`Bearer ${config.apiKey}`;
     const cookie=config.visitorCookieRef?.value;
     if(cookie)headers.cookie=cookie;
-    if(!catalog&&!updates)headers["content-type"]="application/json";
+    if(!catalog&&!updates&&!account)headers["content-type"]="application/json";
     const r=await (config.fetchImpl??fetch)(target,{signal:AbortSignal.timeout(30000),headers,
-     ...(catalog||updates?{}:{method:"POST",body:JSON.stringify(report?args:{...args,action:name})})});
+     ...(catalog||updates||account?{}:{method:"POST",body:JSON.stringify(report?args:{...args,action:name})})});
     const setCookie=r.headers.getSetCookie().find(value=>value.startsWith("startfund-visitor="))?.split(";")[0];
     if(setCookie&&config.visitorCookieRef)config.visitorCookieRef.value=setCookie;
     if(!r.ok){

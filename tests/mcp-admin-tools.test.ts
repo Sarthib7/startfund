@@ -46,7 +46,7 @@ const recorder=(responder:()=>Response)=>{
  };
  return {calls,fetchImpl};
 };
-const adminConfig=(fetchImpl:unknown)=>({url:"https://startfund.test",apiKey:ADMIN_TOKEN,fetchImpl});
+const adminConfig=(fetchImpl:unknown)=>({url:"https://startfund.test",apiKey:ADMIN_TOKEN,fetchImpl,admin:true});
 const call=(id:number,name:string,args:Record<string,unknown>,config:unknown)=>
  respond({jsonrpc:"2.0",id,method:"tools/call",params:{name,arguments:args}},config);
 
@@ -146,23 +146,20 @@ test("admin_whitelist_candidate posts the email and returns the route body verba
  assert.deepEqual(JSON.parse(reply?.result.content[0].text),body);
 });
 
-test("a non-admin OAuth token calling an admin tool forwards its own token and the route answers 404",async()=>{
+test("a non-admin OAuth token cannot see or call an admin tool",async()=>{
  const gate=createAuthGate({OAUTH_ISSUER:ISSUER,MCP_RESOURCE_URL:RESOURCE,MCP_ADMIN_TOKEN:ADMIN_TOKEN},{fetchImpl:fakeFetch([jwk]),now:()=>NOW});
  const userToken=signToken(claims());
  const result=await gate.authorize(req(bearer(userToken))) as GateResult;
  assert.equal(result.caller,"oauth");
+ assert.equal(protocolConfigFor(result.caller,result).admin,false);
  const {calls,fetchImpl}=recorder(()=>new Response(null,{status:404}));
  const reply=await call(1,"admin_list_applications",{}, {...protocolConfigFor(result.caller,result),url:"https://startfund.test",fetchImpl});
- assert.equal(calls.length,1);
- assert.equal(calls[0].href,"https://startfund.test/api/admin/waitlist");
- assert.equal(calls[0].headers.authorization,`Bearer ${userToken}`,"the caller's own token is forwarded, not the admin token");
- assert.notEqual(calls[0].headers.authorization,`Bearer ${ADMIN_TOKEN}`);
- assert.equal(reply?.result.isError,true);
- assert.match(reply?.result.content[0].text,/Startfund HTTP 404/);
+ assert.equal(calls.length,0,"a non-admin tool call must stop at the MCP authorization boundary");
+ assert.equal(reply?.error.code,-32602);
 });
 
-test("the specs list the six public tools plus the three admin tools and the copies stay identical",async()=>{
- const publicTools=["search_funding","analyze_company","recommend","builder_bundle","funding_report","get_funding_updates"];
+test("the specs list the seven public tools plus the three admin tools and the copies stay identical",async()=>{
+ const publicTools=["search_funding","analyze_company","recommend","builder_bundle","funding_report","get_account_state","get_funding_updates"];
  const adminTools=["admin_create_invites","admin_list_applications","admin_whitelist_candidate"];
  assert.deepEqual(specs.map(tool=>tool.name),[...publicTools,...adminTools]);
  assert.deepEqual(adminSpecs.map(tool=>tool.name),adminTools);
@@ -195,12 +192,15 @@ test("no admin tool response and no log line contains a token",async()=>{
  console.debug=record;
  try{
   const replies=[];
-  const {fetchImpl}=recorder(()=>json({code:"invite-code-1",expiresAt:"2026-07-01T00:00:00.000Z",entries:[],emailed:false}));
+  const {calls,fetchImpl}=recorder(()=>json({code:"invite-code-1",expiresAt:"2026-07-01T00:00:00.000Z",entries:[],emailed:false}));
   for(const [name,args] of [["admin_create_invites",{}],["admin_list_applications",{}],["admin_whitelist_candidate",{email:"candidate@example.com"}]] as const){
-   replies.push(await call(1,name,args,{url:"https://startfund.test",apiKey:token,fetchImpl}));
+   replies.push(await call(1,name,args,{url:"https://startfund.test",apiKey:token,fetchImpl,admin:true}));
   }
-  const failing={url:"https://startfund.test",apiKey:token,fetchImpl:async()=>new Response(null,{status:404})};
+  let failingCalls=0;
+  const failing={url:"https://startfund.test",apiKey:token,admin:true,fetchImpl:async()=>{failingCalls+=1;return new Response(null,{status:404});}};
   replies.push(await call(2,"admin_list_applications",{},failing));
+  assert.equal(calls.length,3,"the successful admin tools must reach their upstream dispatch");
+  assert.equal(failingCalls,1,"the failing admin tool must reach its upstream dispatch");
   const serialized=JSON.stringify(replies);
   assert.equal(serialized.includes(token),false,"no tool response may echo the caller token");
   assert.equal(serialized.includes(ADMIN_TOKEN),false);

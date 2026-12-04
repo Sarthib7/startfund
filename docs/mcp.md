@@ -1,6 +1,6 @@
 # Startfund MCP: client and auth guide
 
-Startfund exposes six public MCP tools and three operator-only tools over two transports. The stdio bridge runs in a local checkout. The remote HTTP server runs in a Railway container behind the app gateway. The public entrypoint is the app domain, and it is protected by OAuth.
+Startfund exposes seven public MCP tools and three operator-only tools over two transports. The stdio bridge runs in a local checkout. The remote HTTP server runs in a Railway container behind the app gateway. The public entrypoint is the app domain, and it is protected by OAuth.
 
 Written against `origin/main` at `bef4245` on 2026-12-02. Every repo claim cites `path:line`. Line references were re-checked against that commit on 2026-12-02. Behavior marked VERIFIED was recorded in this checkout on 2026-12-02; the MCP protocol, auth, and OAuth test subset was re-run for this correction (25 pass, 0 fail). Deployment facts are marked REPORTED or UNVERIFIED.
 
@@ -8,7 +8,7 @@ The remote endpoint is published at the app domain: `https://startfund.ironvale.
 
 ## Tools
 
-The server advertises six tools (`scripts/mcp-protocol.mjs:13-19`, confirmed by `tests/mcp-protocol.test.ts:64`).
+The server advertises seven public tools (`scripts/mcp-protocol.mjs:13-19`, confirmed by `tests/mcp-protocol.test.ts:64`).
 
 | Tool | Use it for | Upstream call |
 | --- | --- | --- |
@@ -17,13 +17,14 @@ The server advertises six tools (`scripts/mcp-protocol.mjs:13-19`, confirmed by 
 | `recommend` | Rank funding opportunities and return a project funding check. | `POST /api/assistant` with `action: "recommend"` |
 | `builder_bundle` | Find official free tiers and startup credits. | `POST /api/assistant` with `action: "builder_bundle"` |
 | `funding_report` | Return the cited funding report for a confirmed profile. | `POST /api/report` (`scripts/mcp-protocol.mjs:39`, `scripts/mcp-protocol.mjs:48`) |
+| `get_account_state` | Read the signed-in account plan, subscription status, analysis balance, and limits. | `GET /api/account/state` |
 | `get_funding_updates` | Read the Pro funding update journal, cursor paged. | `GET /api/agent/updates` (`scripts/mcp-protocol.mjs:39-41`) |
 
 For the question "what funding fits this project", call `recommend` with a confirmed profile. It ranks opportunities and returns a project funding check (`scripts/mcp-protocol.mjs:15`). If you need the cited report with published amounts, per-currency ranges, totals, and sources, call `funding_report` next (`scripts/mcp-protocol.mjs:10`). If you only have a company URL, call `analyze_company` first. `get_funding_updates` requires a Pro bearer credential (`scripts/mcp-protocol.mjs:4`).
 
 The tool schemas are the `inputSchema` values returned by `tools/list` (`scripts/mcp-protocol.mjs:27-34`). A successful tool call puts the upstream JSON in `result.content[0].text` as a string (`scripts/mcp-protocol.mjs:80`). A failed tool call returns HTTP 200 with `result.isError: true` and the error text in `result.content[0].text` (`scripts/mcp-protocol.mjs:105`).
 
-The server advertises nine tools: the six public ones above, and three that only an operator can use. `tools/list` returns all nine (`scripts/mcp-protocol.mjs:27-34`).
+The server has ten tools in total: the seven public ones above, and three that only an operator can use. The remote HTTP server returns only the tools the authenticated caller may use. Public remote callers receive seven tools. Admin remote callers receive all ten. The local stdio bridge lists all ten because it is a single-user local process; the upstream admin routes still enforce the operator credential.
 
 | Operator-only tool | What it does | Upstream call |
 | --- | --- | --- |
@@ -31,9 +32,9 @@ The server advertises nine tools: the six public ones above, and three that only
 | `admin_list_applications` | Read the waitlist with each entry's applied flag | `GET /api/admin/waitlist` |
 | `admin_whitelist_candidate` | Invite one candidate and email the code when mail is configured | `POST /api/admin/whitelist` |
 
-They require the admin bearer from `MCP_ADMIN_TOKEN`, which the server forwards upstream (`scripts/mcp-protocol.mjs:85`). A normal user token reaches the admin route and gets a `404` (`app/api/admin/whitelist/route.ts:24`). Setup and call examples are in [docs/admin-via-mcp.md](admin-via-mcp.md).
+They require the admin bearer from `MCP_ADMIN_TOKEN`, which the remote server forwards upstream (`scripts/mcp-protocol.mjs:85`). A normal remote user token cannot see or invoke them at the remote MCP boundary. The local stdio bridge lists them, but the upstream admin route rejects a non-admin key. Setup and call examples are in [docs/admin-via-mcp.md](admin-via-mcp.md).
 
-`HANDOFF.md:17` still says five tools. That predates `funding_report` and the operator tools. `README.md` is current.
+`HANDOFF.md:17` still says five tools. That predates `funding_report`, `get_account_state`, and the operator tools. `README.md` is current.
 
 ## Connect over stdio
 
@@ -65,7 +66,7 @@ Exact host config:
 
 If your MCP host does not accept a per-server `env` block, set both variables in the host's own environment. The `args` path must be absolute. `npm run mcp` starts the same bridge from a terminal (`package.json:13`).
 
-The stdio bridge has no MCP-layer auth. It is a local process, and the API key is an upstream credential. Use a key from `RADAR_API_KEYS` (`README.md:38`) and send it only as `STARTFUND_API_KEY` (`README.md:60`). On the private beta deployment all tool calls require a valid key (`README.md:118`). Never use a Stripe-backed Pro key for an evaluator: it can restore access to the subscription's Customer Portal (`README.md:118`).
+The stdio bridge has no MCP-layer auth. It is a local process, and the API key is an upstream credential. It lists the operator tools, but the upstream admin routes decide whether that key may use them. Use a key from `RADAR_API_KEYS` (`README.md:38`) and send it only as `STARTFUND_API_KEY` (`README.md:60`). On the private beta deployment all tool calls require a valid key (`README.md:118`). Never use a Stripe-backed Pro key for an evaluator: it can restore access to the subscription's Customer Portal (`README.md:118`).
 
 ## Connect over HTTP
 
@@ -95,6 +96,8 @@ Protocol notes for client authors:
 - `POST /mcp` requires `content-type: application/json` or it returns `415` (`mcp-server/server.mjs:56-57`).
 - Notifications, meaning messages without `id`, return `202` with an empty body (`mcp-server/server.mjs:71-73`).
 - The server returns `application/json`, never `text/event-stream` (`mcp-server/server.mjs:23-26`, `mcp-server/README.md:240-242`).
+- A foreign `Origin` header returns `403`. Requests without `Origin` pass. Browser origins pass only when they match `MCP_RESOURCE_URL`, `MCP_ALLOWED_ORIGINS`, or a local host origin. Matching the request `Host` is not enough.
+- A `401` challenge includes `resource_metadata` and `scope="mcp:tools"`, so clients know which scope to request.
 
 Start it locally with:
 
@@ -166,6 +169,7 @@ Server variables for OAuth mode:
 | `MCP_RESOURCE_URL` | Recommended | Exact public MCP endpoint. Becomes `resource` in the metadata and the expected audience when `OAUTH_AUDIENCE` is unset (`mcp-server/auth.mjs:62-66`). |
 | `OAUTH_AUDIENCE` | Optional | Overrides the expected audience (`mcp-server/auth.mjs:56`). |
 | `OAUTH_SCOPES` | Optional | Space or comma separated scopes advertised in metadata. Default `mcp:tools` (`mcp-server/auth.mjs:11`, `mcp-server/auth.mjs:58`, `mcp-server/auth.mjs:198`). |
+| `MCP_ALLOWED_ORIGINS` | Optional | Extra space or comma separated browser origins accepted by the MCP edge. `MCP_RESOURCE_URL` is always accepted. |
 
 Set `MCP_RESOURCE_URL` on a deployed server. Without it the resource URL comes from `x-forwarded-proto` and `x-forwarded-host` or `host`, and the default forwarded protocol is `http` (`mcp-server/auth.mjs:20-23`). A wrong scheme changes both `resource` and the expected audience.
 
@@ -232,9 +236,9 @@ With neither `OAUTH_ISSUER` nor `MCP_SHARED_SECRET`, `POST /mcp` is public (`mcp
 
 ### The public gateway
 
-`app/mcp/route.ts` is the public entrypoint. It forwards `POST` and `GET` to `MCP_UPSTREAM_URL`, which defaults to `https://mcp-production-e2dfd411.up.railway.app/mcp`. It forwards `authorization`, `content-type`, `accept`, `mcp-protocol-version`, and `mcp-session-id` unchanged, and it returns the upstream status, body, and headers unchanged. The response carries `x-startfund-via: gateway`.
+`app/mcp/route.ts` is the public entrypoint. It forwards `POST` and `GET` to `MCP_UPSTREAM_URL`, which defaults to `https://mcp-production-e2dfd411.up.railway.app/mcp`. It forwards `authorization`, `content-type`, `accept`, `origin`, `mcp-protocol-version`, and `mcp-session-id` unchanged, and it returns the upstream status, body, and headers unchanged. The response carries `x-startfund-via: gateway`.
 
-The gateway also forwards `x-forwarded-host` and `x-forwarded-proto` for the public request origin. The upstream builds its RFC 9728 `resource_metadata` URL from `MCP_RESOURCE_URL` when that variable is set, and otherwise from the request origin (`mcp-server/auth.mjs:69-75`). The Railway edge overwrites `x-forwarded-host` with the Railway host before the container sees it. As recorded on 2026-12-02, a production build of this app returned `www-authenticate: Bearer resource_metadata="https://mcp-production-e2dfd411.up.railway.app/.well-known/oauth-protected-resource"` for a tokenless `POST /mcp`. The current deployment is UNVERIFIED. If the container sets `MCP_RESOURCE_URL`, the challenge names the public metadata URL instead. The gateway returns that header unchanged, as designed. A client follows the URL and reads `resource` from the metadata document.
+The gateway sets `x-forwarded-host` and `x-forwarded-proto` from the public request URL. It ignores client-supplied values for those two headers. The upstream builds its RFC 9728 `resource_metadata` URL from `MCP_RESOURCE_URL` when that variable is set, and otherwise from the request origin (`mcp-server/auth.mjs:69-75`). The Railway edge overwrites `x-forwarded-host` with the Railway host before the container sees it. As recorded on 2026-12-02, a production build of this app returned `www-authenticate: Bearer resource_metadata="https://mcp-production-e2dfd411.up.railway.app/.well-known/oauth-protected-resource"` for a tokenless `POST /mcp`. The current deployment is UNVERIFIED. If the container sets `MCP_RESOURCE_URL`, the challenge names the public metadata URL instead. The gateway returns that header unchanged, as designed. A client follows the URL and reads `resource` from the metadata document.
 
 The audience has a separate setting. The app binds tokens to `MCP_RESOURCE_URL`, or to the app default `https://startfund.ironvale.llc/mcp` (`lib/mcp-oauth-options.ts:8`, `lib/accounts.ts:23`). The container expects `OAUTH_AUDIENCE`, then its own `MCP_RESOURCE_URL`, then the request origin plus `/mcp` (`mcp-server/auth.mjs:56`, `mcp-server/auth.mjs:62-66`, `mcp-server/auth.mjs:181`). As recorded on 2026-12-02, the deployed container reported its resource as `https://mcp-production-e2dfd411.up.railway.app/mcp`. The current deployment value is UNVERIFIED. Set `MCP_RESOURCE_URL=https://startfund.ironvale.llc/mcp` on the container so the metadata and the expected audience name the public endpoint. INFERRED from the code: until that deployment value changes, a token bound to the public endpoint fails the container's audience check. A deployment setting is outside this checkout.
 
@@ -242,7 +246,7 @@ The gateway has a 60 second function limit (`maxDuration = 60`). A `funding_repo
 
 If the upstream is unreachable, the gateway answers `503` with `Retry-After: 5` and a JSON-RPC error body. It never returns a stack trace.
 
-VERIFIED in this checkout: the gateway forwards a `POST` body and the `authorization` header, passes a `401` and its `WWW-Authenticate` header through unchanged, and answers `503` with `Retry-After` when the upstream fetch throws (`tests/public-entry.test.ts`).
+VERIFIED in this checkout: the gateway forwards a `POST` body, the `authorization` header, and the `origin` header. It overrides a client-supplied `x-forwarded-host` with the public host, keeps cookies at the gateway, passes a `401` and its `WWW-Authenticate` header through unchanged, and answers `503` with `Retry-After` when the upstream fetch throws (`tests/public-entry.test.ts`).
 
 ### RFC 9728 metadata endpoint
 
@@ -329,7 +333,7 @@ Checks, all VERIFIED against the local adapter:
 
 ```sh
 curl -s http://127.0.0.1:8080/health
-# {"ok":true,"tools":["search_funding","analyze_company","recommend","builder_bundle","funding_report","get_funding_updates","admin_create_invites","admin_list_applications","admin_whitelist_candidate"],"upstream":"http://127.0.0.1:3100","hasKey":false,"auth":"open","adminAuth":false,"upstreamAuth":"service-key"}
+# {"ok":true,"tools":["search_funding","analyze_company","recommend","builder_bundle","funding_report","get_account_state","get_funding_updates","admin_create_invites","admin_list_applications","admin_whitelist_candidate"],"upstream":"http://127.0.0.1:3100","hasKey":false,"auth":"open","adminAuth":false,"upstreamAuth":"service-key"}
 
 curl -s http://127.0.0.1:8080/.well-known/oauth-protected-resource
 # {"resource":"http://127.0.0.1:8080/mcp","authorization_servers":[],"bearer_methods_supported":["header"],"scopes_supported":["mcp:tools"]}
@@ -369,7 +373,7 @@ State plainly, because these gaps decide client compatibility:
 - No server-sent events and no streaming. Every `POST /mcp` answer is one JSON body (`mcp-server/server.mjs:23-26`, `mcp-server/server.mjs:71-73`). `GET /mcp` returns `405` with `Allow: POST` (`mcp-server/server.mjs:52`). VERIFIED locally.
 - JSON responses only. The server never sends `text/event-stream` (`mcp-server/README.md:240-242`).
 - No per-client rate limit or quota at the MCP layer. `mcp-server/server.mjs` and `mcp-server/auth.mjs` contain no rate-limit state. The MCP-layer limits are the 1 MiB body cap (`mcp-server/server.mjs:9`, `mcp-server/server.mjs:28-41`), the 10 second discovery and JWKS timeouts (`mcp-server/auth.mjs:83`, `mcp-server/auth.mjs:100`), and the 30 second upstream timeout (`scripts/mcp-protocol.mjs:47`). Upstream Startfund quotas still apply: Pro keys get 500 update requests per UTC day with an 8 per minute burst (`README.md:76`, `scripts/mcp-protocol.mjs:4`). Infrastructure in front of the deployment may add limits. That is outside this repo and UNVERIFIED.
-- No tool-level authorization at the MCP layer. Any accepted credential can call any tool (`scripts/mcp-protocol.mjs:33-37`). Pro gating happens upstream, so a key without Pro rights gets an `isError` result from `get_funding_updates`.
+- No fine-grained public-tool authorization at the MCP layer. The remote server does separate public tools from operator tools, but any accepted non-admin credential can call every public tool. Pro gating happens upstream, so a key without Pro rights gets an `isError` result from `get_funding_updates`.
 - No OAuth scope enforcement. `OAUTH_SCOPES` is advertised in metadata only. The gate does not check a `scope` claim (`mcp-server/auth.mjs:133-162`, `mcp-server/README.md:144-146`).
 - No agent-token rejection by `sub_profile`. The WorkOS guide recommends that check and the gate does not implement it (`mcp-server/README.md:147-149`).
 - No session state. Every `POST` is independent, and the server does not issue or read `Mcp-Session-Id`. There is no occurrence of that header in `mcp-server/` or `scripts/` (VERIFIED by search).
@@ -387,6 +391,6 @@ Production facts, kept separate from repo facts:
 
 - REPORTED: the remote MCP server runs on Railway in project `startfund-mcp`, service `mcp`. The project and service names are not recorded in the repo, so this was not re-checked.
 - The gateway default upstream is that Railway container (`app/mcp/route.ts:6`). That is the repo-level record of the host.
-- UNVERIFIED: the live commit, the current Railway environment variables, and the deployed tool count. The repo defines six tools (`scripts/mcp-protocol.mjs:13-19`) and the variables the code reads (`mcp-server/server.mjs:6-12`); a deployment can set them differently.
+- UNVERIFIED: the live commit, the current Railway environment variables, and the deployed tool count. The repo defines seven public tools and three operator tools (`scripts/mcp-protocol.mjs:13-19`) and the variables the code reads (`mcp-server/server.mjs:6-12`); a deployment can set them differently.
 
 The deployed endpoint is `https://startfund.ironvale.llc/mcp`, published in `app/.well-known/_lib/discovery.ts:8` and in the discovery documents. The same URL is the fallback resource URL at `lib/mcp-oauth-options.ts:8`, and the gateway default upstream is the Railway container (`app/mcp/route.ts:6`). The Railway host still appears as a test fixture at `tests/oauth-as.test.ts:9`.

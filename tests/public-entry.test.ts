@@ -69,8 +69,10 @@ test("the gateway forwards method, body and auth headers and passes a 401 challe
      authorization: "Bearer test-token",
      "content-type": "application/json",
      accept: "application/json, text/event-stream",
+     origin: discovery.origin,
      "mcp-protocol-version": "2025-11-25",
      "mcp-session-id": "session-1",
+     "x-forwarded-host": "evil.example.test",
      cookie: "startfund-beta=not-forwarded",
      "x-not-forwarded": "1",
     },
@@ -86,6 +88,7 @@ test("the gateway forwards method, body and auth headers and passes a 401 challe
   assert.equal(sent.get("authorization"), "Bearer test-token");
   assert.equal(sent.get("content-type"), "application/json");
   assert.equal(sent.get("accept"), "application/json, text/event-stream");
+  assert.equal(sent.get("origin"), discovery.origin);
   assert.equal(sent.get("mcp-protocol-version"), "2025-11-25");
   assert.equal(sent.get("mcp-session-id"), "session-1");
   assert.equal(sent.get("cookie"), null, "the beta cookie must stay at the gateway");
