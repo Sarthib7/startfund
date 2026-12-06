@@ -136,9 +136,11 @@ test("delivery preferences accept a Premium OAuth bearer and reject other creden
 test("cookie-authenticated preference writes still need the same-origin guard",async()=>{
  const {cookie}=await session("cookie-premium@example.com",true);
  const settings={weeklyDigest:false,alertFrequency:"off" as const,topics:[],regions:[]};
- const post=(withOrigin:boolean)=>digestPost(new Request(origin+"/api/digest",{method:"POST",
-  headers:{cookie,"content-type":"application/json",...(withOrigin?{origin}:{})},
+ const post=(withOrigin:boolean,authorization?:string)=>digestPost(new Request(origin+"/api/digest",{method:"POST",
+  headers:{cookie,"content-type":"application/json",...(withOrigin?{origin}:{}),...(authorization?{authorization}:{})},
   body:JSON.stringify({action:"preferences",preferences:settings})}));
  assert.equal((await post(false)).status,403);
+ assert.equal((await post(false,"Basic invalid")).status,403);
+ assert.equal((await post(false,"Bearer eyJhbGciOiJSUzI1NiJ9.e30.invalid")).status,403);
  assert.equal((await post(true)).status,200);
 });
