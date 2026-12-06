@@ -10,6 +10,10 @@ const goldenDir = join(dir, "golden");
 export const url = process.env.MCP_CONTRACT_URL;
 if (!url) { console.error("MCP_CONTRACT_URL is required"); process.exit(2); }
 
+/**
+ * @param {unknown} message
+ * @param {{token?: string, headers?: Record<string,string>}} [options]
+ */
 export async function post(message, { token, headers: extra = {} } = {}) {
   const headers = { "content-type": "application/json", ...extra };
   if (token) headers.authorization = `Bearer ${token}`;
