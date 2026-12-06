@@ -129,6 +129,18 @@ async function initAuth(config:NonNullable<ReturnType<typeof authConfig>>){
   secret:config.secret,
   database:{db:new Kysely({dialect}),type:"sqlite"},
   advanced:{cookiePrefix},
+  // Rate limiting uses memory storage: zero schema risk, and Vercel warm
+  // instances still absorb the common script-hammering pattern. Distributed
+  // abuse across cold instances is the documented residual; the database-backed
+  // upgrade is a follow-up that needs a rate_limit table migration.
+  rateLimit:{
+   enabled:true,
+   window:60,max:100,
+   customRules:{
+    "/sign-in/magic-link":{window:600,max:5},
+    "/magic-link/verify":{window:60,max:10},
+   },
+  },
   disabledPaths:["/token"],
   user:{modelName:"auth_user",additionalFields:{registrationKey:{type:"string",required:false,input:false,returned:false}}},
   session:{modelName:"auth_session"},
