@@ -146,3 +146,19 @@ test("funding details prefer the refreshed listing over an unexpired topical cop
  assert.equal(detail?.type,"opportunity");
  assert.equal(detail.opportunity.deadline,current.deadline);
 });
+
+test("funding details preserve the requested UK Find a Grant listing identity",async()=>{
+ const store=await db();
+ const find={id:"find-a-grant-identity",source:"UK Find a Grant",kind:"Grant",title:"Matching competition",
+  url:"https://example.com/find-a-grant",deadline:"2027-03-01T12:00:00Z",fetchedAt:"2026-12-06T10:00:00Z",subdivisions:["GB-SCT"]};
+ const innovate={...find,id:"innovate-uk-identity",source:"Innovate UK",url:"https://example.com/innovate-uk",deadline:"2027-03-01",subdivisions:[]};
+ for(const row of [find,innovate])
+  await store.run("INSERT INTO opportunities VALUES (?,?,?,?)",row.id,row.source,null,JSON.stringify(row));
+ const detail=await fundingDetails(find.id);
+ assert.equal(detail?.type,"opportunity");
+ assert.equal(detail.opportunity.id,find.id);
+ assert.equal(detail.opportunity.source,find.source);
+ assert.equal(detail.opportunity.url,find.url);
+ assert.equal(detail.opportunity.deadline,find.deadline);
+ assert.deepEqual(detail.opportunity.subdivisions,find.subdivisions);
+});
