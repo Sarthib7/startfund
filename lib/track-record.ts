@@ -106,16 +106,19 @@ function withDeployment(base:TrackRecord,rows:Deployment[],assessment?:Deploymen
 }
 
 function withPublished(base:TrackRecord,rows:PublishedTrackEvidence[]):TrackRecord{
- const latest=[...rows].sort((a,b)=>b.asOf.localeCompare(a.asOf))[0];
  const cite=(r:PublishedTrackEvidence):Citation=>({source:r.source,url:r.url,asOf:r.asOf});
- const count=rows.find(r=>r.awards);
  const commitments=rows.flatMap(r=>r.commitment?[{value:r.commitment,basis:r.commitment.basis,citations:[cite(r)]}]:[]);
  const outcomes=rows.flatMap(r=>r.outcome?[{value:r.outcome,citations:[cite(r)]}]:[]);
- return {...base,coverage:{...base.coverage,records:base.coverage.records+rows.length,datedRecords:base.coverage.datedRecords+rows.length,
-  citations:[...(base.coverage.citations??[]),...rows.map(cite)]},
-  awardCount:count?.awards?{value:count.awards.count,citations:[cite(count)],basis:count.awards.basis}:base.awardCount,
+ const details={
   commitments:commitments.length?[...(base.commitments??[]),...commitments]:base.commitments,
   outcomes:outcomes.length?[...(base.outcomes??[]),...outcomes]:base.outcomes,
+ };
+ if(base.deployments?.length)return {...base,...details};
+ const latest=[...rows].sort((a,b)=>b.asOf.localeCompare(a.asOf))[0];
+ const count=rows.find(r=>r.awards);
+ return {...base,...details,coverage:{...base.coverage,records:base.coverage.records+rows.length,datedRecords:base.coverage.datedRecords+rows.length,
+  citations:[...(base.coverage.citations??[]),...rows.map(cite)]},
+  awardCount:count?.awards?{value:count.awards.count,citations:[cite(count)],basis:count.awards.basis}:base.awardCount,
   recency:!base.recency||latest.asOf>base.recency.value?{value:latest.asOf,basis:"source-as-of",citations:[cite(latest)]}:base.recency,
  };
 }
@@ -147,7 +150,7 @@ export async function withTrackRecords<T extends Subject>(items:T[]):Promise<(T&
   const base=trackRecord(subjectIds.flatMap(id=>byId.get(id)??[]));
   const deploymentId=subjectIds.find(id=>deployments.has(id));
   const reviewed=published.filter(r=>subjectIds.includes(r.programId));
-  return {...o,trackRecord:deploymentId?withDeployment(base,deployments.get(deploymentId)!,scores.get(deploymentId)):
-   reviewed.length?withPublished(base,reviewed):base};
+  const record=deploymentId?withDeployment(base,deployments.get(deploymentId)!,scores.get(deploymentId)):base;
+  return {...o,trackRecord:reviewed.length?withPublished(record,reviewed):record};
  });
 }

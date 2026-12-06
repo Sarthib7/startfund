@@ -4,6 +4,7 @@ import {db} from "../lib/database";
 import {discoveryCandidate,discoveryLinks,discoverySources,type DiscoverySource} from "../lib/discovery-sources";
 import {crawlDiscoverySource,crawlFundingOutcomes,crawlKnownSource} from "../lib/scheduled-crawlers";
 import {withTrackRecords} from "../lib/track-record";
+import {savePublishedTrackEvidence} from "../lib/published-track-evidence";
 import {pendingSuggestions} from "../lib/suggestions";
 import {retryAt} from "../lib/public-crawler";
 
@@ -104,6 +105,7 @@ test("CORDIS tags and cites programme samples; denied refresh leaves existing da
  });
  assert.equal(await crawlFundingOutcomes("CORDIS program awards",r),"ok");
  assert.equal(r.requests.length,8);
+ await savePublishedTrackEvidence();
  const subjects=[{id:"eic-accelerator"},{id:"horizon-europe"}];
  const [eicRecord,framework]=(await withTrackRecords(subjects)).map(row=>row.trackRecord);
  assert.equal(eicRecord.status,"scored");
@@ -111,7 +113,10 @@ test("CORDIS tags and cites programme samples; denied refresh leaves existing da
  assert.equal(eicRecord.commitments?.[0].value.amount,7499997.30);
  assert.equal(eicRecord.commitments?.[0].value.currency,"EUR");
  assert.equal(eicRecord.capitalDeployed,null);
- assert.equal(eicRecord.outcomes,null);
+ const eicAnnouncement=eicRecord.commitments?.find(item=>item.value.amount===84_000_000);
+ assert.match(eicAnnouncement?.citations[0].url??"",/^https:\/\/eic\.ec\.europa\.eu\/news\//);
+ assert.match(eicRecord.outcomes?.[0].value??"",/35 companies selected/);
+ assert.equal(eicRecord.coverage.records,3);
  assert.deepEqual(eicRecord.awardCount?.citations.map(c=>c.url.split("/").at(-1)),eic);
  assert.deepEqual(framework.awardCount?.citations.map(c=>c.url.split("/").at(-1)),horizon);
  r.advance(day);
@@ -143,12 +148,17 @@ test("UKRI verifies the funder UUID, deduplicates awards, and does not score a t
  assert.equal(await crawlFundingOutcomes("UKRI GtR program awards",r),"ok");
  assert.equal(r.requests.length,5);
  assert.ok(r.requests.every(request=>!request.url.toLowerCase().endsWith(ids[3])));
+ await savePublishedTrackEvidence();
  const [{trackRecord}]=await withTrackRecords([{id:"innovate-uk-competitions"}]);
  assert.equal(trackRecord.status,"insufficient");
  assert.equal(trackRecord.score,null);
  assert.equal(trackRecord.awardCount?.value,2);
  assert.equal(trackRecord.commitments?.[0].value.amount,120000);
  assert.ok(trackRecord.commitments?.[0].citations.some(c=>c.url.endsWith("UK%2F1")));
+ const caseStudy=trackRecord.commitments?.find(item=>item.value.amount===95_000);
+ assert.match(caseStudy?.citations[0].url??"",/^https:\/\/www\.ukri\.org\/who-we-are\//);
+ assert.match(trackRecord.outcomes?.[0].value??"",/Space Forge/);
+ assert.equal(trackRecord.coverage.records,2);
  assert.equal(trackRecord.capitalDeployed,null);
 });
 
