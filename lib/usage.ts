@@ -169,7 +169,7 @@ export function usageError(action:Action,plan:keyof typeof plans,decision:Extrac
  });
 }
 
-export async function withUsage(request:Request,action:Action,endpoint:string,handler:(identity:Identity)=>Promise<Response>,
+export async function withUsage(request:Request,action:Action,endpoint:string,handler:(identity:Identity,charge:(action:Action)=>Promise<Response|undefined>)=>Promise<Response>,
  options:{proOnly?:boolean;accountOnly?:boolean;bearerOnly?:boolean;scope?:AgencyScope;recover?:(identity:Identity)=>Promise<Response|undefined>}={}){
  const identity=await usageIdentity(request,undefined,{bearerOnly:options.bearerOnly,acceptAgency:true});
  if(!identity)return Response.json({error:"Invalid API key."},{status:401});
@@ -179,8 +179,12 @@ export async function withUsage(request:Request,action:Action,endpoint:string,ha
  if(options.proOnly&&identity.plan==="Free")return Response.json({error:"Pro or Premium API access required."},{status:403});
  let response=await options.recover?.(identity);
  if(!response){
-  const decision=await meterUsage(identity,action,request.headers.get("x-startfund-client")==="mcp"?"mcp:"+endpoint:endpoint);
-  response=!decision.allowed?usageError(action,identity.plan,decision):await handler(identity);
+  const label=request.headers.get("x-startfund-client")==="mcp"?"mcp:"+endpoint:endpoint;
+  const charge=async (action:Action)=>{
+   const decision=await meterUsage(identity,action,label);
+   if(!decision.allowed)return usageError(action,identity.plan,decision);
+  };
+  response=await charge(action)??await handler(identity,charge);
  }
  if(identity.cookie)response.headers.append("Set-Cookie",identity.cookie);
  return response;

@@ -316,16 +316,21 @@ async function loadRadar(p:Profile,mode:FundingRankingMode){
 export async function radar(p:Profile):Promise<Radar>{
   return (await loadRadar(p,"baseline")).result;
 }
-const pendingScans=new Map<string,Promise<Radar>>();
-export async function completedRadar(p:Profile,scope:string,load?:(p:Profile)=>Promise<Radar>):Promise<Radar>{
+const pendingScans=new Map<string,Promise<Radar|null>>();
+export function completedRadar(p:Profile,scope:string,load?:(p:Profile)=>Promise<Radar>):Promise<Radar>;
+export function completedRadar(p:Profile,scope:string,load:undefined,beforeScan:()=>Promise<boolean>):Promise<Radar|null>;
+export async function completedRadar(p:Profile,scope:string,load?:(p:Profile)=>Promise<Radar>,beforeScan?:()=>Promise<boolean>):Promise<Radar|null>{
   const store=await db(),mode=load?"baseline":await activeFundingRanking(store);
   const key=createHash("sha256").update(JSON.stringify([
     scope,mode,p.sector,p.description,p.stage,p.region,[...new Set(p.needs)].sort(),p.priorNihAward===true,p.plansClinicalTrial===true,
     p.companyCountry,p.companySubdivision,p.developerCountries??[],p.developerSubdivisions??[],
     p.traction,p.teamSize,p.raiseTarget,await communityRevision(),
   ])).digest("hex");
-  const pending=pendingScans.get(key);
-  if(pending)return pending;
+  let pending;
+  while((pending=pendingScans.get(key))){
+    const result=await pending;
+    if(result)return result;
+  }
   const task=(async()=>{
     const cached=(await store.all("SELECT data FROM completed_scans WHERE key=? AND expires>?",key,Date.now()))[0];
     if(cached){
@@ -333,6 +338,7 @@ export async function completedRadar(p:Profile,scope:string,load?:(p:Profile)=>P
       if(!load&&result.matches.some(match=>!match.trackRecord))result.matches=await withTrackRecords(result.matches);
       return result;
     }
+    if(beforeScan&&!await beforeScan())return null;
     const {result,cacheable}=load?{result:await load(p),cacheable:true}:await loadRadar(p,mode);
     if(!cacheable)return result;
     const now=Date.now();
@@ -342,9 +348,9 @@ export async function completedRadar(p:Profile,scope:string,load?:(p:Profile)=>P
        args:[key,now+(result.warnings.length?30_000:300_000),JSON.stringify(result)]},
     ]);
     return result;
-  })();
+  })().finally(()=>pendingScans.delete(key));
   pendingScans.set(key,task);
-  try{return await task;}finally{pendingScans.delete(key);}
+  return task;
 }
 export async function builderBundle(profile?:Profile) {
   const results=await Promise.all([sourceRows("Accelerator directory"),sourceRows("Official program links")]);

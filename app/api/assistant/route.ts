@@ -32,11 +32,17 @@ export async function POST(request:Request) {
    if(await getShare(shareId))return shareResponse(shareId,200);
   }});
  }
- return withUsage(request,metering[value.action],`assistant:${value.action}`,async identity=>{
+ return withUsage(request,metering[value.action],`assistant:${value.action}`,async (identity,charge)=>{
   if(value.action==="analyze_company")return Response.json(await analyzeCompany(value.company));
   if(value.action==="recommend")return Response.json(visibleRadar(await completedRadar(value.profile,identity.actor),identity.plan,value.profile));
   if(value.action==="draft_outreach"){
-   const snapshot=await completedRadar(value.profile,identity.actor);
+   let denied:Response|undefined;
+   const snapshot=await completedRadar(value.profile,identity.actor,undefined,async ()=>{
+    denied=await charge("scan");
+    return !denied;
+   });
+   if(denied)return denied;
+   if(!snapshot)throw new Error("Scan did not run");
    const match=visibleOpportunities(snapshot.matches,identity.plan).visible.find(m=>m.id===value.id);
    if(!match)return Response.json({error:"Listing not found. Scan again."},{status:404});
    return Response.json(await generateOutreach(value.profile,match,identity.accountId&&identity.plan!=="Free"?identity.actor:null));

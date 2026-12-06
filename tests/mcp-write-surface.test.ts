@@ -7,8 +7,9 @@ import { issueAccountLink, mcpResource, readAccount, takeCapturedAccountLink, ac
 import { POST as verifyLink } from "../app/api/auth/magic-link/verify/route";
 import { recordBillingEvent, rememberBillingCustomer } from "../lib/billing-state";
 import { db } from "../lib/database";
+import { plans } from "../lib/plans";
 import { getShare } from "../lib/shares";
-import { dayMs } from "../lib/usage";
+import { dayMs, usageIdentity } from "../lib/usage";
 import { publicSpecs, respond } from "../scripts/mcp-protocol.mjs";
 
 const origin="https://startfund.example";
@@ -59,7 +60,9 @@ test("the four write tools are public specs with object schemas",()=>{
 });
 
 test("assistant draft_outreach and share_report run offline against fixture catalog rows",async t=>{
- t.mock.method(globalThis,"fetch",()=>{throw new Error("Offline test");});
+ const offline=t.mock.method(globalThis,"fetch",()=>{throw new Error("Offline test");});
+ const frozen=Date.parse("2026-03-04T11:30:00Z");
+ t.mock.method(Date,"now",()=>frozen);
  const store=await db();
  const fetchedAt=new Date().toISOString();
  const listing={id:"fixture-grant",title:"Industrial energy efficiency grant",kind:"Grant",
@@ -68,12 +71,26 @@ test("assistant draft_outreach and share_report run offline against fixture cata
  await store.run("INSERT INTO sources VALUES (?,?,?)",listing.source,fetchedAt,JSON.stringify([listing]));
  await store.run("INSERT INTO opportunities VALUES (?,?,?,?)",listing.id,listing.source,null,JSON.stringify(listing));
 
- const draft=await assistant(request("/api/assistant",{body:{action:"draft_outreach",profile,id:"fixture-grant"}}));
+ const visitor=await usageIdentity(request("/api/assistant"));
+ assert.ok(visitor?.cookie);
+ const cookie=visitor.cookie.split(";")[0];
+ const sendDraft=(id:string,draftProfile=profile)=>assistant(request("/api/assistant",{cookie,body:{action:"draft_outreach",profile:draftProfile,id}}));
+ const draft=await sendDraft("fixture-grant");
  assert.equal(draft.status,200);
  const draftBody=await draft.json();
  assert.match(draftBody.mode,/Template/);
  assert.ok(draftBody.subject.length>0&&draftBody.body.length>0&&draftBody.why.length>0);
- assert.equal((await assistant(request("/api/assistant",{body:{action:"draft_outreach",profile,id:"missing"}}))).status,404);
+ const scans=()=>store.all("SELECT runs FROM usage_daily WHERE actor=? AND action='scan' AND endpoint='assistant:draft_outreach'",visitor.actor);
+ assert.deepEqual((await scans()).map(row=>row.runs),[1],"the cache miss charges one scan");
+ await store.run("INSERT INTO usage_daily VALUES (?,?, 'scan', 'fixture:quota', ?,?,?,?)",
+  Math.floor(frozen/dayMs)*dayMs,visitor.actor,plans.Free.scan-1,visitor.ip,Math.floor(frozen/60_000)*60_000,visitor.plan);
+ assert.equal((await sendDraft("missing")).status,404,"the cached scan can be read at the scan limit");
+ const fetches=offline.mock.callCount();
+ const blocked=await sendDraft("fixture-grant",{...profile,description:"Uncached industrial battery management software"});
+ assert.equal(blocked.status,429);
+ assert.match((await blocked.json()).error,/free scans/i);
+ assert.equal(offline.mock.callCount(),fetches,"the denied scan did not fetch anything");
+ assert.deepEqual((await scans()).map(row=>row.runs),[1],"neither the cache hit nor the denied scan charges scan quota");
 
  const requestId=randomUUID();
  const call={jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"share_report",arguments:{profile,requestId}}};
@@ -89,7 +106,9 @@ test("assistant draft_outreach and share_report run offline against fixture cata
  assert.equal(first.result.isError,true);
  assert.equal(config.visitorCookieRef.value,undefined);
  const retry=await respond({...call,id:2},config);
+ assert.equal(retry.result.isError,undefined);
  const {path}=JSON.parse(retry.result.content[0].text);
+ assert.ok(lostPath);
  assert.equal(path,lostPath);
  assert.match(path,/^\/s\/[\w-]{32}$/);
  const snapshot=await getShare(path.slice(3));
