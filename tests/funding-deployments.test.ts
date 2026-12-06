@@ -57,6 +57,9 @@ test("federal ingestion joins, deduplicates and scopes awards; only covered prog
  assert.equal(nih.capitalDeployed,null);
  assert.equal(doe.score,null);
  assert.equal(doe.band,null);
+ assert.equal(doe.status,"insufficient");
+ assert.equal(doe.capitalDeployed?.[0].value.amount,100);
+ assert.match(doe.capitalDeployed?.[0].citations[0].url??"",/\/award\/e$/);
  assert.equal(other.coverage.identifierMapped,false);
  assert.equal(other.score,null);
  assert.ok(!JSON.stringify(nsf).includes(uei));

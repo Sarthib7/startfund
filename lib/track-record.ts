@@ -92,7 +92,7 @@ function withDeployment(base:TrackRecord,rows:Deployment[],assessment?:Deploymen
    window:dates.length?{from:dates[0],to:dates.at(-1)!}:null,identifierMapped:true,citations:rows.map(citation)},
   awardCount:records?{value:records,citations:rows.map(citation)}:null,
   recency:{value:asOf,basis:"recorded-fetch",citations:rows.filter(row=>row.asOf.startsWith(asOf)).map(citation)},
-  capitalDeployed:assessment&&outlays.length?outlays:null,outcomes:assessment&&outcomes.length?outcomes:null,
+  capitalDeployed:outlays.length?outlays:null,outcomes:assessment&&outcomes.length?outcomes:null,
   commitments:rows.some(row=>row.amount!==null)?rows.flatMap(row=>row.amount===null?[]:[{
    value:{amount:row.amount,currency:row.currency},citations:[citation(row)],
    basis:`Federal award obligations for ${row.obligationRecords} sampled awards${period(row)}`,
