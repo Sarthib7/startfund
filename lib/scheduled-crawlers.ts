@@ -5,6 +5,9 @@ import {evidenceObservationWrite,evidenceSourceWrite} from "./evidence-ingest";
 import {outcomeSources,refreshInternationalDeployments,type OutcomeSource} from "./international-deployments";
 import {CrawlDenied,publicCrawler,retryAt} from "./public-crawler";
 import {researchRights,researchSources,type ResearchSource} from "./research-sources";
+import {factSources,type FactSource} from "./facts";
+import {sources as scanSources,type Source as ScanSource} from "./sources";
+import {refreshFacts,sourceRows} from "./store";
 import {submitEvidenceCandidate} from "./suggestions";
 import {reader,SourceHttpError,type Reader,type Snapshot} from "./transport";
 
@@ -120,6 +123,8 @@ export function crawlFundingOutcomes(name:OutcomeSource,runtime?:Runtime){
 export async function runScheduledCrawlers(){
  const research=Object.keys(researchSources) as ResearchSource[];
  const outcomes=Object.keys(outcomeSources) as OutcomeSource[];
+ const catalog=Object.keys(scanSources) as ScanSource[];
+ const facts=Object.keys(factSources) as FactSource[];
  const settled=async<T extends string>(names:readonly T[],work:(name:T)=>Promise<string|null>)=>{
   const results=await Promise.allSettled(names.map(work));
   report(names,results);
@@ -127,11 +132,13 @@ export async function runScheduledCrawlers(){
   for(const [index,result] of results.entries())summary[names[index]]=result.status==="rejected"?"error":result.value??"ok";
   return summary;
  };
- const [sources,outcomeResults]=await Promise.all([
+ const [catalogResults,factResults,sources,outcomeResults]=await Promise.all([
+  settled(catalog,async name=>(await sourceRows(name)).warning?"warning":"ok"),
+  settled(facts,async name=>await refreshFacts(name)?"warning":"ok"),
   settled(research,name=>crawlKnownSource(name)),
   settled(outcomes,name=>crawlFundingOutcomes(name)),
  ]);
- return {sources,outcomes:outcomeResults};
+ return {catalog:catalogResults,facts:factResults,sources,outcomes:outcomeResults};
 }
 
 export async function runFundingOutcomes(){
