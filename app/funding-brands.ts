@@ -24,10 +24,13 @@ const domainIndex = Object.values(fundingBrands)
  .flatMap(brand => brand.domains.map(domain => ({domain, brand})))
  .sort((left, right) => right.domain.length - left.domain.length);
 
-function matchDomain(url: string): FundingBrand | undefined {
+function matchOfficialUrl(url: string): FundingBrand | undefined {
  try {
   const parsed = new URL(url);
   if (parsed.protocol !== "https:" || parsed.username || parsed.password) return undefined;
+  const page = parsed.origin + parsed.pathname;
+  const byPage = Object.values(fundingBrands).find(brand => "pages" in brand && brand.pages.includes(page));
+  if (byPage) return byPage;
   const host = parsed.hostname.toLowerCase();
   return domainIndex.find(({domain}) => host === domain || host.endsWith("." + domain))?.brand;
  } catch { return undefined; }
@@ -35,8 +38,8 @@ function matchDomain(url: string): FundingBrand | undefined {
 
 export function fundingBrand({id, url}: {id?: string; url?: string}): FundingBrand | undefined {
  if (url) {
-  const byDomain = matchDomain(url);
-  if (byDomain) return byDomain;
+  const byUrl = matchOfficialUrl(url);
+  if (byUrl) return byUrl;
  }
  const identity = id?.replace(/^funder-/, "");
  if (!identity) return undefined;
@@ -78,7 +81,9 @@ export function brandLogoView(brand: FundingBrand, size: number, mode: LogoMode 
  return {kind: "monogram", ...monogramTile(brand.name), label: brand.name};
 }
 
-export function fundingLogoView({id, url}: {id?: string; url?: string}, size = 40): FundingLogoView {
+export function fundingLogoView({id, url, name}: {id?: string; url?: string; name?: string}, size = 40): FundingLogoView {
  const brand = fundingBrand({id, url});
- return brand ? brandLogoView(brand, size) : {kind: "neutral", label: "Funding source"};
+ if (brand) return brandLogoView(brand, size);
+ if (name?.trim()) return {kind: "monogram", ...monogramTile(name), label: name};
+ return {kind: "neutral", label: "Funding source"};
 }
