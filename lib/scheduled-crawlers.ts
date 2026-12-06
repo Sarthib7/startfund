@@ -113,6 +113,27 @@ export function crawlFundingOutcomes(name:OutcomeSource,runtime?:Runtime){
   return null;
  },runtime);
 }
+// Continuous-ingestion entrypoint for the cron route. The watermark and
+// lease machinery makes repeat invocations cheap: sources before their
+// next_run return "not_due" and busy hosts return "host_busy", so frequent
+// scheduling spreads work instead of duplicating it.
+export async function runScheduledCrawlers(){
+ const research=Object.keys(researchSources) as ResearchSource[];
+ const outcomes=Object.keys(outcomeSources) as OutcomeSource[];
+ const settled=async<T extends string>(names:readonly T[],work:(name:T)=>Promise<string|null>)=>{
+  const results=await Promise.allSettled(names.map(work));
+  report(names,results);
+  const summary:Record<string,string>={};
+  for(const [index,result] of results.entries())summary[names[index]]=result.status==="rejected"?"error":result.value??"ok";
+  return summary;
+ };
+ const [sources,outcomeResults]=await Promise.all([
+  settled(research,name=>crawlKnownSource(name)),
+  settled(outcomes,name=>crawlFundingOutcomes(name)),
+ ]);
+ return {sources,outcomes:outcomeResults};
+}
+
 export async function runFundingOutcomes(){
  const names=Object.keys(outcomeSources) as OutcomeSource[];
  report(names,await Promise.allSettled(names.map(name=>crawlFundingOutcomes(name))));
@@ -121,9 +142,9 @@ export async function runFundingDiscovery(){
  const results=await Promise.allSettled(discoverySources.map(source=>crawlDiscoverySource(source)));
  report(discoverySources.map(source=>source.name),results);
 }
-function report(names:readonly string[],results:PromiseSettledResult<string>[]){
+function report(names:readonly string[],results:PromiseSettledResult<string|null>[]){
  for(const [index,result] of results.entries()){
   if(result.status==="rejected")console.warn("Funding crawl",names[index],"database error");
-  else if(!["ok","not_due","host_busy"].includes(result.value))console.warn("Funding crawl",names[index],result.value);
+  else if(!["ok","not_due","host_busy"].includes(result.value??""))console.warn("Funding crawl",names[index],result.value);
  }
 }

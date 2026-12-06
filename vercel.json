@@ -1,3 +1,12 @@
 {
-  "crons": [{ "path": "/api/cron/premium-delivery", "schedule": "0 14 * * *" }]
+  "crons": [
+    {
+      "path": "/api/cron/premium-delivery",
+      "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/cron/crawl-funding",
+      "schedule": "0 3 * * *"
+    }
+  ]
 }
