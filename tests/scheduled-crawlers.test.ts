@@ -142,7 +142,7 @@ test("UKRI verifies the funder UUID, deduplicates awards, and does not score a t
    identifiers:{identifier:[{type:"RCUK",value:"UK/"+id.at(-1)}]},
   }))});
   const id=url.pathname.split("/").at(-1)!.toLowerCase();
-  return Response.json({id,start:Date.parse("2025-05-20T12:00:00Z"),valuePounds:id===ids[2]?null:{currencyCode:"GBP",amount:120000},
+  return Response.json({id,start:Date.parse("2015-04-30T23:00:00Z"),valuePounds:id===ids[2]?null:{currencyCode:"GBP",amount:120000},
    links:{link:[{rel:"FUNDER",href:href("organisations",id===ids[1]?ids[3]:right)}]}});
  });
  assert.equal(await crawlFundingOutcomes("UKRI GtR program awards",r),"ok");
@@ -159,6 +159,7 @@ test("UKRI verifies the funder UUID, deduplicates awards, and does not score a t
  assert.match(caseStudy?.citations[0].url??"",/^https:\/\/www\.ukri\.org\/who-we-are\//);
  assert.match(trackRecord.outcomes?.[0].value??"",/Space Forge/);
  assert.equal(trackRecord.coverage.records,2);
+ assert.deepEqual(trackRecord.coverage.window,{from:"2015-05-01",to:"2015-05-01"});
  assert.equal(trackRecord.capitalDeployed,null);
 });
 
