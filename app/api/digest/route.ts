@@ -41,7 +41,12 @@ export async function POST(request:Request) {
     return Response.json({state:"off"});
   }
   if(!identity?.accountId||identity.plan!=="Premium")return Response.json({error:"Premium is required for newsletters and funding alerts."},{status:403});
-  if(request.headers.has("authorization")||!validAccountOrigin(request,{requireOrigin:true}))return new Response(null,{status:403});
+  // Bearer-authenticated requests are not ambient, so the browser origin
+  // check does not apply to them. Only OAuth access tokens resolve an
+  // accountId above: operator API keys never do, and billing keys carry no
+  // accountId in their identity. Cookie-authenticated browsers still need
+  // the same-origin guard.
+  if(!request.headers.has("authorization")&&!validAccountOrigin(request,{requireOrigin:true}))return new Response(null,{status:403});
   const parsed=input?.action==="preferences"?deliverySettings.safeParse(input.preferences):null;
   if(!parsed?.success)return Response.json({error:"Choose valid newsletter and alert preferences."},{status:400});
   return Response.json({preferences:await savePremiumPreferences(identity.accountId,parsed.data)},{headers:{"cache-control":"no-store"}});

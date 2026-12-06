@@ -19,7 +19,7 @@ description: ${skillDescription}
 
 # Startfund funding report
 
-Startfund turns one startup profile into a cited funding shortlist. This guide covers MCP setup, sign-up, the six tools, and how to report a result a builder can check.
+Startfund turns one startup profile into a cited funding shortlist. This guide covers MCP setup, sign-up, the tools, and how to report a result a builder can check.
 
 ## 1. Set up the MCP
 
@@ -77,14 +77,20 @@ The same session authorizes the MCP consent screen. After sign-in, the login pag
 | \`builder_bundle\` | You need free tiers, startup credits, and builder perks. |
 | \`funding_report\` | You need the cited report with amounts, ranges, totals, and sources. |
 | \`get_funding_updates\` | You need the Pro update journal after a cursor. |
+| \`get_account_state\` | You need the signed-in account plan, analysis balance, and limits. |
+| \`draft_outreach\` | You have a ranked listing id and need an outreach draft for it. |
+| \`share_report\` | You need a public read-only snapshot URL for the report. |
+| \`suggest_opportunity\` | You found an official funding page the catalog lacks. |
+| \`update_delivery_preferences\` | You manage digest and alert settings for a Premium account. |
 
 For a funding question, use this order:
 
 1. If you only have a company URL, call \`analyze_company\`, then confirm the profile fields with the builder.
 2. Call \`recommend\` for the ranked shortlist and the project funding check.
 3. Call \`funding_report\` for the cited report with published amounts, ranges, totals, and sources.
+4. When the builder picks a match, call \`draft_outreach\` with the same profile and the listing id. Offer \`share_report\` only when the builder asks for a link they can forward; the snapshot is public to anyone with the URL.
 
-\`search_funding\` covers catalog entries before a profile exists. \`builder_bundle\` covers free tiers and credits. \`get_funding_updates\` pages the Pro journal and needs a cursor.
+\`search_funding\` covers catalog entries before a profile exists. \`builder_bundle\` covers free tiers and credits. \`get_funding_updates\` pages the Pro journal and needs a cursor. \`suggest_opportunity\` submits a listing for operator review, so a successful call means pending review, not listed. \`update_delivery_preferences\` writes only for Premium accounts and returns the saved preferences.
 
 A successful call puts the JSON in \`result.content[0].text\` as a string. A failed call returns \`result.isError: true\` with the error text in the same field.
 
