@@ -1,21 +1,28 @@
 import {db} from "./database";
 import type {Fact} from "./facts";
+import {federalDeployments,scoreFederalDeployments,type Deployment,type DeploymentScore} from "./funding-deployments";
+import {publishedTrackEvidence,type PublishedTrackEvidence} from "./published-track-evidence";
 
 type Citation={source:string;url:string;asOf:string;label?:string};
 type Metric<T>={value:T;citations:Citation[]};
 type Money={amount:number;currency:NonNullable<Fact["currency"]>};
 export type TrackRecord={
- status:"insufficient";
- score:null;
- percentile:null;
- band:null;
- capitalDeployed:Metric<Money>[]|null;
- awardCount:Metric<number>|null;
+ status:"insufficient"|"scored";
+ score:number|null;
+ percentile:number|null;
+ band:DeploymentScore["band"]|null;
+ scoreComponents?:DeploymentScore["components"];
+ scoreVersion?:DeploymentScore["version"];
+ deployments?:{funderId:string;source:string;fiscalYear:number|null;records:number;amount:number|null;currency:string;grade:number;
+  score:number|null;percentile:number|null;band:DeploymentScore["band"]|null;status:TrackRecord["status"];asOf:string;url:string;
+  outlay:number|null;outlayRecords:number;observedFrom:string|null;observedTo:string|null}[];
+ capitalDeployed:(Metric<Money>&{basis?:string})[]|null;
+ awardCount:(Metric<number>&{basis?:string})|null;
  investmentCount:Metric<number>|null;
  outcomes:Metric<string>[]|null;
- recency:(Metric<string>&{basis?:"version-first-fetched"|"recorded-fetch"})|null;
+ recency:(Metric<string>&{basis?:"version-first-fetched"|"recorded-fetch"|"source-as-of"})|null;
  commitments:(Metric<Money>&{basis:string})[]|null;
- coverage:{records:number;datedRecords:number;window:{from:string;to:string}|null;identifierMapped:false;citations?:Citation[]};
+ coverage:{records:number;datedRecords:number;window:{from:string;to:string}|null;identifierMapped:boolean;citations?:Citation[]};
 };
 
 const aliases=new Map([["nsf-seed","nsf-sbir"],["ts","techstars"]]);
@@ -60,6 +67,54 @@ export function trackRecord(facts:Fact[]):TrackRecord{
    ...(sample.length?{citations:sample.map(cite)}:{})}};
 }
 
+function withDeployment(base:TrackRecord,rows:Deployment[],assessment?:DeploymentScore):TrackRecord{
+ const status=assessment?"scored":"insufficient";
+ const score=assessment?.value??null, percentile=assessment?.percentile??null, band=assessment?.band??null;
+ const dates=rows.flatMap(row=>[row.observedFrom,row.observedTo].filter((day):day is string=>day!==null)).sort();
+ const citation=(row:Deployment):Citation=>({source:row.source,url:row.url,asOf:row.asOf.slice(0,10),
+  label:`${row.fiscalYear===null?"Undated":"FY "+row.fiscalYear} sample award`});
+ const records=rows.reduce((n,row)=>n+row.records,0);
+ const outcomes=rows.filter(row=>row.independent>0).map(row=>({
+  value:`${row.independent} of ${row.records} sampled award records have a recipient also observed at another awarding agency; not a success or causation measure`,
+  citations:row.independentUrls.map(url=>({...citation(row),url,label:"Example of cross-agency match"})),
+ }));
+ const asOf=rows.map(row=>row.asOf).sort().at(-1)!.slice(0,10);
+ const period=(row:Deployment)=>row.fiscalYear===null?" with no start year":" starting in FY "+row.fiscalYear;
+ const outlays=rows.flatMap(row=>row.outlay===null?[]:[{
+  value:{amount:row.outlay,currency:row.currency},citations:[citation(row)],
+  basis:`Reported lifetime outlays on ${row.outlayRecords} sampled awards${period(row)}; not fiscal-year payments`,
+ }]);
+ return {...base,status,score,percentile,band,...(assessment?{scoreComponents:assessment.components,scoreVersion:assessment.version}:{}),
+  deployments:rows.map(({funderId,source,fiscalYear,records,amount,currency,grade,url,outlay,outlayRecords,observedFrom,observedTo,asOf})=>({
+   funderId,source,fiscalYear,records,amount,currency,grade,url,outlay,outlayRecords,observedFrom,observedTo,asOf,score,percentile,band,status,
+  })),
+  coverage:{records,datedRecords:rows.reduce((n,row)=>n+row.dated,0),
+   window:dates.length?{from:dates[0],to:dates.at(-1)!}:null,identifierMapped:true,citations:rows.map(citation)},
+  awardCount:records?{value:records,citations:rows.map(citation)}:null,
+  recency:{value:asOf,basis:"recorded-fetch",citations:rows.filter(row=>row.asOf.startsWith(asOf)).map(citation)},
+  capitalDeployed:outlays.length?outlays:null,outcomes:assessment&&outcomes.length?outcomes:null,
+  commitments:rows.some(row=>row.amount!==null)?rows.flatMap(row=>row.amount===null?[]:[{
+   value:{amount:row.amount,currency:row.currency},citations:[citation(row)],
+   basis:`Federal award obligations for ${row.obligationRecords} sampled awards${period(row)}`,
+  }]):null,
+ };
+}
+
+function withPublished(base:TrackRecord,rows:PublishedTrackEvidence[]):TrackRecord{
+ const latest=[...rows].sort((a,b)=>b.asOf.localeCompare(a.asOf))[0];
+ const cite=(r:PublishedTrackEvidence):Citation=>({source:r.source,url:r.url,asOf:r.asOf});
+ const count=rows.find(r=>r.awards);
+ const commitments=rows.flatMap(r=>r.commitment?[{value:r.commitment,basis:r.commitment.basis,citations:[cite(r)]}]:[]);
+ const outcomes=rows.flatMap(r=>r.outcome?[{value:r.outcome,citations:[cite(r)]}]:[]);
+ return {...base,coverage:{...base.coverage,records:base.coverage.records+rows.length,datedRecords:base.coverage.datedRecords+rows.length,
+  citations:[...(base.coverage.citations??[]),...rows.map(cite)]},
+  awardCount:count?.awards?{value:count.awards.count,citations:[cite(count)],basis:count.awards.basis}:base.awardCount,
+  commitments:commitments.length?[...(base.commitments??[]),...commitments]:base.commitments,
+  outcomes:outcomes.length?[...(base.outcomes??[]),...outcomes]:base.outcomes,
+  recency:!base.recency||latest.asOf>base.recency.value?{value:latest.asOf,basis:"source-as-of",citations:[cite(latest)]}:base.recency,
+ };
+}
+
 type Subject={id:string;programId?:string};
 export async function withTrackRecords<T extends Subject>(items:T[]):Promise<(T&{trackRecord:TrackRecord})[]>{
  const ids=[...new Set(items.flatMap(o=>[canonical(o.id),...(o.programId?[canonical(o.programId)]:[])]))];
@@ -67,12 +122,13 @@ export async function withTrackRecords<T extends Subject>(items:T[]):Promise<(T&
  if(!ids.length)return [];
  const store=await db();
  const params=ids.map(()=>"?").join(",");
- const rows=await store.all(`SELECT data,NULL AS fetched_at FROM evidence WHERE entity_id IN (${params})
+ const [rows,deployments,published]=await Promise.all([store.all(`SELECT data,NULL AS fetched_at FROM evidence WHERE entity_id IN (${params})
   UNION ALL
   SELECT o.data,o.fetched_at FROM evidence_observations o
   WHERE o.source IN ('Seedcamp portfolio','Techstars cohorts') AND json_extract(o.data,'$.entityId') IN (${params})
    AND o.seq=(SELECT max(p.seq) FROM evidence_observations p WHERE p.source=o.source AND p.record_id=o.record_id)
-   AND NOT EXISTS(SELECT 1 FROM evidence_candidates c WHERE c.observation_seq=o.seq)`,...ids,...ids);
+   AND NOT EXISTS(SELECT 1 FROM evidence_candidates c WHERE c.observation_seq=o.seq)`,...ids,...ids),federalDeployments(),publishedTrackEvidence(ids)]);
+ const scores=scoreFederalDeployments(deployments);
  const byId=new Map<string,Fact[]>();
  for(const row of rows){
   const fact=JSON.parse(String(row.data)) as Fact;
@@ -81,6 +137,12 @@ export async function withTrackRecords<T extends Subject>(items:T[]):Promise<(T&
   group.push(fact);
   byId.set(id,group);
  }
- return items.map(o=>({...o,trackRecord:trackRecord([...new Set([canonical(o.id),canonical(o.programId??o.id)])]
-  .flatMap(id=>byId.get(id)??[]))}));
+ return items.map(o=>{
+  const subjectIds=[...new Set([canonical(o.id),canonical(o.programId??o.id)])];
+  const base=trackRecord(subjectIds.flatMap(id=>byId.get(id)??[]));
+  const deploymentId=subjectIds.find(id=>deployments.has(id));
+  const reviewed=published.filter(r=>subjectIds.includes(r.programId));
+  return {...o,trackRecord:deploymentId?withDeployment(base,deployments.get(deploymentId)!,scores.get(deploymentId)):
+   reviewed.length?withPublished(base,reviewed):base};
+ });
 }

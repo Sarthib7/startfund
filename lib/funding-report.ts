@@ -194,7 +194,8 @@ export async function fundingReport(
     routes,
     totals: { publishedHighByCurrency, matched },
     coverage: {
-      sourcesConsulted: [...new Set([...Object.keys(sources), ...Object.keys(factSources), "Funder directory"])],
+      sourcesConsulted: [...new Set([...Object.keys(sources), ...Object.keys(factSources), "Funder directory",
+        ...routes.flatMap(route=>route.matches.flatMap(match=>match.trackRecord.coverage.citations?.map(row=>row.source)??[]))])],
       warnings,
       stale,
     },
@@ -237,13 +238,16 @@ export function renderReportMarkdown(report: FundingReport): string {
       const {coverage,capitalDeployed,awardCount,investmentCount,outcomes,recency,commitments}=match.trackRecord;
       const cites=(m:NonNullable<TrackRecord["recency"]>["citations"])=>
         m.map(c=>`[${c.label?`${c.source} · ${c.label}`:c.source}](${c.url}) (as of ${c.asOf})`).join(", ");
-      lines.push("  - Track record: insufficient evidence; no score.");
+      const {score,band}=match.trackRecord;
+      lines.push(score==null||!band?"  - Track record: insufficient evidence; no score.":
+        `  - Deployment evidence score: ${score}/100; evidence band ${Math.round(band.low)}–${Math.round(band.high)}. Not a fit or success score.`);
       if(coverage.citations?.length)lines.push(`  - Sample coverage: ${coverage.records} records, ${coverage.datedRecords} dated — ${cites(coverage.citations)}.`);
-      lines.push(`  - Capital deployed: ${capitalDeployed?.map(m=>`${m.value.currency} ${number(m.value.amount)} — ${cites(m.citations)}`).join("; ")??"unknown"}.`);
-      lines.push(`  - Observed awards: ${awardCount?`${awardCount.value} in sample — ${cites(awardCount.citations)}`:"unknown"}.`);
+      lines.push(`  - Capital deployed: ${capitalDeployed?.map(m=>`${m.value.currency} ${number(m.value.amount)}${m.basis?` (${m.basis})`:""} — ${cites(m.citations)}`).join("; ")??"unknown"}.`);
+      lines.push(`  - Observed awards: ${awardCount?`${awardCount.value} · ${awardCount.basis??"in sample"} — ${cites(awardCount.citations)}`:"unknown"}.`);
       lines.push(`  - Investments: ${investmentCount?`${investmentCount.value} in sample — ${cites(investmentCount.citations)}`:"unknown"}.`);
       lines.push(`  - Portfolio outcomes: ${outcomes?.map(m=>`${m.value} — ${cites(m.citations)}`).join("; ")??"unknown"}.`);
-      const recencyLabel=recency?.basis==="version-first-fetched"?"Evidence version first fetched":"Latest recorded evidence fetch";
+      const recencyLabel=recency?.basis==="version-first-fetched"?"Evidence version first fetched":
+        recency?.basis==="source-as-of"?"Latest published evidence date":"Latest recorded evidence fetch";
       lines.push(`  - ${recencyLabel}: ${recency?`${recency.value} — ${cites(recency.citations)}`:"unknown"}.`);
       for(const m of commitments??[])lines.push(`  - ${m.basis} (not disbursed capital): ${m.value.currency} ${number(m.value.amount)} — ${cites(m.citations)}.`);
     }

@@ -5,5 +5,12 @@
 .track-record .track-record-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .65rem; margin-block: .6rem; }
 .track-record .track-record-metrics dt { font-weight: 600; }
 .track-record .track-record-metrics dd { margin-inline-start: 0; }
+.track-record-detailed .track-record-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+.track-record-detailed .track-record-metrics dd { font-weight: 400; }
+.track-record-detailed .track-record-wide,
+.track-record-detailed .track-record-recency { grid-column: 1 / -1; }
+.track-record-wide dd > div + div { margin-top: .55rem; }
+.track-record-amount { font-weight: 600; white-space: nowrap; }
+.track-record-sources time { white-space: nowrap; }
 .track-record .track-record-sources { display: block; list-style: none; margin: .25rem 0 0; padding: 0; }
 .track-record .track-record-sources li { display: block; border: 0; padding: .1rem 0; }
