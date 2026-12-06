@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import { enrichUs, hasCompleteTenderCpv, searchEu, searchTed, searchUs, sources, type Source } from "./sources";
-import { byListingStatus, catalogMatch, catalogWords, euCountryCodes, kinds, listingStatus, profileLocations, profileQueries, relevantEvidence, rank, shortlist, type Opportunity, type Profile, type Radar } from "./domain";
-import { factSources, rights, searchCordis, searchNsf, searchUkri, type Fact, type FactSource } from "./facts";
+import { hasCompleteTenderCpv, sources, type Source } from "./sources";
+import { byListingStatus, catalogMatch, catalogWords, kinds, listingStatus, relevantEvidence, rank, shortlist, type Opportunity, type Profile, type Radar } from "./domain";
+import { factSources, rights, type Fact, type FactSource } from "./facts";
 import { listFunders, projectFunders } from "./funders";
 import { projectCheck } from "./project-check";
 import { reader, type Snapshot } from "./transport";
@@ -28,6 +28,25 @@ function auditedRead(name:Source|FactSource,at:string){
     },
   });
 }
+function currentSourceRows(name:Source,stored:Opportunity[]){
+  return name==="Hacker News" ? stored.every(o=>o.kind==="Market signal") :
+    name==="EU Funding & Tenders" || name==="Grants.gov" ? stored.every(o=>o.status) :
+    name==="Accelerator directory" ? stored.every(o=>o.kind!=="Growth") :
+    name==="Government program links" ? stored.every(o=>o.focusTopics) :
+    name==="TED" ? stored.every(hasCompleteTenderCpv) : true;
+}
+const catalogFreshMs=36*3600*1000;
+async function storedSourceRows(name:Source){
+  const previous=(await (await db()).all("SELECT scanned,data FROM sources WHERE name = ?",name))[0] as {scanned:string;data:string}|undefined;
+  const stored: Opportunity[] = previous ? JSON.parse(previous.data) : [];
+  if(!previous||!currentSourceRows(name,stored)){
+    if(name==="Government program links"||name==="Accelerator directory"||name==="Official program links")
+      return {items:await sources[name](new Date().toISOString())};
+    return {items:[],warning:`${name}: catalog unavailable until crawler refresh`};
+  }
+  if(Date.now()-Date.parse(previous.scanned)>catalogFreshMs)return {items:stored,warning:`${name}: catalog data is stale`};
+  return {items:stored};
+}
 export async function sourceRows(name: Source) {
   const running = inFlight.get(name);
   if (running) return running;
@@ -35,11 +54,7 @@ export async function sourceRows(name: Source) {
     const store = await db();
     const previous = (await store.all("SELECT scanned,data FROM sources WHERE name = ?",name))[0] as {scanned:string;data:string}|undefined;
     const stored: Opportunity[] = previous ? JSON.parse(previous.data) : [];
-    const current = name==="Hacker News" ? stored.every(o=>o.kind==="Market signal") :
-      name==="EU Funding & Tenders" || name==="Grants.gov" ? stored.every(o=>o.status) :
-      name==="Accelerator directory" ? stored.every(o=>o.kind!=="Growth") :
-      name==="Government program links" ? stored.every(o=>o.focusTopics) :
-      name==="TED" ? stored.every(hasCompleteTenderCpv) : true;
+    const current = currentSourceRows(name,stored);
     if (previous && current && Date.now()-Date.parse(previous.scanned) < ttl) return {items: stored};
     const at = new Date().toISOString();
     try {
@@ -83,7 +98,7 @@ export function refreshFacts(name:FactSource):Promise<string|undefined>{
     if(name==="SEC EDGAR" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(process.env.RADAR_SOURCE_CONTACT??"")) return "SEC EDGAR: set a crawler contact email to enable";
     const store=await db();
     const last=(await store.all("SELECT scanned FROM fact_runs WHERE source=?",name))[0]?.scanned;
-    if(typeof last==="string"&&Date.now()-Date.parse(last)<86400000)return;
+    if(typeof last==="string"&&Date.now()-Date.parse(last)<23*3600*1000)return;
     const at=new Date().toISOString();
     try{
       const rows=await factSources[name](auditedRead(name,at),at);
@@ -153,38 +168,6 @@ export async function agentUpdates(cursor=0,limit=50,typeFilter?:string){
  return {...page,events:page.events.map(event=>event.item)};
 }
 type QueryResult<T>={items:T[];warning?:string};
-const topicalCache=new Map<string,{until:number;result:Promise<QueryResult<unknown>>}>();
-const activeQueries=new Map<string,Promise<QueryResult<unknown>>>();
-function topicalRows<T>(name:Source|FactSource,key:string,load:(read:ReturnType<typeof auditedRead>,at:string)=>Promise<T[]>):Promise<QueryResult<T>> {
-  const id=JSON.stringify([name,key]),cached=topicalCache.get(id),running=activeQueries.get(id);
-  if(running) return running as Promise<QueryResult<T>>;
-  if(cached&&cached.until>Date.now()) return cached.result as Promise<QueryResult<T>>;
-  if(activeQueries.size>=36) return Promise.resolve({items:[],warning:`${name}: topical search busy`});
-  const at=new Date().toISOString();
-  const persistentKey=createHash("sha256").update(id).digest("hex");
-  const result=(async():Promise<{value:QueryResult<T>;until:number}>=>{
-    const store=await db();
-    const stored=(await store.all("SELECT data,expires FROM topical_cache WHERE key=? AND expires>?",persistentKey,Date.now()))[0];
-    if(stored&&Number(stored.expires)>Date.now())return {value:{items:JSON.parse(String(stored.data)) as T[]},until:Number(stored.expires)};
-    const items=await load(auditedRead(name,at),at);
-    const until=Date.now()+ttl;
-    await store.batch([
-      {sql:"INSERT INTO topical_cache VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET expires=excluded.expires,data=excluded.data",args:[persistentKey,until,JSON.stringify(items)]},
-      {sql:"DELETE FROM topical_cache WHERE expires<=? OR key IN (SELECT key FROM topical_cache ORDER BY expires DESC,key LIMIT -1 OFFSET 256)",args:[Date.now()]},
-    ]);
-    return {value:{items},until};
-  })().catch(()=>({value:{items:[],warning:`${name}: topical search unavailable`},until:Date.now()+60_000})).then(({value,until})=>{
-    activeQueries.delete(id);
-    topicalCache.delete(id);
-    if(until>Date.now()){
-      if(topicalCache.size>=128) topicalCache.delete(topicalCache.keys().next().value!);
-      topicalCache.set(id,{until,result:Promise.resolve(value)});
-    }
-    return value;
-  });
-  activeQueries.set(id,result);
-  return result;
-}
 const ukCompetitionTitle=(title:string)=>title.toLowerCase().replace(/&/g," and ").match(/[\p{L}\p{N}]+/gu)?.join(" ");
 const ukCompetitionUrl=(url:string)=>{
   const parsed=URL.parse(url);
@@ -223,24 +206,16 @@ export function mergeOpportunities(rows:Opportunity[],mergedIds?:Map<string,stri
   }
   return [...byId.values()];
 }
-function queriedUs(q:string){return topicalRows("Grants.gov","keyword:"+q,(read,at)=>searchUs(at,read,q));}
-function queriedEu(q:string){return topicalRows("EU Funding & Tenders","keyword:"+q,(read,at)=>searchEu(at,read,q));}
 function opportunityText(o:Opportunity){
   return [o.title,o.source,o.kind,o.description,o.programme,o.eligibility,o.kind==="VC"?"venture capital investor":"",o.id].join(" ");
 }
 export async function catalog(query:CatalogInput={},funderOffset=0){
-  const term=query.q?.trim()??"", queryTerm=term.toLowerCase().match(/[a-z0-9][a-z0-9-]*/g)?.slice(0,6).join(" ")??"";
-  const topical = queryTerm && !/^(?:accelerator|grant|tender|vc|perks|growth|nsf)$/i.test(queryTerm) ?
-    [...(!query.source||query.source==="Grants.gov"?[queriedUs(queryTerm)]:[]),...(!query.source||query.source==="EU Funding & Tenders"?[queriedEu(queryTerm)]:[])] : [];
-  const [general,factWarnings,extra]=await Promise.all([
-    Promise.all((Object.keys(sources) as Source[]).filter(n=>!query.source||n===query.source).map(sourceRows)),
-    Promise.all((Object.keys(factSources) as FactSource[]).filter(n=>!query.source||n===query.source).map(refreshFacts)),
-    Promise.all(topical),
-  ]);
+  const term=query.q?.trim()??"";
+  const general=await Promise.all((Object.keys(sources) as Source[]).filter(n=>!query.source||n===query.source).map(storedSourceRows));
   const store=await db(), limit=query.limit??24;
   const isMatch=(s:string)=>catalogMatch(term,s);
   const filter=(s:string)=>!query.source||query.source===s;
-  const warnings=[...new Set([...general,...extra].flatMap(x=>x.warning?[x.warning]:[]).concat(factWarnings.filter((s):s is string=>!!s)))];
+  const warnings=[...new Set(general.flatMap(x=>x.warning?[x.warning]:[]))];
   const signalWords=[...new Set(catalogWords(term))];
   const [evidence,signals,community]=await Promise.all([
     store.all("SELECT data FROM evidence WHERE (?1 IS NULL OR source=?1) ORDER BY rowid DESC",query.source??null),
@@ -250,7 +225,7 @@ export async function catalog(query:CatalogInput={},funderOffset=0){
     filter(communitySource)?approvedOpportunities():Promise.resolve([]),
   ]);
   const asOf=new Date().toISOString();
-  const eligible=mergeOpportunities([...community,...[...general,...extra].flatMap(x=>x.items)])
+  const eligible=mergeOpportunities([...community,...general.flatMap(x=>x.items)])
    .filter(x=>!x.signal && (term || listingStatus(x,asOf)!=="Closed")&&matchesCatalogFilters(x,query,asOf));
   const baseline=eligible.filter(x=>isMatch(opportunityText(x))).sort(byListingStatus);
   const results=term&&await activeFundingRanking(store)==="hybrid"?await rankFundingSearch(store,eligible,baseline,term,asOf):baseline;
@@ -286,30 +261,19 @@ export async function fundingDetails(id:string){
   return {type:"funder" as const,funder:record};
 }
 async function loadRadar(p:Profile,mode:FundingRankingMode){
-  const terms=profileQueries(p);
-  const tenderCountries=profileLocations(p).countries.filter(c=>Object.hasOwn(euCountryCodes,c));
-  const evidenceTerms=p.needs.includes("Grant")?terms.slice(0,2):[];
-  const historical=evidenceTerms.flatMap(q=>[
-    topicalRows("NSF Awards",q,(read,at)=>searchNsf(read,at,q)),
-    topicalRows("CORDIS",q,(read,at)=>searchCordis(read,at,q)),
-    topicalRows("UKRI GtR",q,(read,at)=>searchUkri(read,at,q).catch(()=>searchUkri(read,at,q.split(" ").at(-1)))),
-  ]);
-  const [general,us,eu,tenders,facts,community,funders]=await Promise.all([
-    Promise.all((Object.keys(sources) as Source[]).filter(name=>name!=="Hacker News" && name!=="TED").map(sourceRows)),
-    Promise.all(terms.map(queriedUs)),Promise.all(terms.map(queriedEu)),
-    Promise.all(tenderCountries.map(country=>topicalRows("TED","procedure-and-lots:"+country,(read,at)=>searchTed(at,read,[country])))),
-    Promise.all(historical),
+  const storedFacts:Promise<QueryResult<Fact>>=(async()=>({items:(await (await db()).all("SELECT data FROM evidence"))
+    .map(row=>JSON.parse(String(row.data)) as Fact)}))();
+  const [general,facts,community,funders]=await Promise.all([
+    Promise.all((Object.keys(sources) as Source[]).filter(name=>name!=="Hacker News").map(storedSourceRows)),
+    storedFacts,
     approvedOpportunities(),
     projectFunders(),
   ]);
-  const detailed=new Set(general.flatMap(result=>result.items.filter(o=>o.source==="Grants.gov"&&(o.description||o.eligibility)).map(o=>o.id)));
-  const usRows=mergeOpportunities(us.flatMap(result=>result.items.filter(o=>!detailed.has(o.id)&&!o.prerequisites?.length && !/clinical trials?|\bNIH\b/i.test(o.title)).slice(0,5)));
-  const enrich=await Promise.all(usRows.slice(0,12).map(row=>topicalRows("Grants.gov",row.id,async read=>[await enrichUs(row,read)])));
-  const all=mergeOpportunities([...community,...[...general,...us,...eu,...tenders,...enrich].flatMap(x=>x.items)]);
-  const warnings=[...new Set([...general,...us,...eu,...tenders,...facts].flatMap(r=>r.warning?[r.warning]:[]))];
+  const all=mergeOpportunities([...community,...general.flatMap(x=>x.items)]);
+  const warnings=[...new Set(general.flatMap(r=>r.warning?[r.warning]:[]))];
   const now=Date.now();
   const matches=mode==="hybrid"?await rankFundingProfile(await db(),all,funders,p,now):null;
-  const result:Radar={matches:await withTrackRecords(matches??shortlist(rank(all,p,now))),evidence:relevantEvidence(facts.flatMap(r=>r.items),p).slice(0,8),warnings,scannedAt:new Date(now).toISOString(),
+  const result:Radar={matches:await withTrackRecords(matches??shortlist(rank(all,p,now))),evidence:relevantEvidence(facts.items,p).slice(0,8),warnings,scannedAt:new Date(now).toISOString(),
     projectCheck:projectCheck(p,all,funders,now)};
   return {result,cacheable:mode==="baseline"||matches!==null};
 }
