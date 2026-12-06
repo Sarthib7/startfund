@@ -120,7 +120,7 @@ export function crawlFundingOutcomes(name:OutcomeSource,runtime?:Runtime){
 export async function runScheduledCrawlers(){
  const research=Object.keys(researchSources) as ResearchSource[];
  const outcomes=Object.keys(outcomeSources) as OutcomeSource[];
- const settled=async(names:readonly string[],work:(name:string)=>Promise<string|null>)=>{
+ const settled=async<T extends string>(names:readonly T[],work:(name:T)=>Promise<string|null>)=>{
   const results=await Promise.allSettled(names.map(work));
   report(names,results);
   const summary:Record<string,string>={};
@@ -142,7 +142,7 @@ export async function runFundingDiscovery(){
  const results=await Promise.allSettled(discoverySources.map(source=>crawlDiscoverySource(source)));
  report(discoverySources.map(source=>source.name),results);
 }
-function report(names:readonly string[],results:PromiseSettledResult<string>[]){
+function report(names:readonly string[],results:PromiseSettledResult<string|null>[]){
  for(const [index,result] of results.entries()){
   if(result.status==="rejected")console.warn("Funding crawl",names[index],"database error");
   else if(!["ok","not_due","host_busy"].includes(result.value))console.warn("Funding crawl",names[index],result.value);
