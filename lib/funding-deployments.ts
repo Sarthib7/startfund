@@ -74,12 +74,13 @@ export async function collectFederalDeployments(read:Reader,asOf:string,maxPages
 type Rollup={
  grants:number;contracts:number;dated:number;outlay:number|null;outlayRecords:number;obligationRecords:number;logAmount:number;
  independent:number;url:string;independentUrls:string[];
+ awardUrls?:string[];
 };
 export type Deployment={
- funderId:string;source:string;fiscalYear:number|null;records:number;amount:number|null;currency:"USD";grade:number;
+ funderId:string;source:string;fiscalYear:number|null;records:number;amount:number|null;currency:"USD"|"EUR"|"GBP";grade:number;
  asOf:string;url:string;observedFrom:string|null;observedTo:string|null;grants:number;contracts:number;dated:number;
  outlay:number|null;outlayRecords:number;obligationRecords:number;logAmount:number;independent:number;
- independentUrls:string[];
+ independentUrls:string[];awardUrls?:string[];
 };
 export async function saveFederalDeployments(awards:Award[],observedAt:string){
  const store=await db(),run=randomUUID();
@@ -135,15 +136,15 @@ const sum=(rows:Deployment[],key:"dated"|"records"|"logAmount"|"obligationRecord
  rows.reduce((total,row)=>total+row[key],0);
 export type DeploymentScore={version:"deployment-evidence-v1";value:number;percentile:number|null;band:{low:number;high:number};
  components:{awardAmount:number|null;evidenceGrade:number;independentOutcome:number|null;logCount:number}};
-export function scoreFederalDeployments(groups:Map<string,Deployment[]>){
+export function scoreDeployments(groups:Map<string,Deployment[]>){
  const eligible=[...groups].flatMap(([id,rows])=>{
   const n=sum(rows,"records"), dated=sum(rows,"dated"), quoted=sum(rows,"obligationRecords");
   return n>=3&&dated*2>=n?[{id,rows,n,mean:quoted?sum(rows,"logAmount")/quoted:null}]:[];
  });
  const percentile=(value:number,peers:number[])=>peers.length?
   (peers.filter(x=>x<value).length+peers.filter(x=>x===value).length/2)/peers.length:null;
- const means=eligible.flatMap(x=>x.mean??[]);
  const scored=eligible.map(({id,rows,n,mean})=>{
+  const means=eligible.filter(peer=>peer.rows[0].currency===rows[0].currency).flatMap(peer=>peer.mean??[]);
   const components={awardAmount:mean===null?null:percentile(mean,means),
    evidenceGrade:rows.reduce((sum,row)=>sum+row.grade*row.records,0)/n,
    independentOutcome:sum(rows,"independent")?sum(rows,"independent")/n:null,
@@ -159,18 +160,18 @@ export function scoreFederalDeployments(groups:Map<string,Deployment[]>){
  }]));
 }
 
-export async function federalDeployments(){
+export async function fundingDeployments(){
  const store=await db();
- const rows=await store.all(`SELECT d.* FROM funder_deployments d WHERE d.source=? AND EXISTS (
+ const rows=await store.all(`SELECT d.* FROM funder_deployments d WHERE EXISTS (
   SELECT 1 FROM funder_identifiers i WHERE i.funder_id=d.funder_id AND i.source=d.source)
-  ORDER BY fiscal_year DESC`,deploymentSource);
+  ORDER BY fiscal_year DESC`);
  const grouped=new Map<string,Deployment[]>();
  for(const row of rows){
   const funderId=String(row.funder_id), records=grouped.get(funderId)??[];
   if(Number(row.fiscal_year)>0&&records.filter(x=>x.fiscalYear!==null).length>=3)continue;
   records.push({...JSON.parse(String(row.data)) as Rollup,funderId,source:String(row.source),
    fiscalYear:Number(row.fiscal_year)||null,records:Number(row.records),amount:row.amount===null?null:Number(row.amount),
-   currency:"USD",grade:Number(row.grade),asOf:String(row.updated),
+   currency:row.currency as Deployment["currency"],grade:Number(row.grade),asOf:String(row.updated),
    observedFrom:row.observed_from===null?null:String(row.observed_from),observedTo:row.observed_to===null?null:String(row.observed_to)});
   grouped.set(funderId,records);
  }
