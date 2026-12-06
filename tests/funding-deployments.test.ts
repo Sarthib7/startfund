@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {createElement} from "react";
+import {renderToStaticMarkup} from "react-dom/server";
+import {TrackRecordCard} from "../app/track-record-card";
 import {db} from "../lib/database";
 import {collectFederalDeployments,saveFederalDeployments} from "../lib/funding-deployments";
 import {savePublishedTrackEvidence} from "../lib/published-track-evidence";
@@ -42,6 +45,10 @@ test("federal ingestion joins, deduplicates and scopes awards; only covered prog
  assert.equal(nsf.capitalDeployed?.[0].value.amount,100);
  assert.equal(nsf.commitments?.[0].value.amount,1000);
  assert.match(nsf.capitalDeployed?.[0].basis??"",/not fiscal-year payments/);
+ const card=renderToStaticMarkup(createElement(TrackRecordCard,{record:nsf}));
+ assert.match(card,/class="track-record track-record-detailed"/);
+ assert.match(card,/class="track-record-wide"><dt>Capital deployed/);
+ assert.match(card,/class="track-record-amount">USD\s+100\.00/);
  assert.equal(nih.score,null);
  assert.equal(nih.capitalDeployed,null);
  assert.equal(doe.score,null);
@@ -61,6 +68,9 @@ test("published EU, DE and UK reports show sourced figures without assuming paym
  assert.equal(eic.awardCount,null);
  assert.equal(exist.awardCount?.value,3331);
  assert.equal(exist.commitments?.[0].value.amount,368_200_000);
+ const card=renderToStaticMarkup(createElement(TrackRecordCard,{record:exist}));
+ assert.match(card,/1 sampled record · 1 dated/);
+ assert.match(card,/class="track-record-wide"><dt>Portfolio outcomes/);
  assert.equal(uk.outcomes?.length,1);
  for(const record of [eic,exist,uk]){
   assert.equal(record.status,"insufficient");
