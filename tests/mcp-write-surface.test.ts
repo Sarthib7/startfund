@@ -94,6 +94,8 @@ test("assistant draft_outreach and share_report run offline against fixture cata
  assert.match((await blocked.json()).error,/free scans/i);
  assert.equal(offline.mock.callCount(),fetches,"the denied scan did not fetch anything");
  assert.deepEqual((await scans()).map(row=>row.runs),[1],"neither the cache hit nor the denied scan charges scan quota");
+ const drafts=()=>store.all("SELECT runs FROM usage_daily WHERE actor=? AND action='draft' AND endpoint='assistant:draft_outreach'",visitor.actor);
+ assert.deepEqual((await drafts()).map(row=>row.runs),[2],"the denied scan does not burn a draft");
 
  frozen+=60_000;
  const requestId=randomUUID();

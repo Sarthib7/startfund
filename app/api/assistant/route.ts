@@ -14,7 +14,7 @@ const input=z.discriminatedUnion("action",[
  z.object({action:z.literal("draft_outreach"),profile:profileSchema,id:z.string().min(1).max(160)}),
  z.object({action:z.literal("share_report"),profile:profileSchema,requestId:z.uuidv4().optional()}),
 ]);
-const metering={analyze_company:"lookup",recommend:"scan",builder_bundle:"assistant",draft_outreach:"draft"} as const;
+const metering={analyze_company:"lookup",recommend:"scan",builder_bundle:"assistant",draft_outreach:"deferred-draft"} as const;
 const shareResponse=(id:string,status:number)=>Response.json({path:`/s/${id}`},{status,headers:{"Cache-Control":"no-store"}});
 export async function POST(request:Request) {
  if (request.headers.get("sec-fetch-site")==="cross-site" || !request.headers.get("content-type")?.startsWith("application/json"))
@@ -38,13 +38,18 @@ export async function POST(request:Request) {
   if(value.action==="analyze_company")return Response.json(await analyzeCompany(value.company));
   if(value.action==="recommend")return Response.json(visibleRadar(await completedRadar(value.profile,identity.actor),identity.plan,value.profile));
   if(value.action==="draft_outreach"){
-   let denied:Response|undefined;
+   let denied:Response|undefined,charged=false;
    const snapshot=await completedRadar(value.profile,identity.actor,undefined,async ()=>{
-    denied=await charge("scan");
-    return !denied;
+    denied=await charge("draft-with-scan");
+    charged=!denied;
+    return charged;
    });
    if(denied)return denied;
    if(!snapshot)throw new Error("Scan did not run");
+   if(!charged){
+    const limited=await charge("draft");
+    if(limited)return limited;
+   }
    const match=visibleOpportunities(snapshot.matches,identity.plan).visible.find(m=>m.id===value.id);
    if(!match)return Response.json({error:"Listing not found. Scan again."},{status:404});
    return Response.json(await generateOutreach(value.profile,match,identity.accountId&&identity.plan!=="Free"?identity.actor:null));
