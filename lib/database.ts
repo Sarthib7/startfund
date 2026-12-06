@@ -9,6 +9,7 @@ import { catalogMatch } from "./domain";
 import { evidenceSchema } from "./evidence-schema";
 import { oauthSchema } from "./oauth-schema";
 import { agencyKeySchema } from "./agency-key-schema";
+import { localDatabasePath, sharedDatabaseEnabled } from "./database-target.mjs";
 
 type Scalar=string|number|null;
 type Row=Record<string,unknown>;
@@ -91,7 +92,7 @@ const schema=[
 ];
 async function open():Promise<Database>{
  const url=process.env.TURSO_DATABASE_URL,authToken=process.env.TURSO_AUTH_TOKEN;
- if(url||authToken||process.env.VERCEL==="1"){
+ if(sharedDatabaseEnabled()){
   if(!url||!authToken||!["libsql:","https:"].includes(URL.parse(url)?.protocol??""))
    throw new Error("Set TURSO_DATABASE_URL (libsql:// or https://) and TURSO_AUTH_TOKEN for durable deployment storage.");
   const client=createClient({url,authToken,fetch:(input:RequestInfo|URL,init?:RequestInit)=>fetch(input,{...init,signal:AbortSignal.timeout(8000)})});
@@ -103,7 +104,7 @@ async function open():Promise<Database>{
    async batch(statements){await client.batch(statements,"write");},
   };
  }
- const configured=process.env.RADAR_DB_PATH;
+ const configured=localDatabasePath(process.env.RADAR_DB_PATH);
  const path=configured===":memory:"?configured:resolve(/*turbopackIgnore: true*/ configured||".radar/startfund.sqlite");
  if(path!==":memory:")mkdirSync(dirname(path),{recursive:true});
  const db=new DatabaseSync(path);

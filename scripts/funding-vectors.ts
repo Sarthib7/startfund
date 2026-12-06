@@ -1,15 +1,18 @@
 import {readFile} from "node:fs/promises";
 import {db} from "../lib/database";
+import {configureOperatorDatabase} from "../lib/database-target.mjs";
 import {profileSchema,rank,shortlist,type Opportunity} from "../lib/domain";
 import {hybridFunding,hybridWeights,profileFundingText} from "../lib/funding-hybrid";
 import {directoryDoc,fundingAliases,fundingCorpus,fundingDirectoryCandidates,fundingTrackRecords,fundingVectorSearch,opportunityDoc,refreshFundingVectors} from "../lib/funding-vector-store";
 import {openLocalFundingVectors} from "./funding-vector-client";
 
-const command=process.argv[2];
-if(command!=="index"&&command!=="index-wasm"&&!(command==="shadow"&&process.env.RADAR_FUNDING_HYBRID==="shadow"&&process.argv[3])){
- console.error("Use index, index-wasm, or RADAR_FUNDING_HYBRID=shadow with shadow <profile.json>.");
+const args=process.argv.slice(2);
+const [command,profilePath]=args.filter(arg=>arg!=="--production"&&arg!=="--write-shared");
+if(command!=="index"&&command!=="index-wasm"&&!(command==="shadow"&&process.env.RADAR_FUNDING_HYBRID==="shadow"&&profilePath)){
+ console.error("Use index, index-wasm, or RADAR_FUNDING_HYBRID=shadow with shadow <profile.json>; add --production for shared storage.");
  process.exit(1);
 }
+configureOperatorDatabase(args);
 const appStore=await db();
 const local=appStore.remote||command==="index-wasm"?undefined:await openLocalFundingVectors();
 const store=local?{
@@ -23,7 +26,7 @@ const embedder=command==="index-wasm"?
 try{
  if(command==="index"||command==="index-wasm")console.log(JSON.stringify(await refreshFundingVectors(store,documents,embedder.embed,250,command==="index-wasm"?"wasm":"operator")));
  else{
-  const profile=profileSchema.parse(JSON.parse(await readFile(process.argv[3],"utf8")));
+  const profile=profileSchema.parse(JSON.parse(await readFile(profilePath,"utf8")));
   const [query]=await embedder.embed([profileFundingText(profile)]);
   const now=Date.now();
   const aliases=fundingAliases;
