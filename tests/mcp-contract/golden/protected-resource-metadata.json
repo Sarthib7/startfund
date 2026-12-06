@@ -1,0 +1,22 @@
+{
+  "body": {
+    "authorization_servers": [
+      "https://startfund.ironvale.llc/api/auth"
+    ],
+    "bearer_methods_supported": [
+      "header"
+    ],
+    "dpop_signing_alg_values_supported": [
+      "EdDSA",
+      "ES256",
+      "ES512",
+      "PS256",
+      "RS256"
+    ],
+    "resource": "https://startfund.ironvale.llc/mcp",
+    "scopes_supported": [
+      "mcp:tools"
+    ]
+  },
+  "status": 200
+}
