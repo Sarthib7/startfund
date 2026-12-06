@@ -28,13 +28,17 @@ export default async function FundingCatalog({searchParams}:{searchParams:Promis
  const plan=(await usageIdentity(new Request("http://localhost/catalog",{headers:requestHeaders})))?.plan??"Free";
  const asOf=new Date().toISOString();
  const offset=plan==="Free"?0:filters.offset??0;
- const data=visibleCatalog(await catalog({...filters,offset,limit:plan==="Free"?freeVisibleOpportunities():pageSize}),plan);
+ const funderPage=parseCatalogQuery(name=>name==="offset"?p.funderOffset:undefined);
+ const funderOffset=plan!=="Free"&&funderPage.success?funderPage.data.offset??0:0;
+ const data=visibleCatalog(await catalog({...filters,offset,limit:plan==="Free"?freeVisibleOpportunities():pageSize},funderOffset),plan);
  const [listings,funders]=await Promise.all([withTrackRecords(data.opportunities),withTrackRecords(data.funders)]);
+ const lockedFunders=plan==="Free"?data.totalFunders-funders.length:0;
  const pathways=openSourceProgramGroups(listings,asOf).filter(group=>group.applyNow);
- function pageLink(next:number){
+ function pageLink(next:number,nextFunder=funderOffset){
   const params=new URLSearchParams();
   for(const [key,value] of Object.entries(filters))if(value&&key!=="offset")params.set(key,String(value));
   if(next)params.set("offset",String(next));
+  if(nextFunder)params.set("funderOffset",String(nextFunder));
   return "/catalog"+(params.size?"?"+params:"");
  }
  const groups=new Map<string,Fact[]>();
@@ -70,10 +74,18 @@ export default async function FundingCatalog({searchParams}:{searchParams:Promis
  </section>
  <div className="action-strip"><SuggestOpportunity/></div>
  <Overview data={catalogOverview(listings,asOf)}/>
- {funders.length>0&&<section className="panel detail"><h2>Funder directory</h2><div className="explore-grid">{funders.map(f=><article key={f.id} className="panel explore-card">
+ {(data.totalFunders>0||funderOffset>0)&&<section className="panel detail" id="funder-directory"><h2>Funder directory</h2>
+ <p className="meta">{funders.length?`Showing ${funderOffset+1}–${funderOffset+funders.length} of ${data.totalFunders} matching funders`:"No funders on this page."}</p>
+ <div className="explore-grid">{funders.map(f=><article key={f.id} className="panel explore-card">
   <div className="funding-card-identity"><FundingLogo id={f.id} url={f.url}/><h3><a href={f.url} target="_blank" rel="noreferrer">{f.name} ↗</a></h3></div>
   <p className="meta">{f.kind} · {f.status}</p><TrackRecordCard record={f.trackRecord}/>
- </article>)}</div></section>}
+ </article>)}</div>
+ {lockedFunders>0&&<aside className="explore-unlock"><div><strong>{lockedFunders} more {lockedFunders===1?"funder matches":"funders match"} this search</strong><p>Free shows a preview. Pro and Premium include the full directory.</p></div><Link className="primary" href="/pricing">Compare plans</Link></aside>}
+ {plan!=="Free"&&(funderOffset>0||funderOffset+pageSize<data.totalFunders)&&<nav className="explore-pagination" aria-label="Funder directory pages">
+  {funderOffset>0&&<Link className="secondary" href={pageLink(offset,Math.max(0,funderOffset-pageSize))+"#funder-directory"}>Previous page</Link>}
+  {funderOffset+pageSize<data.totalFunders&&<Link className="secondary" href={pageLink(offset,funderOffset+pageSize)+"#funder-directory"}>Next page</Link>}
+ </nav>}
+ </section>}
  {pathways.length>0&&<section className="panel detail program-paths"><div className="section-kicker">01 / PROGRAM PATHS</div><h2>Open-source and startup programs</h2><p className="meta">Direct open-source opportunities are separated from startup-dependent programs. Counts cover listings on this page. Credits are not cash.</p>
  <div className="plan-grid">{pathways.map(group=><section key={group.id} className="analytics-card"><h3>{group.title}</h3><p className="meta">{group.description}</p><p className="amount-coverage">{group.applyNow}<span> tracked apply-now {group.applyNow===1?"possibility":"possibilities"}</span></p><ul className="rows">{group.listings.map(o=><li key={o.id}><div className="rowmain"><div className="rowtag">{o.kind} · {o.source} · {listingStatus(o,asOf)}</div><a className="rowtitle" href={o.url} target="_blank" rel="noreferrer">{o.title} ↗</a><p className="meta">{o.eligibility}</p><div className="rowmeta">{o.amount&&<span>{new Intl.NumberFormat("en",{style:"currency",currency:o.currency,maximumFractionDigits:0}).format(o.amount)}</span>}{o.deadlineNote&&<span>{o.deadlineNote}</span>}{o.verifiedAt&&<span>Checked {o.verifiedAt}</span>}</div></div></li>)}</ul></section>)}</div></section>}
  <section className="panel detail"><div className="section-kicker">02 / MARKET MAP</div><h2>Programs &amp; filing entities</h2><p className="meta">Amounts are individual source records, not a lifetime total. An SEC filing does not verify legitimacy or typical checks.</p>
