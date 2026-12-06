@@ -7,6 +7,7 @@ import { getShare } from "../../../lib/shares";
 import { ReportSummary } from "../../report-summary";
 import { ShareControls } from "../../share-controls";
 import { ProjectCheckReport } from "../../project-check-report";
+import { TrackRecordCard } from "../../track-record-card";
 
 type Props={params:Promise<{id:string}>};
 export async function generateMetadata({params}:Props):Promise<Metadata>{
@@ -31,7 +32,7 @@ export default async function SharedScan({params}:Props){
   </section>
   {snapshot.projectCheck&&<section className="panel detail"><ProjectCheckReport check={snapshot.projectCheck}/></section>}
   <section className="panel detail"><h2>Top matches</h2>
-   {matches.length?<ul className="rows">{matches.map((m,i)=><li key={i}><div><div className="rowtag">{m.kind} · {m.source}</div><a className="rowtitle" href={m.url} rel="noreferrer" target="_blank">{m.title} ↗</a></div><span className="badge">{m.score}% fit</span></li>)}</ul>:<p>No source-linked matches in this scan.</p>}
+   {matches.length?<ul className="rows">{matches.map((m,i)=><li key={i}><div><div className="rowtag">{m.kind} · {m.source}</div><a className="rowtitle" href={m.url} rel="noreferrer" target="_blank">{m.title} ↗</a>{m.trackRecord&&<TrackRecordCard record={m.trackRecord}/>}</div><span className="badge">{m.score}% fit</span></li>)}</ul>:<p>No source-linked matches in this scan.</p>}
   </section></main><footer>Fit is a heuristic, not an eligibility decision.</footer>
  </div>;
 }

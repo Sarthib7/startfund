@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Geist } from "next/font/google";
 import "./style.css";
 import "./project-check-report.css";
+import "./track-record.css";
 
 const geist=Geist({subsets:["latin"]});
 

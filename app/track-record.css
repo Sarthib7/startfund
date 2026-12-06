@@ -1,0 +1,9 @@
+.track-record { margin-top: .75rem; padding: .75rem; min-width: 0; border: 1px solid currentColor; border-color: color-mix(in srgb, currentColor 18%, transparent); border-radius: .5rem; }
+.track-record summary { cursor: pointer; overflow-wrap: anywhere; }
+.track-record summary > span { margin-inline-start: .5rem; font-size: .8rem; }
+.track-record-note, .track-record-sources { font-size: .82rem; overflow-wrap: anywhere; }
+.track-record .track-record-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .65rem; margin-block: .6rem; }
+.track-record .track-record-metrics dt { font-weight: 600; }
+.track-record .track-record-metrics dd { margin-inline-start: 0; }
+.track-record .track-record-sources { display: block; list-style: none; margin: .25rem 0 0; padding: 0; }
+.track-record .track-record-sources li { display: block; border: 0; padding: .1rem 0; }
