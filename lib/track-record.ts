@@ -1,6 +1,6 @@
 import {db} from "./database";
 import type {Fact} from "./facts";
-import {federalDeployments,scoreFederalDeployments,type Deployment,type DeploymentScore} from "./funding-deployments";
+import {deploymentSource,fundingDeployments,scoreDeployments,type Deployment,type DeploymentScore} from "./funding-deployments";
 import {publishedTrackEvidence,type PublishedTrackEvidence} from "./published-track-evidence";
 
 type Citation={source:string;url:string;asOf:string;label?:string};
@@ -71,15 +71,20 @@ function withDeployment(base:TrackRecord,rows:Deployment[],assessment?:Deploymen
  const status=assessment?"scored":"insufficient";
  const score=assessment?.value??null, percentile=assessment?.percentile??null, band=assessment?.band??null;
  const dates=rows.flatMap(row=>[row.observedFrom,row.observedTo].filter((day):day is string=>day!==null)).sort();
- const citation=(row:Deployment):Citation=>({source:row.source,url:row.url,asOf:row.asOf.slice(0,10),
-  label:`${row.fiscalYear===null?"Undated":"FY "+row.fiscalYear} sample award`});
+ const federal=rows[0].source===deploymentSource;
+ const yearPrefix=federal?"FY ":"";
+ const citation=(row:Deployment,url=row.url):Citation=>({source:row.source,url,asOf:row.asOf.slice(0,10),
+  label:federal?`${row.fiscalYear===null?"Undated":yearPrefix+row.fiscalYear} sample award`:
+   `Award ${new URL(url).searchParams.get("ref")??url.split("/").at(-1)}`});
+ const sampleCitations=(row:Deployment)=>(row.awardUrls??[row.url]).map(url=>citation(row,url));
  const records=rows.reduce((n,row)=>n+row.records,0);
  const outcomes=rows.filter(row=>row.independent>0).map(row=>({
   value:`${row.independent} of ${row.records} sampled award records have a recipient also observed at another awarding agency; not a success or causation measure`,
   citations:row.independentUrls.map(url=>({...citation(row),url,label:"Example of cross-agency match"})),
  }));
  const asOf=rows.map(row=>row.asOf).sort().at(-1)!.slice(0,10);
- const period=(row:Deployment)=>row.fiscalYear===null?" with no start year":" starting in FY "+row.fiscalYear;
+ const period=(row:Deployment)=>row.fiscalYear===null?" with no start year":" starting in "+yearPrefix+row.fiscalYear;
+ const amountBasis=federal?"Federal award obligations":rows[0].currency==="EUR"?"Published maximum EU contributions":"Published UKRI award values";
  const outlays=rows.flatMap(row=>row.outlay===null?[]:[{
   value:{amount:row.outlay,currency:row.currency},citations:[citation(row)],
   basis:`Reported lifetime outlays on ${row.outlayRecords} sampled awards${period(row)}; not fiscal-year payments`,
@@ -89,13 +94,13 @@ function withDeployment(base:TrackRecord,rows:Deployment[],assessment?:Deploymen
    funderId,source,fiscalYear,records,amount,currency,grade,url,outlay,outlayRecords,observedFrom,observedTo,asOf,score,percentile,band,status,
   })),
   coverage:{records,datedRecords:rows.reduce((n,row)=>n+row.dated,0),
-   window:dates.length?{from:dates[0],to:dates.at(-1)!}:null,identifierMapped:true,citations:rows.map(citation)},
-  awardCount:records?{value:records,citations:rows.map(citation)}:null,
-  recency:{value:asOf,basis:"recorded-fetch",citations:rows.filter(row=>row.asOf.startsWith(asOf)).map(citation)},
+   window:dates.length?{from:dates[0],to:dates.at(-1)!}:null,identifierMapped:true,citations:rows.flatMap(sampleCitations)},
+  awardCount:records?{value:records,citations:rows.flatMap(sampleCitations),...(federal?{}:{basis:"Sampled awards, not a programme total"})}:null,
+  recency:{value:asOf,basis:"recorded-fetch",citations:rows.filter(row=>row.asOf.startsWith(asOf)).flatMap(sampleCitations)},
   capitalDeployed:outlays.length?outlays:null,outcomes:assessment&&outcomes.length?outcomes:null,
   commitments:rows.some(row=>row.amount!==null)?rows.flatMap(row=>row.amount===null?[]:[{
-   value:{amount:row.amount,currency:row.currency},citations:[citation(row)],
-   basis:`Federal award obligations for ${row.obligationRecords} sampled awards${period(row)}`,
+   value:{amount:row.amount,currency:row.currency},citations:sampleCitations(row),
+   basis:`${amountBasis} for ${row.obligationRecords} sampled ${row.obligationRecords===1?"award":"awards"}${period(row)}`,
   }]):null,
  };
 }
@@ -127,8 +132,8 @@ export async function withTrackRecords<T extends Subject>(items:T[]):Promise<(T&
   SELECT o.data,o.fetched_at FROM evidence_observations o
   WHERE o.source IN ('Seedcamp portfolio','Techstars cohorts') AND json_extract(o.data,'$.entityId') IN (${params})
    AND o.seq=(SELECT max(p.seq) FROM evidence_observations p WHERE p.source=o.source AND p.record_id=o.record_id)
-   AND NOT EXISTS(SELECT 1 FROM evidence_candidates c WHERE c.observation_seq=o.seq)`,...ids,...ids),federalDeployments(),publishedTrackEvidence(ids)]);
- const scores=scoreFederalDeployments(deployments);
+   AND NOT EXISTS(SELECT 1 FROM evidence_candidates c WHERE c.observation_seq=o.seq)`,...ids,...ids),fundingDeployments(),publishedTrackEvidence(ids)]);
+ const scores=scoreDeployments(deployments);
  const byId=new Map<string,Fact[]>();
  for(const row of rows){
   const fact=JSON.parse(String(row.data)) as Fact;
