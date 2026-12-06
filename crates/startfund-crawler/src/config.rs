@@ -37,7 +37,13 @@ impl Config {
             Ok(json) => serde_json::from_str(&json)?,
             Err(_) => Vec::new(),
         };
-        let contact = std::env::var("RADAR_SOURCE_CONTACT").unwrap_or_else(|_| "startfund.ironvale.llc".into());
-        Ok(Self { contact, turso_url, turso_token, sources })
+        let contact = std::env::var("RADAR_SOURCE_CONTACT")
+            .unwrap_or_else(|_| "startfund.ironvale.llc".into());
+        Ok(Self {
+            contact,
+            turso_url,
+            turso_token,
+            sources,
+        })
     }
 }

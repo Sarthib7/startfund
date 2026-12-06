@@ -22,7 +22,8 @@ pub async fn due_sources(db: &Store, sources: &[Source]) -> Result<Vec<Source>, 
 /// day minus one minute.
 pub async fn mark_done(db: &Store, source: &str, watermark: &str) -> Result<(), anyhow::Error> {
     let now = now_ms();
-    db.upsert_crawl_state(source, now + DAY_MS - 60_000, now, watermark).await
+    db.upsert_crawl_state(source, now + DAY_MS - 60_000, now, watermark)
+        .await
 }
 
 pub fn now_ms() -> i64 {

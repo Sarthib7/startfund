@@ -3,6 +3,17 @@ use anyhow::Result;
 /// Turso handle for snapshot capture and crawl state. All SQL writes match
 /// the TypeScript schema contract exactly: raw_snapshots and crawler_state
 /// are shared with the product layer.
+/// One raw capture, shaped exactly as the raw_snapshots contract requires.
+pub struct Snapshot<'a> {
+    pub source: &'a str,
+    pub url: &'a str,
+    pub fetched: &'a str,
+    pub rights: &'a str,
+    pub body: &'a str,
+    pub etag: Option<&'a str>,
+    pub modified: Option<&'a str>,
+}
+
 pub struct Store {
     conn: libsql::Connection,
     _db: libsql::Database,
@@ -11,9 +22,13 @@ pub struct Store {
 impl Store {
     pub async fn connect(url: &str, token: &str) -> Result<Self> {
         let db = if url.starts_with("file:") {
-            libsql::Builder::new_local(url.trim_start_matches("file:")).build().await?
+            libsql::Builder::new_local(url.trim_start_matches("file:"))
+                .build()
+                .await?
         } else {
-            libsql::Builder::new_remote(url.to_string(), token.to_string()).build().await?
+            libsql::Builder::new_remote(url.to_string(), token.to_string())
+                .build()
+                .await?
         };
         let conn = db.connect()?;
         Ok(Self { conn, _db: db })
@@ -23,7 +38,10 @@ impl Store {
     pub async fn crawl_state(&self, source: &str) -> Result<Option<(i64, Option<String>)>> {
         let mut rows = self
             .conn
-            .query("SELECT next_run, watermark FROM crawler_state WHERE source=?", [source])
+            .query(
+                "SELECT next_run, watermark FROM crawler_state WHERE source=?",
+                [source],
+            )
             .await?;
         if let Some(row) = rows.next().await? {
             let next_run: i64 = row.get(0)?;
@@ -33,7 +51,13 @@ impl Store {
         Ok(None)
     }
 
-    pub async fn upsert_crawl_state(&self, source: &str, next_run: i64, last_success: i64, watermark: &str) -> Result<()> {
+    pub async fn upsert_crawl_state(
+        &self,
+        source: &str,
+        next_run: i64,
+        last_success: i64,
+        watermark: &str,
+    ) -> Result<()> {
         self.conn
             .execute(
                 "INSERT INTO crawler_state VALUES (?,?,?,?) ON CONFLICT(source) DO UPDATE SET next_run=excluded.next_run,last_success=excluded.last_success,watermark=excluded.watermark",
@@ -45,17 +69,17 @@ impl Store {
 
     /// Insert a raw snapshot and apply the 14-day retention, matching the
     /// TypeScript capture semantics.
-    pub async fn capture(&self, source: &str, url: &str, fetched: &str, rights: &str, body: &str, etag: Option<&str>, modified: Option<&str>) -> Result<()> {
+    pub async fn capture(&self, snap: &Snapshot<'_>) -> Result<()> {
         self.conn
             .execute(
                 "INSERT INTO raw_snapshots (source,url,fetched,rights,body,etag,modified) VALUES (?,?,?,?,?,?,?)",
-                libsql::params![source, url, fetched, rights, body, etag, modified],
+                libsql::params![snap.source, snap.url, snap.fetched, snap.rights, snap.body, snap.etag, snap.modified],
             )
             .await?;
         self.conn
             .execute(
                 "DELETE FROM raw_snapshots WHERE source=? AND fetched<?",
-                libsql::params![source, iso_days_ago(14)],
+                libsql::params![snap.source, iso_days_ago(14)],
             )
             .await?;
         Ok(())

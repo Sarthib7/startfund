@@ -22,16 +22,34 @@ async fn main() -> Result<()> {
     info!(sources = config.sources.len(), "crawler starting");
     let db = snapshot::Store::connect(&config.turso_url, &config.turso_token).await?;
     let due = schedule::due_sources(&db, &config.sources).await?;
-    info!(due = due.len(), total = config.sources.len(), "sources evaluated");
+    info!(
+        due = due.len(),
+        total = config.sources.len(),
+        "sources evaluated"
+    );
     for source in &due {
         let at = snapshot::iso_of(schedule::now_ms());
-        match fetch::fetch_one(&source.url, &config.contact, 30_000).await {
+        match fetch::fetch_one(
+            &source.url,
+            &config.contact,
+            30_000,
+            source.budget.max(1),
+            if source.discovery { 2 } else { 0 },
+        )
+        .await
+        {
             Ok(page) => {
                 let watermark = format!("{:x}", fnv1a(page.body.as_bytes()));
-                if let Err(error) = db
-                    .capture(&source.name, &page.url, &at, &source.rights, &page.body, page.etag.as_deref(), page.modified.as_deref())
-                    .await
-                {
+                let snap = snapshot::Snapshot {
+                    source: &source.name,
+                    url: &page.url,
+                    fetched: &at,
+                    rights: &source.rights,
+                    body: &page.body,
+                    etag: page.etag.as_deref(),
+                    modified: page.modified.as_deref(),
+                };
+                if let Err(error) = db.capture(&snap).await {
                     warn!(source = %source.name, %error, "snapshot capture failed");
                     continue;
                 }

@@ -1,7 +1,7 @@
 //! spider-backed fetching. Depth-0 for known sources: one page, robots
 //! enforced, minimum politeness delay, streaming capture of body and headers.
 
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 use spider::website::Website;
 
 pub struct Page {
@@ -12,11 +12,17 @@ pub struct Page {
     pub modified: Option<String>,
 }
 
-pub async fn fetch_one(url: &str, contact: &str, budget_ms: u64) -> Result<Page> {
+pub async fn fetch_one(
+    url: &str,
+    contact: &str,
+    budget_ms: u64,
+    page_limit: u32,
+    depth: usize,
+) -> Result<Page> {
     let agent = format!("startfund-crawler/0.1 (+{contact})");
     let mut website = Website::new(url)
-        .with_limit(1)
-        .with_depth(0)
+        .with_limit(page_limit)
+        .with_depth(depth)
         .with_respect_robots_txt(true)
         .with_respect_robots_txt_single_page(true)
         .with_delay(1500)
@@ -29,10 +35,7 @@ pub async fn fetch_one(url: &str, contact: &str, budget_ms: u64) -> Result<Page>
         website
     });
     let page = tokio::time::timeout(std::time::Duration::from_millis(budget_ms), async {
-        while let Ok(p) = rx.recv().await {
-            return Some(p);
-        }
-        None
+        rx.recv().await.ok()
     })
     .await
     .map_err(|_| anyhow!("fetch timeout"))?
