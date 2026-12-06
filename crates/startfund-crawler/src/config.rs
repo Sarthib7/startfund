@@ -32,8 +32,12 @@ pub struct Config {
 
 impl Config {
     pub fn from_env() -> Result<Self> {
-        let turso_url = std::env::var("TURSO_URL").unwrap_or_else(|_| "file:local.db".into());
-        let turso_token = std::env::var("TURSO_TOKEN").unwrap_or_default();
+        let turso_url = std::env::var("TURSO_DATABASE_URL")
+            .or_else(|_| std::env::var("TURSO_URL"))
+            .unwrap_or_else(|_| "file:local.db".into());
+        let turso_token = std::env::var("TURSO_AUTH_TOKEN")
+            .or_else(|_| std::env::var("TURSO_TOKEN"))
+            .unwrap_or_default();
         let sources = match std::env::var("CRAWLER_SOURCES") {
             Ok(json) => serde_json::from_str(&json)?,
             Err(_) => Vec::new(),
