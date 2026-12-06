@@ -170,15 +170,18 @@ export function usageError(action:Action,plan:keyof typeof plans,decision:Extrac
 }
 
 export async function withUsage(request:Request,action:Action,endpoint:string,handler:(identity:Identity)=>Promise<Response>,
- options:{proOnly?:boolean;accountOnly?:boolean;bearerOnly?:boolean;scope?:AgencyScope}={}){
+ options:{proOnly?:boolean;accountOnly?:boolean;bearerOnly?:boolean;scope?:AgencyScope;recover?:(identity:Identity)=>Promise<Response|undefined>}={}){
  const identity=await usageIdentity(request,undefined,{bearerOnly:options.bearerOnly,acceptAgency:true});
  if(!identity)return Response.json({error:"Invalid API key."},{status:401});
  if(identity.agencyKey&&(!options.scope||!identity.agencyKey.scopes.includes(options.scope)))
   return Response.json({error:"API key does not grant the required scope."},{status:403});
  if(options.accountOnly&&!identity.accountId)return Response.json({error:"Sign in to continue."},{status:401});
  if(options.proOnly&&identity.plan==="Free")return Response.json({error:"Pro or Premium API access required."},{status:403});
- const decision=await meterUsage(identity,action,request.headers.get("x-startfund-client")==="mcp"?"mcp:"+endpoint:endpoint);
- const response=!decision.allowed?usageError(action,identity.plan,decision):await handler(identity);
+ let response=await options.recover?.(identity);
+ if(!response){
+  const decision=await meterUsage(identity,action,request.headers.get("x-startfund-client")==="mcp"?"mcp:"+endpoint:endpoint);
+  response=!decision.allowed?usageError(action,identity.plan,decision):await handler(identity);
+ }
  if(identity.cookie)response.headers.append("Set-Cookie",identity.cookie);
  return response;
 }

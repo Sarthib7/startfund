@@ -79,7 +79,7 @@ The same session authorizes the MCP consent screen. After sign-in, the login pag
 | \`get_funding_updates\` | You need the Pro update journal after a cursor. |
 | \`get_account_state\` | You need the signed-in account plan, analysis balance, and limits. |
 | \`draft_outreach\` | You have a ranked listing id and need an outreach draft for it. |
-| \`share_report\` | You need a public read-only snapshot URL for the report. |
+| \`share_report\` | You need a public read-only snapshot URL. Generate a random UUID v4 requestId and reuse it with the same profile if a retry is needed. |
 | \`suggest_opportunity\` | You found an official funding page the catalog lacks. |
 | \`update_delivery_preferences\` | You manage digest and alert settings for a Premium account. |
 

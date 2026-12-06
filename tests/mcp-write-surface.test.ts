@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
 import test from "node:test";
 import { POST as assistant } from "../app/api/assistant/route";
 import { POST as digestPost } from "../app/api/digest/route";
@@ -36,7 +37,8 @@ test("write tool dispatch shapes the upstream path and body",async()=>{
  await call(1,"suggest_opportunity",{type:"Grant",name:"Acme fund",url:"https://example.com/fund",region:"EU",deadline:"",amount:null,currency:"EUR",description:"Grants for energy software."});
  await call(2,"update_delivery_preferences",{weeklyDigest:true,alertFrequency:"weekly",topics:["energy"],regions:["EU"]});
  await call(3,"draft_outreach",{profile,id:"listing-1"});
- await call(4,"share_report",{profile});
+ const requestId=randomUUID();
+ await call(4,"share_report",{profile,requestId});
  assert.equal(calls[0].href,"https://startfund.test/api/suggestions");
  assert.deepEqual(calls[0].body,{type:"Grant",name:"Acme fund",url:"https://example.com/fund",region:"EU",deadline:"",amount:null,currency:"EUR",description:"Grants for energy software."});
  assert.equal(calls[1].href,"https://startfund.test/api/digest");
@@ -45,7 +47,7 @@ test("write tool dispatch shapes the upstream path and body",async()=>{
  assert.equal((calls[2].body as {action:string}).action,"draft_outreach");
  assert.equal((calls[2].body as {id:string}).id,"listing-1");
  assert.equal(calls[3].href,"https://startfund.test/api/assistant");
- assert.equal((calls[3].body as {action:string}).action,"share_report");
+ assert.deepEqual(calls[3].body,{action:"share_report",profile,requestId});
 });
 
 test("the four write tools are public specs with object schemas",()=>{
@@ -73,18 +75,33 @@ test("assistant draft_outreach and share_report run offline against fixture cata
  assert.ok(draftBody.subject.length>0&&draftBody.body.length>0&&draftBody.why.length>0);
  assert.equal((await assistant(request("/api/assistant",{body:{action:"draft_outreach",profile,id:"missing"}}))).status,404);
 
- const share=await assistant(request("/api/assistant",{body:{action:"share_report",profile}}));
- assert.equal(share.status,201);
- const {path}=await share.json();
+ const requestId=randomUUID();
+ const call={jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"share_report",arguments:{profile,requestId}}};
+ let lostPath:string|undefined;
+ const config={url:origin,visitorCookieRef:{value:undefined},fetchImpl:async(url:URL,init:RequestInit)=>{
+  const share=await assistant(new Request(url,init));
+  if(lostPath)return share;
+  assert.equal(share.status,201);
+  lostPath=(await share.json()).path;
+  throw new Error("response lost after publication");
+ }};
+ const first=await respond(call,config);
+ assert.equal(first.result.isError,true);
+ assert.equal(config.visitorCookieRef.value,undefined);
+ const retry=await respond({...call,id:2},config);
+ const {path}=JSON.parse(retry.result.content[0].text);
+ assert.equal(path,lostPath);
  assert.match(path,/^\/s\/[\w-]{32}$/);
  const snapshot=await getShare(path.slice(3));
  assert.ok(snapshot);
  assert.equal(snapshot.company.name,profile.name);
  assert.equal(JSON.stringify(snapshot).includes("email"),false);
 
- const usage=await store.all("SELECT action,endpoint FROM usage_daily WHERE endpoint LIKE 'assistant:%'");
+ const [{total}]=await store.all("SELECT count(*) AS total FROM shared_scans");
+ assert.equal(total,1);
+ const usage=await store.all("SELECT action,endpoint,runs FROM usage_daily WHERE endpoint LIKE '%assistant:%'");
  assert.ok(usage.some(row=>row.action==="draft"&&row.endpoint==="assistant:draft_outreach"),"draft metering");
- assert.ok(usage.some(row=>row.action==="scan"&&row.endpoint==="assistant:share_report"),"share meters as scan");
+ assert.deepEqual(usage.filter(row=>row.action==="scan"&&row.endpoint==="mcp:assistant:share_report").map(row=>row.runs),[1]);
 });
 
 async function session(email:string,premium:boolean){
