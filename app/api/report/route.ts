@@ -19,5 +19,5 @@ export async function POST(request: Request) {
   return withUsage(request, "assistant", "report", async () => {
     const report = await fundingReport(input.data);
     return NextResponse.json({ report, markdown: renderReportMarkdown(report) }, { headers: { "Cache-Control": "no-store" } });
-  });
+  },{scope:"funding:report"});
 }

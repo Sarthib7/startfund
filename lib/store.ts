@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { enrichUs, hasCompleteTenderCpv, searchEu, searchTed, searchUs, sources, type Source } from "./sources";
-import { byListingStatus, catalogMatch, catalogWords, euCountryCodes, listingStatus, profileLocations, profileQueries, relevantEvidence, rank, shortlist, type Opportunity, type Profile, type Radar } from "./domain";
+import { byListingStatus, catalogMatch, catalogWords, euCountryCodes, kinds, listingStatus, profileLocations, profileQueries, relevantEvidence, rank, shortlist, type Opportunity, type Profile, type Radar } from "./domain";
 import { factSources, rights, searchCordis, searchNsf, searchUkri, type Fact, type FactSource } from "./facts";
 import { listFunders, projectFunders } from "./funders";
 import { projectCheck } from "./project-check";
@@ -264,6 +264,28 @@ export async function catalog(query:CatalogInput={},funderOffset=0){
     funders:funders.slice(funderOffset,funderOffset+limit),totalFunders:funders.length,
     warnings,
   };
+}
+export async function fundingDetails(id:string){
+  const store=await db();
+  const [stored,topical,community,funders]=await Promise.all([
+    store.all("SELECT data FROM opportunities WHERE id=? OR source IN ('Innovate UK','UK Find a Grant')",id),
+    store.all(`SELECT j.value AS data FROM topical_cache c,json_each(c.data) j WHERE c.expires>?
+      AND json_extract(j.value,'$.id')=? ORDER BY c.expires`,Date.now(),id),
+    approvedOpportunities(),
+    listFunders(),
+  ]);
+  const aliases=new Map<string,string>();
+  const opportunities=mergeOpportunities([...community.filter(row=>row.id===id),...[...stored,...topical]
+    .map(row=>JSON.parse(String(row.data)) as Opportunity).filter(row=>!row.signal&&row.kind!=="Market signal"&&kinds.includes(row.kind))],aliases);
+  const opportunity=opportunities.find(row=>row.id===(aliases.get(id)??id));
+  if(opportunity){
+    const [record]=await withTrackRecords([opportunity]);
+    return {type:"opportunity" as const,opportunity:record};
+  }
+  const funder=funders.find(row=>row.id===id);
+  if(!funder)return null;
+  const [record]=await withTrackRecords([funder]);
+  return {type:"funder" as const,funder:record};
 }
 async function loadRadar(p:Profile,mode:FundingRankingMode){
   const terms=profileQueries(p);

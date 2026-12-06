@@ -55,6 +55,21 @@ Account sessions protect browser pages and most API routes. Existing seven-day b
 - **Premium delivery:** In the dashboard, opt in to the weekly newsletter and daily or weekly funding alerts. Topic and region defaults come from the saved profile. Both emails use newly journaled matching opportunities and include one-click unsubscribe. Preference changes start a new journal cursor and replace any queued mail for the old settings. Legacy confirmation and unsubscribe links still work, but the legacy scheduled sender has been retired.
 - **Delivery setup:** Vercel calls `/api/cron/premium-delivery` once daily at 14:00 UTC. Set a strong `CRON_SECRET` on Production before enabling delivery; Vercel supplies it as a Bearer token. Delivery also requires `RESEND_API_KEY`, a verified `RADAR_EMAIL_FROM`, `BETTER_AUTH_SECRET`, the canonical HTTPS origin, and Stripe billing. The queue defaults to 70 send attempts per UTC day, leaving up to 30 of Resend's 100 daily sends for sign-in and other mail. Override with `PREMIUM_DAILY_SEND_CAP` (an integer from 0 to 100; 0 pauses sends and invalid values use 70). The job stops on Resend rate limits. Retries use the same Resend idempotency key; ambiguous deliveries outside its retry window are marked uncertain rather than resent. Use `delivered@resend.dev` for manual send checks; automated tests never send mail.
 
+### Funding REST API v1
+
+The [OpenAPI contract](public/openapi-v1.yaml) is served at `/openapi-v1.yaml`, without sign-in. The versioned funding endpoints require a paid bearer credential: use an agency key for least-privilege access, or an existing paid key or valid MCP OAuth bearer for a paid account. Existing endpoints and MCP OAuth discovery are unchanged.
+
+| Endpoint | Agency key scope |
+| --- | --- |
+| `GET /api/v1/search`, `GET /api/v1/details/{id}` | `funding:read` |
+| `POST /api/v1/recommend` (includes the project check) | `funding:recommend` |
+| `POST /api/v1/report` | `funding:report` |
+| `GET /api/v1/updates` | `funding:updates` |
+
+A signed-in Pro or Premium account can `POST /api/v1/agency-keys` with, for example, `{"agency":"example-agency","name":"Grant search","scopes":["funding:read"]}`. Agency slugs are local to the owning account; they group integration keys, not users or billing accounts. Save the bearer when it is returned: only its hash is stored. `GET /api/v1/agency-keys` lists metadata and lifetime metered requests, including for revoked keys. `DELETE /api/v1/agency-keys/{id}` revokes a key. Keep bearer credentials server-side. A key cannot issue more keys or access account management.
+
+Send the key as `Authorization: Bearer <key>`, or set it as `STARTFUND_API_KEY` in the existing stdio MCP bridge. In MCP, the matching scopes authorize `search_funding`, `recommend`, `funding_report` and `get_funding_updates`, respectively. Requests share existing account quotas; each key's lifetime count includes requests admitted by the meter, not rejected requests.
+
 ### Agent updates API
 
 `GET /api/agent/updates` is a Pro-only JSON feed for funding opportunity and market changes. Send `Authorization: Bearer <key>` with a Pro API key or an operator key configured in `RADAR_API_KEYS`. The stdio MCP bridge sends `STARTFUND_API_KEY` as the same bearer credential.

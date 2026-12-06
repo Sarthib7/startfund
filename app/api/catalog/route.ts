@@ -12,5 +12,5 @@ export async function GET(request:Request){
  return withUsage(request,"catalog","catalog",async identity=>{
   const query=identity.plan==="Free"?{...input.data,limit:Math.min(freeVisibleOpportunities(),input.data.limit??60),offset:0}:input.data;
   return Response.json(visibleCatalog(await catalog(query),identity.plan),{headers:{"Cache-Control":"no-store"}});
- });
+ },{scope:"funding:read"});
 }

@@ -1,5 +1,7 @@
 import {createHash,createHmac,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
 import {isIP} from "node:net";
+import {agencyUsageSeparator} from "./agency-key-schema";
+import {agencyKeyIdentity,isAgencyKey,type AgencyScope} from "./agency-keys";
 import {billingAccount,billingConfig,billingKeyIdentity} from "./billing-state";
 import {db} from "./database";
 import {looksLikeMcpAccessToken,verifyMcpAccessToken} from "./mcp-token";
@@ -10,7 +12,8 @@ const burstMs=60_000;
 const burst={scan:3,draft:5,lookup:4,assistant:8,agent:8,agent_updates:8,catalog:30,share:3,submission:2,checkout:3,auth:3} as const;
 const visitorCookie="startfund-visitor";
 type Action=keyof typeof burst;
-type Identity={actor:string;ip:string;plan:keyof typeof plans;cookie?:string;accountId?:string};
+type Identity={actor:string;ip:string;plan:keyof typeof plans;cookie?:string;accountId?:string;
+ agencyKey?:{id:string;agency:string;scopes:AgencyScope[]}};
 type Bucket="daily"|"burst"|"network"|"global";
 type Decision={allowed:true}|{allowed:false;bucket:Bucket;retryAfter:number};
 const digest=(value:string)=>createHash("sha256").update(value).digest();
@@ -50,10 +53,15 @@ function networkIdentity(request:Request,secret:string){
  const forwarded=process.env.VERCEL==="1"?request.headers.get("x-vercel-forwarded-for")?.split(",")[0].trim():undefined;
  return mac(secret,"ip:"+(forwarded&&isIP(forwarded)?forwarded:"unavailable"));
 }
-export async function usageIdentity(request:Request,serviceKey?:string):Promise<Identity|null>{
+export async function usageIdentity(request:Request,serviceKey?:string,options:{bearerOnly?:boolean;acceptAgency?:boolean}={}):Promise<Identity|null>{
  const supplied=bearer(request);
- const configured=supplied&&process.env.RADAR_API_KEYS?.split(",").map(key=>key.trim()).some(key=>key.length>=24&&sameSecret(key,supplied));
+ if(options.bearerOnly&&!supplied)return null;
  const billing=billingConfig();
+ if(supplied&&isAgencyKey(supplied)){
+  const agency=options.acceptAgency&&!serviceKey&&billing?await agencyKeyIdentity(billing.mode,supplied):null;
+  return agency?{...agency,ip:networkIdentity(request,await usageSecret())}:null;
+ }
+ const configured=supplied&&process.env.RADAR_API_KEYS?.split(",").map(key=>key.trim()).some(key=>key.length>=24&&sameSecret(key,supplied));
  const paid=supplied&&!configured&&billing?await billingKeyIdentity(billing.mode,supplied):null;
  // A bearer JWT is an MCP OAuth access token, not an API key. A failed
  // verification falls through to the normal identity paths. Every other
@@ -68,6 +76,7 @@ export async function usageIdentity(request:Request,serviceKey?:string):Promise<
    const plan=billing?(await billingAccount(billing.mode,claims.sub))?.plan??"Free":"Free";
    return {actor:"account:"+claims.sub,accountId:claims.sub,ip,plan};
   }
+  if(options.bearerOnly)return null;
  }
  const secret=await usageSecret();
  const ip=networkIdentity(request,secret);
@@ -130,7 +139,7 @@ export async function meterUsage(identity:Identity,action:Action,endpoint:string
    ))
  ON CONFLICT(day,actor,action,endpoint) DO UPDATE
   SET runs=usage_daily.runs+1,ip=excluded.ip,minute=excluded.minute,plan=excluded.plan
- RETURNING runs`,day,actor,action,endpoint,ip,minute,plan,minute,ip,action,burst[action],
+ RETURNING runs`,day,actor,action,identity.agencyKey?endpoint+agencyUsageSeparator+identity.agencyKey.id:endpoint,ip,minute,plan,minute,ip,action,burst[action],
  action,day,actor,action,daily,day,ip,action,plan,networkLimit,action,day,day,globalCap(),
  recipient??null,...recipientRange,recipientDailyLimit);
  if(entry)return {allowed:true};
@@ -160,9 +169,12 @@ export function usageError(action:Action,plan:keyof typeof plans,decision:Extrac
  });
 }
 
-export async function withUsage(request:Request,action:Action,endpoint:string,handler:(identity:Identity)=>Promise<Response>,options:{proOnly?:boolean;accountOnly?:boolean}={}){
- const identity=await usageIdentity(request);
+export async function withUsage(request:Request,action:Action,endpoint:string,handler:(identity:Identity)=>Promise<Response>,
+ options:{proOnly?:boolean;accountOnly?:boolean;bearerOnly?:boolean;scope?:AgencyScope}={}){
+ const identity=await usageIdentity(request,undefined,{bearerOnly:options.bearerOnly,acceptAgency:true});
  if(!identity)return Response.json({error:"Invalid API key."},{status:401});
+ if(identity.agencyKey&&(!options.scope||!identity.agencyKey.scopes.includes(options.scope)))
+  return Response.json({error:"API key does not grant the required scope."},{status:403});
  if(options.accountOnly&&!identity.accountId)return Response.json({error:"Sign in to continue."},{status:401});
  if(options.proOnly&&identity.plan==="Free")return Response.json({error:"Pro or Premium API access required."},{status:403});
  const decision=await meterUsage(identity,action,request.headers.get("x-startfund-client")==="mcp"?"mcp:"+endpoint:endpoint);
@@ -184,7 +196,8 @@ export async function usageReport(now=Date.now()){
  const store=await db(), from=firstOfDay(now)-6*dayMs;
  const [days,endpoints,hits]=await Promise.all([
   store.all("SELECT day,sum(runs) AS runs FROM usage_daily WHERE day>=? GROUP BY day ORDER BY day DESC",from),
-  store.all("SELECT endpoint,sum(runs) AS runs FROM usage_daily WHERE day>=? GROUP BY endpoint ORDER BY runs DESC,endpoint",from),
+  store.all(`SELECT CASE WHEN instr(endpoint,?)>0 THEN substr(endpoint,1,instr(endpoint,?)-1) ELSE endpoint END AS endpoint,
+   sum(runs) AS runs FROM usage_daily WHERE day>=? GROUP BY 1 ORDER BY runs DESC,1`,agencyUsageSeparator,agencyUsageSeparator,from),
   store.all("SELECT endpoint,sum(hits) AS hits FROM usage_limit_hits WHERE day>=? GROUP BY endpoint ORDER BY hits DESC,endpoint",from),
  ]);
  return {days,endpoints,hits};
