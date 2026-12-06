@@ -13,15 +13,16 @@ page did not answer the question, so the safe default was taken.
   unaltered mark in a third party directory.
 - `permission`: an explicit written grant for this directory. None on file yet.
 - `nominative`: unaltered referential use is permitted, with no kit involved.
-- `unverified`: no verified grant. The renderer shows a generated monogram tile
-  and never a third party file.
+- `unverified`: no verified grant. In licensed mode the renderer shows a
+  generated monogram rather than the local file.
 
 ## The rule that follows
 
-`app/funding-logo.tsx` renders a local asset only for `kit`, `permission` and
-`nominative`. `unverified` always falls to the deterministic monogram, even when
-a local file exists in `public/brand/funders/`. Existing files are kept for
-review and for the permission requests. Nothing is hotlinked.
+`app/funding-brands.ts` defaults to displaying verified-source local files.
+With `NEXT_PUBLIC_BRAND_LOGO_MODE=monogram`, only `kit`, `permission` and
+`nominative` files may render. Known brands without a permitted file and
+catalog entries without a verified mark use deterministic monograms. Nothing
+is hotlinked.
 
 ## Per entry
 
@@ -65,12 +66,22 @@ review and for the permission requests. Nothing is hotlinked.
 
 ## Known bad marks that this change retires
 
-- Techstars: the local file renders a dash, not the current underscore wordmark.
-- Accel: the local file is a 32 px letter favicon, not the wordmark.
+- Techstars and Accel: the old dash tile and 32 px letter favicon are no longer
+  selected; the current official header wordmarks replace them.
 - Google and NVIDIA: wordmarks that were squeezed into square tiles. Both are now
   `unverified`, so both render monograms until a grant arrives.
 - PostHog: the local file is the hedgehog mascot, which PostHog excludes from
   commercial use without permission.
+
+## Catalog logo audit — 2026-12-06
+
+The European Innovation Council and Innovate UK use their own official site
+header marks, rather than the European Commission favicon and the UKRI parent
+mark or generic building. The remaining new registry assets are recognizable
+icons published by the funders on their official websites. The exact source
+and check date are recorded per entry in `public/brand/funders/sources.json`.
+Source verification is not a usage grant; these additions remain `unverified`
+and fall back to initials in licensed mode.
 
 ## Next step
 

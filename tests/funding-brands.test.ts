@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { brandLogoView, fundingBrand, fundingBrands, fundingLogoView, monogramHue, monogramInitials, monogramTile, type FundingBrand } from "../app/funding-brands";
+import { funderSeeds } from "../lib/funders";
+import { sources } from "../lib/sources";
 
 test("known program IDs and official subdomains resolve to the same organization",()=>{
  assert.equal(fundingBrand({id:"a16z-speedrun"})?.name,"Andreessen Horowitz");
@@ -22,7 +24,7 @@ test("all verified brand assets are local images with retained official provenan
  for(const brand of Object.values(fundingBrands)){
   assert.match(brand.src,/^\/brand\/funders\/[a-z0-9-]+\.(png|svg)$/);
   assert.ok(existsSync(new URL("../public"+brand.src,import.meta.url)),brand.name);
-  assert.ok(brand.domains.some(domain=>new URL(brand.url).hostname===domain||new URL(brand.url).hostname.endsWith("."+domain)),brand.name);
+  assert.ok(fundingBrand({url:brand.url})===brand,brand.name);
   assert.equal(new URL(brand.assetUrl).protocol,"https:");
   const bytes=readFileSync(new URL("../public"+brand.src,import.meta.url));
   assert.ok(brand.src.endsWith(".svg")?bytes.toString().includes("<svg"):bytes.subarray(1,4).toString()==="PNG",brand.name);
@@ -76,7 +78,28 @@ test("a wordmark entry gets a 2:1 tile, never a square crop",()=>{
  // In licensed mode an unverified wordmark must stay a square monogram tile.
  assert.equal(brandLogoView(fundingBrands.nvidia,40,"licensed").kind,"monogram");
  const wordmarks=Object.entries(fundingBrands).filter(([,brand])=>brand.variant==="wordmark").map(([key])=>key).sort();
- assert.deepEqual(wordmarks,["google","nvidia"]);
+ assert.deepEqual(wordmarks,["accel","eic","google","innovate-uk","nvidia","techstars"]);
+});
+
+test("catalog funders and static opportunities always have a local logo or named monogram",async()=>{
+ const at="2026-12-06T00:00:00.000Z";
+ const staticSources=["Government program links","Accelerator directory","Official program links"] as const;
+ const opportunities=(await Promise.all(staticSources.map(source=>sources[source](at)))).flat();
+ for(const entry of [...funderSeeds.map(f=>({id:f.id,url:f.url,name:f.name})),
+  ...opportunities.map(o=>({id:o.programId??o.id,url:o.url,name:o.title}))]){
+  const picked=fundingLogoView(entry);
+  assert.notEqual(picked.kind,"neutral",entry.name);
+  if(picked.kind==="monogram")assert.equal(picked.initials,monogramInitials(entry.name),entry.name);
+ }
+ assert.equal(fundingLogoView({name:"An unlisted community grant",url:"https://example.org/"}).kind,"monogram");
+});
+
+test("the EIC and Innovate UK don't inherit other institutions' marks",()=>{
+ assert.equal(fundingBrand({id:"eic-accelerator",url:"https://eic.ec.europa.eu/eic-funding-opportunities/eic-accelerator_en"}),fundingBrands.eic);
+ assert.equal(fundingBrand({url:"https://research-and-innovation.ec.europa.eu/funding/horizon-europe"}),fundingBrands.ec);
+ assert.equal(fundingBrand({url:"https://apply-for-innovation-funding.service.gov.uk/competition/search"}),fundingBrands["innovate-uk"]);
+ assert.equal(fundingBrand({url:"https://www.ukri.org/councils/innovate-uk/?ref=directory"}),fundingBrands["innovate-uk"]);
+ assert.equal(fundingBrand({url:"https://www.ukri.org/councils/esrc/"}),fundingBrands.ukri);
 });
 
 test("the default renders every stored official file, and licensed mode still gates by licence",()=>{

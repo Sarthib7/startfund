@@ -63,7 +63,7 @@ export default async function FundingCatalog({searchParams}:{searchParams:Promis
   const status=listingStatus(o,asOf);
   const date=status==="Forthcoming"&&o.opensAt?o.opensAt:o.deadline;
   return <article key={o.id} className="panel explore-card"><div className="explore-card-top"><span className="rowtag">{o.kind==="VC"?"Investor":o.kind} · {o.source}</span><span className="badge">{status}</span></div>
-   <div className="funding-card-identity"><FundingLogo id={o.programId??o.id} url={o.url}/><h3>{o.title}</h3></div>{(o.eligibility||o.description)&&<p className="explore-description">{o.eligibility||o.description}</p>}
+   <div className="funding-card-identity"><FundingLogo id={o.programId??o.id} url={o.url} name={o.title}/><h3>{o.title}</h3></div>{(o.eligibility||o.description)&&<p className="explore-description">{o.eligibility||o.description}</p>}
    <dl><div><dt>Region</dt><dd>{opportunityLocation(o)??(o.region==="Global"?"Global":regions[o.region])}</dd></div><div><dt>{o.amount?"Stated amount":"Amount"}</dt><dd>{o.amount?new Intl.NumberFormat("en",{style:"currency",currency:o.currency,maximumFractionDigits:0}).format(o.amount):"Not stated"}</dd></div><div><dt>{status==="Forthcoming"&&o.opensAt?"Opens":o.noticeExpires?"Next due":status==="Late applications"?"On-time deadline":"Deadline"}</dt><dd>{date?<ExploreDate value={date}/>:o.deadlineNote??"Not listed"}</dd></div></dl>
    <div className="explore-card-foot"><a href={o.url} target="_blank" rel="noreferrer">View source ↗</a><small>{o.verifiedAt?`Checked ${o.verifiedAt.slice(0,10)}`:`Fetched ${o.fetchedAt.slice(0,10)}`}</small></div>
    <TrackRecordCard record={o.trackRecord}/>
@@ -77,7 +77,7 @@ export default async function FundingCatalog({searchParams}:{searchParams:Promis
  {(data.totalFunders>0||funderOffset>0)&&<section className="panel detail" id="funder-directory"><h2>Funder directory</h2>
  <p className="meta">{funders.length?`Showing ${funderOffset+1}–${funderOffset+funders.length} of ${data.totalFunders} matching funders`:"No funders on this page."}</p>
  <div className="explore-grid">{funders.map(f=><article key={f.id} className="panel explore-card">
-  <div className="funding-card-identity"><FundingLogo id={f.id} url={f.url}/><h3><a href={f.url} target="_blank" rel="noreferrer">{f.name} ↗</a></h3></div>
+  <div className="funding-card-identity"><FundingLogo id={f.id} url={f.url} name={f.name}/><h3><a href={f.url} target="_blank" rel="noreferrer">{f.name} ↗</a></h3></div>
   <p className="meta">{f.kind} · {f.status}</p><TrackRecordCard record={f.trackRecord}/>
  </article>)}</div>
  {lockedFunders>0&&<aside className="explore-unlock"><div><strong>{lockedFunders} more {lockedFunders===1?"funder matches":"funders match"} this search</strong><p>Free shows a preview. Pro and Premium include the full directory.</p></div><Link className="primary" href="/pricing">Compare plans</Link></aside>}

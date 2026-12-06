@@ -5,10 +5,9 @@ import { fundingLogoView, monogramTile } from "./funding-brands";
 
 // Rung choice lives in funding-brands.ts: the official local file renders only
 // when its licence allows it, otherwise a deterministic monogram tile. Unknown
-// identities keep a neutral glyph, never an invented brand mark. Names stay
-// visible next to the mark.
-export function FundingLogo({id,url,size=40}:{id?:string;url?:string;size?:number}){
- const view=fundingLogoView({id,url},size);
+// identities with a name use initials. Names stay visible next to the mark.
+export function FundingLogo({id,url,name,size=40}:{id?:string;url?:string;name?:string;size?:number}){
+ const view=fundingLogoView({id,url,name},size);
  const [failed,setFailed]=useState<string>();
  const asset=view.kind==="asset"&&failed!==view.src?view:undefined;
  const monogram=view.kind==="monogram"?view:view.kind==="asset"&&!asset?monogramTile(view.label):undefined;
