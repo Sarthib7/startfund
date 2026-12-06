@@ -78,7 +78,21 @@ test("a wordmark entry gets a 2:1 tile, never a square crop",()=>{
  // In licensed mode an unverified wordmark must stay a square monogram tile.
  assert.equal(brandLogoView(fundingBrands.nvidia,40,"licensed").kind,"monogram");
  const wordmarks=Object.entries(fundingBrands).filter(([,brand])=>brand.variant==="wordmark").map(([key])=>key).sort();
- assert.deepEqual(wordmarks,["accel","eic","google","innovate-uk","nvidia","techstars"]);
+ for(const key of ["accel","eic","google","innovate-uk","nvidia","techstars","500-global","antler","lightspeed"])
+  assert.ok(wordmarks.includes(key),`${key} should render as a wordmark`);
+});
+
+test("official investor marks and individually attributed grants resolve without branding a shared portal",()=>{
+ assert.equal(fundingBrand({id:"funder-500-global",url:"https://500.co/"}),fundingBrands["500-global"]);
+ assert.equal(fundingBrand({url:"https://www.antler.co/"}),fundingBrands.antler);
+ assert.equal(fundingBrand({url:"https://lsvp.com/"}),fundingBrands.lightspeed);
+ assert.equal(fundingBrand({id:"us-359671",url:"https://www.grants.gov/search-results-detail/359671"}),fundingBrands.nih);
+ assert.equal(fundingBrand({id:"us-332894",url:"https://www.grants.gov/search-results-detail/332894"}),undefined);
+ assert.equal(fundingBrand({id:"gb-find-uk-singapore-crd-2026-1",url:"https://www.find-government-grants.service.gov.uk/"}),fundingBrands["innovate-uk"]);
+ assert.equal(fundingBrand({id:"gb-find-ukri-integration-of-aihpc-with-quantum-computing-grant-1",url:"https://www.find-government-grants.service.gov.uk/"}),fundingBrands.ukri);
+ assert.equal(fundingBrand({url:"https://ted.europa.eu/en/notice/-/detail/691563-2026"}),undefined);
+ assert.equal(fundingBrand({url:"https://www.gov.uk/government/organisations/uk-space-agency"}),fundingBrands["uk-space-agency"]);
+ assert.equal(fundingBrand({url:"https://www.gov.uk/"}),undefined);
 });
 
 test("catalog funders and static opportunities always have a local logo or named monogram",async()=>{

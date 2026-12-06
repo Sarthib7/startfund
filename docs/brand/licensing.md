@@ -83,6 +83,20 @@ and check date are recorded per entry in `public/brand/funders/sources.json`.
 Source verification is not a usage grant; these additions remain `unverified`
 and fall back to initials in licensed mode.
 
+### Follow-up on monogram entries
+
+The follow-up checks funder-owned headers, brand pages and recognizable site
+icons, and stores the verified artwork locally. A blocked page, a generic or
+unreadable favicon, or a mark made for a dark background does not override a
+readable monogram. Atomico's terms expressly require prior written consent, so
+its mark is not stored.
+
+For mixed-source portals, marks are assigned to individual listing IDs, not the
+whole domain. Grants.gov attribution comes from the opportunity's official
+owning agency; UK Find a Grant attribution comes from the published funder
+field or an official program link. A TED notice does not inherit the portal or
+EU mark: the contracting authority may be a different organization.
+
 ## Next step
 
 `docs/brand/permission-requests.md` holds one ready to send request per hero
