@@ -9,3 +9,6 @@ next-env.d.ts
 *.tsbuildinfo
 .vercel
 /target
+
+# Local agent tooling state (worktrees, plugins)
+.agents/
