@@ -63,7 +63,7 @@ The \`args\` path must be absolute. \`STARTFUND_URL\` defaults to \`http://127.0
 
 Startfund accounts use an email magic link at \`https://startfund.ironvale.llc/login\`. Enter your email, then open the one-time link. A link is single use and expires after ten minutes.
 
-New accounts need an invite code while the beta is private. Registration defaults to invite-only, so returning members only need their email. Request an invite from the operator or join the waitlist at \`https://startfund.ironvale.llc/#waitlist\`. There is no self-serve signup while the beta is private.
+Registration is open and self-serve: any email can sign in at \`https://startfund.ironvale.llc/login\`, and the first sign-in creates the account. Invite codes still work but are no longer required.
 
 The same session authorizes the MCP consent screen. After sign-in, the login page returns to the pending authorization request, and \`https://startfund.ironvale.llc/consent\` grants the client access to that account.
 

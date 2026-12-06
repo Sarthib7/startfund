@@ -17,7 +17,7 @@ export function LoginSuccess(){
    Check your email.
   </h3>
   <p>If your email already has access, a one-time sign-in link is on its way.</p>
-  <p>If you are new, you are on the list, and we will email you when a place opens.</p>
+  <p>If you are new, that same link creates your account on first sign-in.</p>
   <p className="login-success-note">If a link does not arrive in a few minutes, check your spam folder, then request it again.</p>
  </section>;
 }
