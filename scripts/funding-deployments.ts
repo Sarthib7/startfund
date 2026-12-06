@@ -1,13 +1,15 @@
 import {setTimeout as delay} from "node:timers/promises";
+import {configureOperatorDatabase} from "../lib/database-target.mjs";
 import {collectFederalDeployments,saveFederalDeployments,usaSpendingOrigin} from "../lib/funding-deployments";
 import {reader} from "../lib/transport";
 import {savePublishedTrackEvidence} from "../lib/published-track-evidence";
 
 async function run(){
- const shared=process.env.TURSO_DATABASE_URL||process.env.TURSO_AUTH_TOKEN||process.env.VERCEL;
  const flags=process.argv.slice(2);
- if(shared?!flags.includes("--write-shared"):!process.env.RADAR_DB_PATH)
-  throw new Error("Set RADAR_DB_PATH for local runs; shared storage requires the explicit --write-shared flag");
+ const shared=configureOperatorDatabase(flags);
+ if(!shared&&!process.env.RADAR_DB_PATH)throw new Error("Set RADAR_DB_PATH for local runs.");
+ if(shared&&(!process.env.TURSO_AUTH_TOKEN||!["libsql:","https:"].includes(URL.parse(process.env.TURSO_DATABASE_URL??"")?.protocol??"")))
+  throw new Error("--production requires TURSO_DATABASE_URL and TURSO_AUTH_TOKEN.");
  const now=new Date().toISOString(),through=flags.find(arg=>!arg.startsWith("--"))??now.slice(0,10);
  const read=reader({contact:process.env.RADAR_SOURCE_CONTACT,maxBytes:1024*1024});
  let next=0;
