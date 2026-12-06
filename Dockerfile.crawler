@@ -1,0 +1,13 @@
+# startfund-crawler: crawl transport worker. Single static binary, no Node.
+FROM rust:1-bookworm AS build
+WORKDIR /app
+COPY Cargo.toml Cargo.lock* ./
+COPY crates ./crates
+RUN cargo build --release -p startfund-crawler
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY --from=build /app/target/release/startfund-crawler /usr/local/bin/startfund-crawler
+# The worker runs one sweep and exits; Railway cron or a restart policy drives
+# recurrence. Env: TURSO_URL, TURSO_TOKEN, CRAWLER_SOURCES, RADAR_SOURCE_CONTACT.
+ENTRYPOINT ["startfund-crawler"]
