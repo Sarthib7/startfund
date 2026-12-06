@@ -24,7 +24,7 @@ test("the success panel confirms in place and never links away",()=>{
  assert.equal(/<a[\s>]/.test(successMarkup),false,"the success state has no anchor at all");
  assert.match(successMarkup,/Check your email\./);
  assert.match(successMarkup,/one-time sign-in link is on its way/);
- assert.match(successMarkup,/you are on the list/);
+ assert.match(successMarkup,/creates your account on first sign-in/);
  assert.match(successMarkup,/check your spam folder/);
 });
 

@@ -63,8 +63,8 @@ export default function Landing(){
     <div className="source-notes"><p>Direct open-source grants sit beside startup-dependent credits.</p><p>Credits are labeled as credits, not cash.</p><p>Closed programs do not inflate the count.</p><p>The catalog separates official program links from live opportunities, so builders can tell what is actually open.</p></div>
    </section>
    <section className="waitlist-section" id="waitlist">
-    <div><h2>Apply for the beta.</h2><p>Leave your email and we send an invite when a place opens. Invited already? Sign in with your email and the code we sent you.</p></div>
-    <div className="waitlist-card" id="access"><WaitlistForm/><p className="signin-note">Already invited? <Link href="/login?next=%2Fapp">Sign in with your invite code</Link>.</p></div>
+    <div><h2>Join the beta.</h2><p>Sign in with your email and your account is created on first sign-in. No invite needed.</p></div>
+    <div className="waitlist-card" id="access"><WaitlistForm/><p className="signin-note">Have an invite code? <Link href="/login?next=%2Fapp">Sign in with it here</Link>.</p></div>
    </section>
   </main>
   <footer className="landing-footer"><span>Startfund</span><span>Source-backed funding intelligence for builders.</span></footer>
