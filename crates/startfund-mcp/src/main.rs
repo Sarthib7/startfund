@@ -2,6 +2,8 @@
 //!
 //! Protocol behavior lives here. Product logic stays in the TypeScript API.
 
+pub mod auth;
+
 use anyhow::Result;
 use rmcp::{
     ServerHandler,
