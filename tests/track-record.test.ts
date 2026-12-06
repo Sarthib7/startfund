@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {createElement} from "react";
+import {renderToStaticMarkup} from "react-dom/server";
+import {TrackRecordCard} from "../app/track-record-card";
 import {db} from "../lib/database";
 import type {Fact} from "../lib/facts";
 import {trackRecord,withTrackRecords} from "../lib/track-record";
@@ -38,4 +41,17 @@ test("attach approved evidence by stable program identity without guessing from 
  assert.equal(mapped.trackRecord.recency?.value,award.fetchedAt);
  assert.equal(unmapped.trackRecord.awardCount,null);
  assert.equal(unmapped.trackRecord.recency,null);
+});
+
+test("sampled portfolio and cohort records all link to their evidence",()=>{
+ const rows:Fact[]=[
+  {...award,id:"sample-company",kind:"Portfolio company",source:"Seedcamp portfolio",url:"https://seedcamp.com/company/test/",observed:null},
+  {...award,id:"sample-cohort",kind:"Batch observed",source:"Techstars cohorts",url:"https://www.techstars.com/newsroom/test-cohort"},
+ ];
+ const record=trackRecord(rows);
+ assert.equal(record.coverage.records,2);
+ assert.equal(record.coverage.datedRecords,1);
+ const html=renderToStaticMarkup(createElement(TrackRecordCard,{record}));
+ for(const row of rows)assert.ok(html.includes(row.url),`Sample source missing: ${row.url}`);
+ assert.equal(record.investmentCount,null);
 });

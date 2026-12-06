@@ -16,6 +16,7 @@ export function TrackRecordCard({record}:{record:TrackRecord}){
   <p className="track-record-note">No score. {coverage.records
    ? `${coverage.records} sampled records · ${coverage.datedRecords} dated${coverage.window?` · ${coverage.window.from} to ${coverage.window.to}`:""}.`
    : "No linked activity records."} Samples are not lifetime totals.</p>
+  {!!coverage.citations?.length&&<details><summary>Sample sources</summary><Citations citations={coverage.citations}/></details>}
   <dl className="track-record-metrics">
    <div><dt>Capital deployed</dt><dd>{capitalDeployed?.map((m,i)=><div key={i}>{money(m.value.amount,m.value.currency)}<Citations citations={m.citations}/></div>)??"Unknown"}</dd></div>
    <div><dt>Observed awards</dt><dd>{awardCount?<>{awardCount.value} in sample<Citations citations={awardCount.citations}/></>:"Unknown"}</dd></div>

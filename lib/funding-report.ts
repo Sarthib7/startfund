@@ -234,10 +234,11 @@ export function renderReportMarkdown(report: FundingReport): string {
       const amount = match.amount ? amountLabel(match.amount) : "no published amount";
       lines.push(`- [${match.title}](${match.url}): ${match.kind}, ${match.source}, score ${match.score}, ${amount}.`);
       lines.push(`  - ${match.reason}`);
-      const {capitalDeployed,awardCount,investmentCount,outcomes,recency,commitments}=match.trackRecord;
+      const {coverage,capitalDeployed,awardCount,investmentCount,outcomes,recency,commitments}=match.trackRecord;
       const cites=(m:NonNullable<TrackRecord["recency"]>["citations"])=>
         m.map(c=>`[${c.source}](${c.url}) (as of ${c.asOf})`).join(", ");
       lines.push("  - Track record: insufficient evidence; no score.");
+      if(coverage.citations?.length)lines.push(`  - Sample coverage: ${coverage.records} records, ${coverage.datedRecords} dated — ${cites(coverage.citations)}.`);
       lines.push(`  - Capital deployed: ${capitalDeployed?.map(m=>`${m.value.currency} ${number(m.value.amount)} — ${cites(m.citations)}`).join("; ")??"unknown"}.`);
       lines.push(`  - Observed awards: ${awardCount?`${awardCount.value} in sample — ${cites(awardCount.citations)}`:"unknown"}.`);
       lines.push(`  - Investments: ${investmentCount?`${investmentCount.value} in sample — ${cites(investmentCount.citations)}`:"unknown"}.`);

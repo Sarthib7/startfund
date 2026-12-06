@@ -15,7 +15,7 @@ export type TrackRecord={
  outcomes:Metric<string>[]|null;
  recency:Metric<string>|null;
  commitments:(Metric<Money>&{basis:string})[]|null;
- coverage:{records:number;datedRecords:number;window:{from:string;to:string}|null;identifierMapped:false};
+ coverage:{records:number;datedRecords:number;window:{from:string;to:string}|null;identifierMapped:false;citations?:Citation[]};
 };
 
 const aliases=new Map([["nsf-seed","nsf-sbir"],["ts","techstars"]]);
@@ -48,7 +48,8 @@ export function trackRecord(facts:Fact[]):TrackRecord{
   awardCount:awards.length?{value:awards.length,citations:awards.map(cite)}:null,investmentCount:null,outcomes:null,
   recency:sample.length?{value:date(sample[0].fetchedAt)!,citations:[cite(sample[0])]}:null,
   commitments:commitments.length?commitments:null,
-  coverage:{records:sample.length,datedRecords:dates.length,window:dates.length?{from:dates[0],to:dates.at(-1)!}:null,identifierMapped:false}};
+  coverage:{records:sample.length,datedRecords:dates.length,window:dates.length?{from:dates[0],to:dates.at(-1)!}:null,identifierMapped:false,
+   ...(sample.length?{citations:sample.map(cite)}:{})}};
 }
 
 type Subject={id:string;programId?:string};
