@@ -1,0 +1,15 @@
+{
+  "body": {
+    "error": {
+      "code": -32001,
+      "message": "Unauthorized"
+    },
+    "id": null,
+    "jsonrpc": "2.0"
+  },
+  "headers": {
+    "content-type": "application/json",
+    "www-authenticate": "Bearer resource_metadata=\"https://startfund.ironvale.llc/.well-known/oauth-protected-resource\", scope=\"mcp:tools\""
+  },
+  "status": 401
+}
