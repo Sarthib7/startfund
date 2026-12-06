@@ -113,6 +113,27 @@ export function crawlFundingOutcomes(name:OutcomeSource,runtime?:Runtime){
   return null;
  },runtime);
 }
+// Continuous-ingestion entrypoint for the cron route. The watermark and
+// lease machinery makes repeat invocations cheap: sources before their
+// next_run return "not_due" and busy hosts return "host_busy", so frequent
+// scheduling spreads work instead of duplicating it.
+export async function runScheduledCrawlers(){
+ const research=Object.keys(researchSources) as ResearchSource[];
+ const outcomes=Object.keys(outcomeSources) as OutcomeSource[];
+ const settled=async(names:readonly string[],work:(name:string)=>Promise<string|null>)=>{
+  const results=await Promise.allSettled(names.map(work));
+  report(names,results);
+  const summary:Record<string,string>={};
+  for(const [index,result] of results.entries())summary[names[index]]=result.status==="rejected"?"error":result.value??"ok";
+  return summary;
+ };
+ const [sources,outcomeResults]=await Promise.all([
+  settled(research,name=>crawlKnownSource(name)),
+  settled(outcomes,name=>crawlFundingOutcomes(name)),
+ ]);
+ return {sources,outcomes:outcomeResults};
+}
+
 export async function runFundingOutcomes(){
  const names=Object.keys(outcomeSources) as OutcomeSource[];
  report(names,await Promise.allSettled(names.map(name=>crawlFundingOutcomes(name))));
