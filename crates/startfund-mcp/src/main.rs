@@ -32,6 +32,8 @@ fn mcp_service(
         || Ok(StartfundMcp),
         Default::default(),
         StreamableHttpServerConfig::default()
+            .with_legacy_session_mode(false)
+            .with_json_response(true)
             .with_sse_keep_alive(None)
             .with_cancellation_token(cancellation),
     )
@@ -89,6 +91,14 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), reqwest::StatusCode::OK);
+        assert_eq!(
+            response
+                .headers()
+                .get("content-type")
+                .and_then(|value| value.to_str().ok()),
+            Some("application/json")
+        );
+        assert!(response.headers().get("mcp-session-id").is_none());
         let body = response.text().await.unwrap();
         assert!(body.contains(r#""protocolVersion":"2025-11-25""#), "{body}");
         assert!(
