@@ -87,7 +87,7 @@ pub struct AuthOutcome {
     pub description: Option<String>,
     pub message: String,
     pub payload: Option<Value>,
-    access_token: Option<String>,
+    pub(crate) access_token: Option<String>,
 }
 
 impl AuthOutcome {

@@ -3,6 +3,7 @@
 //! Protocol behavior lives here. Product logic stays in the TypeScript API.
 
 pub mod auth;
+pub mod upstream;
 
 use anyhow::Result;
 use rmcp::{
