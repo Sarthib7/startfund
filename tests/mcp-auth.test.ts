@@ -116,9 +116,12 @@ test("the 401 challenge contains the protected resource metadata URL and the err
  const gate=createAuthGate({OAUTH_ISSUER:ISSUER,MCP_RESOURCE_URL:RESOURCE},{fetchImpl:fakeFetch([jwk]),now:()=>NOW});
  const http=req({host:"mcp.example.test","x-forwarded-proto":"https"});
  const missing=gate.challenge(http,await gate.authorize(req()));
- assert.equal(missing,`Bearer resource_metadata="${METADATA_URL}"`);
+ assert.equal(missing,`Bearer resource_metadata="${METADATA_URL}", scope="mcp:tools"`);
  const invalid=gate.challenge(http,await gate.authorize(req({authorization:`Bearer ${signToken(claims({iss:"https://evil.example.test"}))}`})));
- assert.match(invalid,new RegExp(`^Bearer resource_metadata="${METADATA_URL.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}", error="invalid_token", error_description="[^"]+"$`));
+ assert.match(invalid,/resource_metadata="https:\/\/mcp\.example\.test\/\.well-known\/oauth-protected-resource"/);
+ assert.match(invalid,/scope="mcp:tools"/);
+ assert.match(invalid,/error="invalid_token"/);
+ assert.match(invalid,/error_description="[^"]+"/);
 });
 
 test("no gate result or console line contains the token or the shared secret",async()=>{

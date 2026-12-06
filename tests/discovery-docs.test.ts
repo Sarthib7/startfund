@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { NextRequest } from "next/server";
-import { respond, specs } from "../scripts/mcp-protocol.mjs";
+import { publicSpecs, respond } from "../scripts/mcp-protocol.mjs";
 import { GET as aiCatalog } from "../app/.well-known/ai-catalog.json/route";
 import { GET as apiCatalog } from "../app/.well-known/api-catalog/route";
 import { GET as skillsIndex } from "../app/.well-known/agent-skills/index.json/route";
@@ -87,7 +87,7 @@ test("the server card follows the SEP-2127 schema and matches the live MCP serve
  assert.equal("tools" in card, false);
  const tools = card._meta[discovery.serverCardToolsKey];
  assert.ok(Array.isArray(tools));
- assert.deepEqual(tools, (specs as Array<{ name: string }>).map((tool) => tool.name));
+ assert.deepEqual(tools, (publicSpecs as Array<{ name: string }>).map((tool) => tool.name));
 
  const response = await serverCard();
  assert.equal(response.headers.get("access-control-allow-origin"), "*");

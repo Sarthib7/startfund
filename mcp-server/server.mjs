@@ -19,7 +19,25 @@ export const protocolConfigFor=(caller,auth)=>({
  url:upstream,
  apiKey:upstreamAuthFor(caller)==="user-token"?auth?.[ACCESS_TOKEN]:serviceKey,
  visitorCookieRef,
+ admin:caller==="admin",
 });
+const first=value=>Array.isArray(value)?value[0]:value;
+export function validMcpOrigin(req,allowed=process.env.MCP_ALLOWED_ORIGINS,resourceUrl=process.env.MCP_RESOURCE_URL){
+ const value=first(req.headers.origin);
+ if(!value)return true;
+ let origin;
+ try{origin=new URL(value).origin;}catch{return false;}
+ if(origin!==value||!["http:","https:"].includes(new URL(origin).protocol))return false;
+ try{if(resourceUrl&&origin===new URL(resourceUrl).origin)return true;}catch{}
+ if(allowed?.split(/[\s,]+/).filter(Boolean).includes(origin))return true;
+ const proto=first(req.headers["x-forwarded-proto"])??"http";
+ const host=first(req.headers["x-forwarded-host"])??first(req.headers.host);
+ if(!host)return false;
+ let expected;
+ try{expected=new URL(`${proto}://${host}`);}catch{return false;}
+ if(origin!==expected.origin)return false;
+ return ["localhost","127.0.0.1","[::1]","::1"].includes(expected.hostname);
+}
 const send=(res,status,body,headers={})=>{
  res.writeHead(status,{"content-type":"application/json",...headers});
  res.end(JSON.stringify(body));
@@ -41,6 +59,7 @@ const readBody=req=>new Promise((resolve,reject)=>{
 });
 const handle=async(req,res)=>{
  const {pathname}=new URL(req.url??"/","http://localhost");
+ if(!validMcpOrigin(req))return send(res,403,{error:"Forbidden origin"});
  if(pathname==="/health"){
   return send(res,200,{ok:true,tools:specs.map(tool=>tool.name),upstream,hasKey:Boolean(serviceKey),auth:gate.mode,adminAuth:gate.adminAuth,upstreamAuth:upstreamAuth()});
  }

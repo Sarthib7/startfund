@@ -203,6 +203,7 @@ export function createAuthGate(env=process.env,options={}){
   const metadataUrl=metadataUrlOf(req);
   const params=[];
   if(metadataUrl)params.push(`resource_metadata="${metadataUrl}"`);
+  if(scopes.length)params.push(`scope="${scopes.join(" ").replace(/["\\]/g,"'")}"`);
   if(result?.error)params.push(`error="${String(result.error).replace(/["\\]/g,"'")}"`);
   if(result?.description)params.push(`error_description="${String(result.description).replace(/["\\]/g,"'")}"`);
   return params.length?`Bearer ${params.join(", ")}`:"Bearer";

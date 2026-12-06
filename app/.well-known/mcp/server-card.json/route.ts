@@ -1,4 +1,4 @@
-import { specs } from "../../../../scripts/mcp-protocol.mjs";
+import { publicSpecs } from "../../../../scripts/mcp-protocol.mjs";
 import {
  cacheControl,
  mcpEndpoint,
@@ -12,7 +12,7 @@ import {
 // SEP-2127 (MCP Server Cards, extension io.modelcontextprotocol/server-card).
 // Cards describe identity and connection details only. The schema has no field
 // for primitives, so the tool names stay under a publisher-namespaced _meta key.
-const tools = (specs as Array<{ name: string }>).map((tool) => tool.name);
+const tools = (publicSpecs as Array<{ name: string }>).map((tool) => tool.name);
 
 const card = {
  $schema: "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
