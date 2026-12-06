@@ -95,7 +95,7 @@ A successful call puts the JSON in \`result.content[0].text\` as a string. A fai
 - Link every row to its source URL.
 - A missing amount is unknown, not zero.
 - A published ceiling is a maximum, not an award.
-- Keep track record separate from fit. Report linked sample counts and dates; do not treat obligations or commitments as deployed cash, or unknown outcomes as failures. When the report says insufficient evidence, do not invent a score.
+- Keep track record separate from fit. Report linked sample counts and dates; do not treat obligations or commitments as deployed cash, lifetime award outlays as fiscal-year payments, or cross-agency recipient matches as startup success. When the report says insufficient evidence, do not invent a score. Unknown outcomes are not failures.
 - Eligibility is confirmed at the source, not by this skill.
 
 ## 5. Troubleshooting
