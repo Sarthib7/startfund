@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { enrichUs, hasCompleteTenderCpv, searchEu, searchTed, searchUs, sources, type Source } from "./sources";
-import { byListingStatus, catalogMatch, catalogWords, euCountryCodes, listingStatus, profileLocations, profileQueries, relevantEvidence, rank, shortlist, type Opportunity, type Profile, type Radar } from "./domain";
+import { byListingStatus, catalogMatch, catalogWords, euCountryCodes, kinds, listingStatus, profileLocations, profileQueries, relevantEvidence, rank, shortlist, type Opportunity, type Profile, type Radar } from "./domain";
 import { factSources, rights, searchCordis, searchNsf, searchUkri, type Fact, type FactSource } from "./facts";
 import { listFunders, projectFunders } from "./funders";
 import { projectCheck } from "./project-check";
@@ -12,6 +12,7 @@ import { db, type Statement } from "./database";
 import { matchesCatalogFilters,type CatalogInput } from "./catalog-input";
 import { observeSource } from "./evidence-ingest";
 import { activeFundingRanking,rankFundingProfile,rankFundingSearch,type FundingRankingMode } from "./funding-ranking";
+import { withTrackRecords } from "./track-record";
 
 const ttl = 20*60*1000;
 const inFlight = new Map<Source,Promise<{items: Opportunity[]; warning?: string}>>();
@@ -189,7 +190,7 @@ const ukCompetitionUrl=(url:string)=>{
   const parsed=URL.parse(url);
   return parsed && parsed.hostname.replace(/^www\./,"")+parsed.pathname.replace(/\/+$/,"");
 };
-export function mergeOpportunities(rows:Opportunity[]) {
+export function mergeOpportunities(rows:Opportunity[],mergedIds?:Map<string,string>) {
   const byId=new Map<string,Opportunity>();
   const statusEvidence=(row:Opportunity)=>row.sourceClosed?2:row.synopsisStatusVerified?1:0;
   for(const row of rows){
@@ -218,6 +219,7 @@ export function mergeOpportunities(rows:Opportunity[]) {
       ...(!current.subdivisions?.length && row.subdivisions?.length ? {subdivisions:row.subdivisions}:{}),
       ...(timed?{deadline:row.deadline,status:row.status}:{})});
     byId.delete(row.id);
+    mergedIds?.set(row.id,match.id);
   }
   return [...byId.values()];
 }
@@ -226,7 +228,7 @@ function queriedEu(q:string){return topicalRows("EU Funding & Tenders","keyword:
 function opportunityText(o:Opportunity){
   return [o.title,o.source,o.kind,o.description,o.programme,o.eligibility,o.kind==="VC"?"venture capital investor":"",o.id].join(" ");
 }
-export async function catalog(query:CatalogInput={}){
+export async function catalog(query:CatalogInput={},funderOffset=0){
   const term=query.q?.trim()??"", queryTerm=term.toLowerCase().match(/[a-z0-9][a-z0-9-]*/g)?.slice(0,6).join(" ")??"";
   const topical = queryTerm && !/^(?:accelerator|grant|tender|vc|perks|growth|nsf)$/i.test(queryTerm) ?
     [...(!query.source||query.source==="Grants.gov"?[queriedUs(queryTerm)]:[]),...(!query.source||query.source==="EU Funding & Tenders"?[queriedEu(queryTerm)]:[])] : [];
@@ -254,14 +256,34 @@ export async function catalog(query:CatalogInput={}){
   const results=term&&await activeFundingRanking(store)==="hybrid"?await rankFundingSearch(store,eligible,baseline,term,asOf):baseline;
   const offset=query.offset??0;
   const funders=filter("Funder directory") ? (await listFunders())
-    .filter(f=>isMatch([f.name,f.kind,f.status,...f.focusTopics,f.hq?.country??"",...f.markets].join(" "))).slice(0,limit) : [];
+    .filter(f=>isMatch([f.name,f.kind,f.status,...f.focusTopics,f.hq?.country??"",...f.markets].join(" "))) : [];
   return {
     opportunities:results.slice(offset,offset+limit),totalOpportunities:results.length,
     evidence:evidence.map(row=>JSON.parse(String(row.data)) as Fact).filter(x=>filter(x.source)&&isMatch([x.source,x.entity,x.title].join(" "))).sort((a,b)=>(b.observed??"").localeCompare(a.observed??"")).slice(0,limit),
     signals:signals.map(row=>JSON.parse(String(row.data)) as Signal),
-    funders,
+    funders:funders.slice(funderOffset,funderOffset+limit),totalFunders:funders.length,
     warnings,
   };
+}
+export async function fundingDetails(id:string){
+  const store=await db();
+  const [stored,topical,community,funders]=await Promise.all([
+    store.all("SELECT data FROM opportunities WHERE id=?",id),
+    store.all(`SELECT j.value AS data FROM topical_cache c,json_each(c.data) j WHERE c.expires>?
+      AND json_extract(j.value,'$.id')=? ORDER BY c.expires DESC`,Date.now(),id),
+    approvedOpportunities(),
+    listFunders(),
+  ]);
+  const opportunity=[...stored,...topical].map(row=>JSON.parse(String(row.data)) as Opportunity)
+    .find(row=>row.id===id&&!row.signal&&row.kind!=="Market signal"&&kinds.includes(row.kind))??community.find(row=>row.id===id);
+  if(opportunity){
+    const [record]=await withTrackRecords([opportunity]);
+    return {type:"opportunity" as const,opportunity:record};
+  }
+  const funder=funders.find(row=>row.id===id);
+  if(!funder)return null;
+  const [record]=await withTrackRecords([funder]);
+  return {type:"funder" as const,funder:record};
 }
 async function loadRadar(p:Profile,mode:FundingRankingMode){
   const terms=profileQueries(p);
@@ -287,7 +309,7 @@ async function loadRadar(p:Profile,mode:FundingRankingMode){
   const warnings=[...new Set([...general,...us,...eu,...tenders,...facts].flatMap(r=>r.warning?[r.warning]:[]))];
   const now=Date.now();
   const matches=mode==="hybrid"?await rankFundingProfile(await db(),all,funders,p,now):null;
-  const result:Radar={matches:matches??shortlist(rank(all,p,now)),evidence:relevantEvidence(facts.flatMap(r=>r.items),p).slice(0,8),warnings,scannedAt:new Date(now).toISOString(),
+  const result:Radar={matches:await withTrackRecords(matches??shortlist(rank(all,p,now))),evidence:relevantEvidence(facts.flatMap(r=>r.items),p).slice(0,8),warnings,scannedAt:new Date(now).toISOString(),
     projectCheck:projectCheck(p,all,funders,now)};
   return {result,cacheable:mode==="baseline"||matches!==null};
 }
@@ -306,7 +328,11 @@ export async function completedRadar(p:Profile,scope:string,load?:(p:Profile)=>P
   if(pending)return pending;
   const task=(async()=>{
     const cached=(await store.all("SELECT data FROM completed_scans WHERE key=? AND expires>?",key,Date.now()))[0];
-    if(cached)return JSON.parse(String(cached.data)) as Radar;
+    if(cached){
+      const result=JSON.parse(String(cached.data)) as Radar;
+      if(!load&&result.matches.some(match=>!match.trackRecord))result.matches=await withTrackRecords(result.matches);
+      return result;
+    }
     const {result,cacheable}=load?{result:await load(p),cacheable:true}:await loadRadar(p,mode);
     if(!cacheable)return result;
     const now=Date.now();

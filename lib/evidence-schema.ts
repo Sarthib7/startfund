@@ -40,4 +40,14 @@ export const evidenceSchema=[
  `CREATE TABLE IF NOT EXISTS crawler_state (
   source TEXT PRIMARY KEY, next_run INTEGER NOT NULL, last_success INTEGER, watermark TEXT
  )`,
+ `CREATE TABLE IF NOT EXISTS funder_identifiers (
+  funder_id TEXT NOT NULL, source TEXT NOT NULL REFERENCES evidence_sources(name), key TEXT NOT NULL, value TEXT NOT NULL,
+  PRIMARY KEY(funder_id,source,key)
+ )`,
+ `CREATE TABLE IF NOT EXISTS funder_deployments (
+  funder_id TEXT NOT NULL, source TEXT NOT NULL REFERENCES evidence_sources(name), fiscal_year INTEGER NOT NULL,
+  records INTEGER NOT NULL, currency TEXT NOT NULL, amount REAL, distinct_recipients INTEGER NOT NULL,
+  grade REAL NOT NULL, observed_from TEXT, observed_to TEXT, updated TEXT NOT NULL, data TEXT NOT NULL,
+  PRIMARY KEY(funder_id,source,fiscal_year)
+ )`,
 ];

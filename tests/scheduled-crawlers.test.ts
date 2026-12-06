@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {db} from "../lib/database";
 import {discoveryCandidate,discoveryLinks,discoverySources,type DiscoverySource} from "../lib/discovery-sources";
-import {crawlDiscoverySource,crawlKnownSource} from "../lib/scheduled-crawlers";
+import {crawlDiscoverySource,crawlFundingOutcomes,crawlKnownSource} from "../lib/scheduled-crawlers";
+import {withTrackRecords} from "../lib/track-record";
+import {savePublishedTrackEvidence} from "../lib/published-track-evidence";
 import {pendingSuggestions} from "../lib/suggestions";
 import {retryAt} from "../lib/public-crawler";
 
@@ -84,6 +86,81 @@ test("known-source adapters persist immutable portfolio and cohort evidence, not
  assert.equal((await pendingSuggestions()).length,0);
  assert.equal(await crawlKnownSource("Seedcamp portfolio",r),"not_due");
  assert.equal(r.requests.length,4);
+});
+
+test("CORDIS tags and cites programme samples; denied refresh leaves existing data intact",async()=>{
+ const eic=["101217884","101248098","101247935"];
+ const horizon=["101123400","101123401","101123402"];
+ let denied=false;
+ const r=runtime(url=>{
+  if(url.pathname==="/robots.txt")return new Response("User-agent: *\nDisallow: "+(denied?"/project/":"/search"));
+  if(url.pathname==="/programme/id/HORIZON")return new Response([...horizon.slice(0,1),...horizon].map(id=>
+   `<a href="/project/id/${id}" class="c-card-search__title">Project</a>`).join(""));
+  const id=url.pathname.split("/").at(-1)!;
+  return new Response(`<script>{"item":"https://cordis.europa.eu/programme/id/HORIZON"}</script>
+   <meta name='DCSext.w_pro_funding' content='${eic.includes(id)?"HORIZON-EIC-ACC":"HORIZON-IA"} - Scheme'>
+   <div class="c-project-info__id">Grant agreement ID: ${id}</div>
+   <span>Start date</span> 1 June 2025 </div>
+   <div class="c-project-info__eu"><div><div>EU contribution</div></div>€ 2 499 999,10</div>`);
+ });
+ assert.equal(await crawlFundingOutcomes("CORDIS program awards",r),"ok");
+ assert.equal(r.requests.length,8);
+ await savePublishedTrackEvidence();
+ const subjects=[{id:"eic-accelerator"},{id:"horizon-europe"}];
+ const [eicRecord,framework]=(await withTrackRecords(subjects)).map(row=>row.trackRecord);
+ assert.equal(eicRecord.status,"scored");
+ assert.equal(eicRecord.coverage.datedRecords,3);
+ assert.equal(eicRecord.commitments?.[0].value.amount,7499997.30);
+ assert.equal(eicRecord.commitments?.[0].value.currency,"EUR");
+ assert.equal(eicRecord.capitalDeployed,null);
+ const eicAnnouncement=eicRecord.commitments?.find(item=>item.value.amount===84_000_000);
+ assert.match(eicAnnouncement?.citations[0].url??"",/^https:\/\/eic\.ec\.europa\.eu\/news\//);
+ assert.match(eicRecord.outcomes?.[0].value??"",/35 companies selected/);
+ assert.equal(eicRecord.coverage.records,3);
+ assert.deepEqual(eicRecord.awardCount?.citations.map(c=>c.url.split("/").at(-1)),eic);
+ assert.deepEqual(framework.awardCount?.citations.map(c=>c.url.split("/").at(-1)),horizon);
+ r.advance(day);
+ assert.equal(await crawlFundingOutcomes("CORDIS program awards",r),"ok");
+ const store=await db();
+ const [observations]=await store.all("SELECT count(*) AS n FROM evidence_observations WHERE source=?","CORDIS program awards");
+ assert.equal(observations.n,6);
+ assert.equal((await withTrackRecords(subjects))[0].trackRecord.recency?.value,"2026-12-02");
+ denied=true;
+ r.advance(day);
+ assert.equal(await crawlFundingOutcomes("CORDIS program awards",r),"denied");
+ assert.equal((await withTrackRecords(subjects))[0].trackRecord.recency?.value,"2026-12-02");
+});
+
+test("UKRI verifies the funder UUID, deduplicates awards, and does not score a thin sample",async()=>{
+ const ids=[1,2,3,4].map(i=>"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa"+i);
+ const right="12E03F45-B517-4D83-A182-3D142D1A471A";
+ const href=(type:string,id:string)=>"https://gtr.ukri.org/gtr/api/"+type+"/"+id;
+ const r=runtime(url=>{
+  if(url.pathname==="/robots.txt")return new Response("User-agent: *\nDisallow: /api");
+  if(url.pathname.endsWith("/projects"))return Response.json({project:[ids[3],...ids.slice(0,1),...ids.slice(0,3)].map(id=>({
+   leadFunder:id===ids[3]?"NERC":"Innovate UK",links:{link:[{rel:"FUND",href:href("funds",id)}]},
+   identifiers:{identifier:[{type:"RCUK",value:"UK/"+id.at(-1)}]},
+  }))});
+  const id=url.pathname.split("/").at(-1)!.toLowerCase();
+  return Response.json({id,start:Date.parse("2015-04-30T23:00:00Z"),valuePounds:id===ids[2]?null:{currencyCode:"GBP",amount:120000},
+   links:{link:[{rel:"FUNDER",href:href("organisations",id===ids[1]?ids[3]:right)}]}});
+ });
+ assert.equal(await crawlFundingOutcomes("UKRI GtR program awards",r),"ok");
+ assert.equal(r.requests.length,5);
+ assert.ok(r.requests.every(request=>!request.url.toLowerCase().endsWith(ids[3])));
+ await savePublishedTrackEvidence();
+ const [{trackRecord}]=await withTrackRecords([{id:"innovate-uk-competitions"}]);
+ assert.equal(trackRecord.status,"insufficient");
+ assert.equal(trackRecord.score,null);
+ assert.equal(trackRecord.awardCount?.value,2);
+ assert.equal(trackRecord.commitments?.[0].value.amount,120000);
+ assert.ok(trackRecord.commitments?.[0].citations.some(c=>c.url.endsWith("UK%2F1")));
+ const caseStudy=trackRecord.commitments?.find(item=>item.value.amount===95_000);
+ assert.match(caseStudy?.citations[0].url??"",/^https:\/\/www\.ukri\.org\/who-we-are\//);
+ assert.match(trackRecord.outcomes?.[0].value??"",/Space Forge/);
+ assert.equal(trackRecord.coverage.records,2);
+ assert.deepEqual(trackRecord.coverage.window,{from:"2015-05-01",to:"2015-05-01"});
+ assert.equal(trackRecord.capitalDeployed,null);
 });
 
 test("robots denial and Retry-After leave the source watermark unchanged",async()=>{

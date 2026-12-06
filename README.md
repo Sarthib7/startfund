@@ -11,11 +11,13 @@ npm start
 
 Open http://localhost:3100. Requires Node.js 24+. Use `npm run dev` for development. The public root is the landing page and waitlist. The funding radar lives at `/app` after invite sign-in. Data is stored in SQLite under `.radar/`; set `RADAR_DB_PATH` to a persistent volume for a single-instance deployment.
 
+The app uses Turso when its credentials are set, even without Vercel system variables. If your shell or local env files inherit Turso credentials, run `RADAR_DB_LOCAL=1 npm run dev` (or set `RADAR_DB_LOCAL=1` for a local smoke run) to force SQLite at `RADAR_DB_PATH`. Tests fail before running when `TURSO_DATABASE_URL` or `RADAR_DB_PATH` points to a non-local database. Run tests in a shell without Turso credentials.
+
 ### Public deployment on Vercel
 
 1. Create a [Turso](https://turso.tech/) database on the free plan and a database auth token. Use a primary location near your Vercel functions.
 2. [Import the repository](https://vercel.com/new) as a Next.js project with Node.js 24 and `main` as the production branch. Keep the default repository root and use `npm run build`. On Vercel, Next.js registers eve as a separate service through `withEve`; do not run `eve build` in the root build command. Local builds still build both.
-3. Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` for Production, and for Preview if you also want branch deployments (prefer a separate database for previews). Startfund creates its tables on first use. It does not fall back to ephemeral SQLite on Vercel; existing local data is not migrated.
+3. Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` for Production, and for Preview if you also want branch deployments (prefer a separate database for previews). Do not set `RADAR_DB_LOCAL=1` on deployments. Startfund creates its tables on first use; existing local data is not migrated.
 4. Deploy production and verify the production URL is accessible in a private browser without Vercel login; configure [Deployment Protection](https://vercel.com/docs/deployment-protection) as needed. `RADAR_SOURCE_CONTACT` enables SEC evidence. Model and Resend credentials are optional; the default public deployment uses template drafts and has no email delivery. Set `RADAR_EVE_URL` to the production origin if enabling model drafts, and use that origin for `RADAR_PUBLIC_ORIGIN` if enabling digest subscriptions.
 
 ### Email accounts and invite access
@@ -54,6 +56,21 @@ Account sessions protect browser pages and most API routes. Existing seven-day b
 - **Eve and agent drafts:** Eve calls Claude Haiku 5.5 (`claude-haiku-5-5`) directly through Anthropic, not Vercel AI Gateway. Configure the server-side `ANTHROPIC_API_KEY` for local or deployed model turns; without it Eve reports a configuration error. Set a strong `RADAR_AGENT_SECRET` for client authentication. Web drafts remain deterministic templates unless you set `RADAR_MODEL_PROVIDER=anthropic`; set `RADAR_EVE_URL` when Eve is not reachable at port 3100. Model-powered draft requests send profile and listing text, not email addresses, to Anthropic. Provider outages or quota limits fall back to a labelled template.
 - **Premium delivery:** In the dashboard, opt in to the weekly newsletter and daily or weekly funding alerts. Topic and region defaults come from the saved profile. Both emails use newly journaled matching opportunities and include one-click unsubscribe. Preference changes start a new journal cursor and replace any queued mail for the old settings. Legacy confirmation and unsubscribe links still work, but the legacy scheduled sender has been retired.
 - **Delivery setup:** Vercel calls `/api/cron/premium-delivery` once daily at 14:00 UTC. Set a strong `CRON_SECRET` on Production before enabling delivery; Vercel supplies it as a Bearer token. Delivery also requires `RESEND_API_KEY`, a verified `RADAR_EMAIL_FROM`, `BETTER_AUTH_SECRET`, the canonical HTTPS origin, and Stripe billing. The queue defaults to 70 send attempts per UTC day, leaving up to 30 of Resend's 100 daily sends for sign-in and other mail. Override with `PREMIUM_DAILY_SEND_CAP` (an integer from 0 to 100; 0 pauses sends and invalid values use 70). The job stops on Resend rate limits. Retries use the same Resend idempotency key; ambiguous deliveries outside its retry window are marked uncertain rather than resent. Use `delivered@resend.dev` for manual send checks; automated tests never send mail.
+
+### Funding REST API v1
+
+The [OpenAPI contract](public/openapi-v1.yaml) is served at `/openapi-v1.yaml`, without sign-in. The versioned funding endpoints require a paid bearer credential: use an agency key for least-privilege access, or an existing paid key or valid MCP OAuth bearer for a paid account. Existing endpoints and MCP OAuth discovery are unchanged.
+
+| Endpoint | Agency key scope |
+| --- | --- |
+| `GET /api/v1/search`, `GET /api/v1/details/{id}` | `funding:read` |
+| `POST /api/v1/recommend` (includes the project check) | `funding:recommend` |
+| `POST /api/v1/report` | `funding:report` |
+| `GET /api/v1/updates` | `funding:updates` |
+
+A signed-in Pro or Premium account can `POST /api/v1/agency-keys` with, for example, `{"agency":"example-agency","name":"Grant search","scopes":["funding:read"]}`. Agency slugs are local to the owning account; they group integration keys, not users or billing accounts. Save the bearer when it is returned: only its hash is stored. `GET /api/v1/agency-keys` lists metadata and lifetime metered requests, including for revoked keys. `DELETE /api/v1/agency-keys/{id}` revokes a key. Keep bearer credentials server-side. A key cannot issue more keys or access account management.
+
+Send the key as `Authorization: Bearer <key>`, or set it as `STARTFUND_API_KEY` in the existing stdio MCP bridge. In MCP, the matching scopes authorize `search_funding`, `recommend`, `funding_report` and `get_funding_updates`, respectively. Requests share existing account quotas; each key's lifetime count includes requests admitted by the meter, not rejected requests.
 
 ### Agent updates API
 
@@ -105,11 +122,13 @@ Tune on the development split. The baseline is a small, curated benchmark, not a
 
 **Funding ranking:** New scans and recommendations use hybrid ranking, as do text searches in Explore, the API, and MCP. Browse without search keeps its existing listing order. Shares still snapshot the saved scan rather than reranking it. The baseline runs whenever the WASM index is missing, empty, or retrieval fails. For an immediate rollback, send `POST /api/admin/funding-ranking` with the operator bearer and JSON `{"mode":"baseline"}`; use `{"mode":"hybrid"}` to re-enable it. `GET` on the same endpoint reports the configured mode. The setting is stored in Turso and does not rewrite saved scans or shares.
 
-In an operator shell pointed at the intended database, run `npm run funding:vectors -- index-wasm` to index up to 250 changed documents; repeat until `pending` is zero. It reads the existing catalog, approved suggestions, active directory entries, and attributed factual evidence, never profiles, unapproved suggestions, or raw snapshots. The WASM index is separate from the original operator index, with an encoder identifier on every vector. Both are native 384-dimensional cosine indexes. Without Turso, operator vectors stay in a separate local libSQL file under `.radar/`. Use one indexing operator at a time.
+Run `npm run funding:vectors -- index-wasm` to index up to 250 changed documents from local SQLite; repeat until `pending` is zero. For a deliberate shared Turso run, supply the deployment's credentials and use `npm run funding:vectors -- index-wasm --production`. It reads the existing catalog, approved suggestions, active directory entries, and attributed factual evidence, never profiles, unapproved suggestions, or raw snapshots. The WASM index is separate from the original operator index, with an encoder identifier on every vector. Turso uses native 384-dimensional cosine indexes. Locally, WASM vectors are stored in the app SQLite database (`RADAR_DB_PATH`) and scored with exact cosine; native operator vectors stay in a separate local libSQL file under `.radar/`. Use one indexing operator at a time.
 
 The public WASM encoder runs pinned quantized MiniLM on CPU, one text at a time for both indexing and querying. Its first inference loads checksum-verified public model and runtime files. No profile or search text is sent to the asset hosts or persisted as an embedding. The old native operator remains optional: `npm ci --prefix scripts/funding-operator` enables `npm run funding:vectors -- index` and `RADAR_FUNDING_HYBRID=shadow npm run funding:vectors -- shadow profile.json`. Next.js and Eve do not import that package. Cited track-record links are not an outcome or reputation score.
 
 `npm run eval:funding:hybrid -- --wasm` builds an isolated WASM vector index and compares its ranking against the baseline on the Phase A corpus and corrected labels. It exits nonzero if the held-out promotion gate fails. Omitting `--wasm` runs the original operator benchmark.
+
+Track-record cards and funding reports use only cached, attributed factual evidence linked by program or funder ID. Award counts are sampled records, not program totals. Obligations and maximum contributions are cited separately from deployed capital. Unverified disbursements, investments and outcomes stay unknown. The [outcome data plan](docs/outcome-data-plan.md) requires at least three joined records, a mapped identifier, and a usable period for at least half the records; these cached sources lack the required deployment identifiers, so cards show insufficient evidence and no blended score. Existing share snapshots are not rewritten.
 
 Discovery discards known non-opportunity and stale records, keeps factual metadata with source links, and deduplicates against existing listings and suggestions by URL. The existing admin queue handles review; only an authoritative UKRI notice with explicit startup/SME eligibility, a future closing date, and an open status can auto-approve in this pilot. Historical portfolio/cohort records and normalized discovery observations do not enter ranking or reputation scoring automatically.
 

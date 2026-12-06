@@ -12,6 +12,7 @@ import { plans,type Plan } from "../lib/plans";
 import { ReportSummary } from "./report-summary";
 import { AgentAnalysis } from "./agent-analysis";
 import { ProjectCheckReport } from "./project-check-report";
+import { TrackRecordCard } from "./track-record-card";
 import { DeliveryPreferences } from "./delivery-preferences";
 import type { DeliverySettings } from "../lib/premium-preferences";
 import type { AnalysisBalance } from "../lib/analysis-allowance";
@@ -202,6 +203,7 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
        {m.amount&&<span>Award ceiling {money(m.amount,m)}</span>}{opportunityLocation(m)&&<span>{opportunityLocation(m)}</span>}<a href={m.url} target="_blank" rel="noreferrer">Source ↗</a>
       </div>{m.regionNote&&<small className="warning">{m.regionNote}</small>}{m.prerequisites?.length?<small className="warning"> {m.prerequisites.join(" · ")}</small>:null}
       {m.kind==="Perks"&&<p className="rowmeta">{m.eligibility}</p>}
+      {m.trackRecord&&<TrackRecordCard record={m.trackRecord}/>}
      </div><div className="score"><b>{m.score}%</b><span>FIT</span></div></li>)}</ul>
      {!resultCount&&<p className="empty">{filter==="VC"?"No investor matches for this profile. Product launches aren’t investor opportunities.":"No matches in this view. Try another category or edit your profile."}</p>}
      {!shownBundle&&!!radar.lockedCount&&<div className="explore-unlock"><div><strong>{radar.lockedCount} more {radar.lockedCount===1?"match":"matches"} in this scan</strong><p>Upgrade to see every match, its source, and why it fits.</p></div><Link className="secondary" href="/pricing">Compare plans</Link></div>}

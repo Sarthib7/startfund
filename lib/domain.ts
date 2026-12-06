@@ -59,7 +59,7 @@ export type Opportunity = {
   targetStages?:Exclude<Profile["stage"],"Not sure">[]; focusTopics?:string[];
   openSourceEligibility?:"direct"|"startup-dependent";
 };
-export type Match = Opportunity & { score: number; reason: string; regionNote?: string; matchedTerms?:string[]; localGovernmentGrant?: true };
+export type Match = Opportunity & { score: number; reason: string; regionNote?: string; matchedTerms?:string[]; localGovernmentGrant?: true; trackRecord?:import("./track-record").TrackRecord };
 export type Radar = { matches: Match[]; warnings: string[]; scannedAt: string; evidence?: Fact[]; scanId?:string; lockedCount?:number; projectCheck?:ProjectCheck };
 const minimumRadarScore = 30;
 const nonTopicalWords = new Set([
@@ -276,7 +276,10 @@ export function template(p: Profile, m: Match) {
 }
 
 export function shortlist(matches: Match[], limit = 14): Match[] {
-  matches = matches.filter(m => m.score >= minimumRadarScore);
+  return balancedShortlist(matches.filter(m => m.score >= minimumRadarScore),limit);
+}
+
+export function balancedShortlist(matches: Match[], limit = 14): Match[] {
   const local = matches.filter(m=>m.localGovernmentGrant).slice(0,2);
   const byKind = kinds.flatMap(kind => matches.filter(m => m.kind === kind).slice(0, 2));
   const selected = new Set([...new Set([...local,...byKind,...matches].map(m=>m.id))].slice(0, limit));

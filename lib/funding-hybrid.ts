@@ -1,4 +1,4 @@
-import {catalogWords,listingStatus,opportunityGeography,rank,type Opportunity,type Profile} from "./domain";
+import {balancedShortlist,catalogWords,listingStatus,opportunityGeography,rank,type Opportunity,type Profile} from "./domain";
 
 export const hybridWeights={version:"funding-hybrid-v1",lexical:0.65,semantic:0.35,minimumSemantic:0.16} as const;
 export const embeddingDimensions=384;
@@ -28,7 +28,7 @@ export async function hybridFunding(items:Opportunity[],profile:Profile,now:numb
  const allowed=items.filter(o=>eligibleFunding(o,profile,now));
  const semantic=await search(allowed);
  const query=new Set(catalogWords(profileFundingText(profile)));
- return rank(allowed,profile,now).flatMap(match=>{
+ const ranked=rank(allowed,profile,now).flatMap(match=>{
   const words=new Set(catalogWords(fundingText(match)));
   const overlap=[...query].filter(word=>word.length>2&&words.has(word)).length;
   const vector=Math.max(0,Math.min(1,semantic.get(match.id)??0));
@@ -39,5 +39,6 @@ export async function hybridFunding(items:Opportunity[],profile:Profile,now:numb
   const freshness=Date.parse(match.verifiedAt??match.postedAt??"");
   return [{match:{...match,score:fit},fit,track:track?.count??0,freshness:Number.isFinite(freshness)?Math.floor(freshness/day):0}];
  }).sort((a,b)=>b.fit-a.fit||b.track-a.track||b.freshness-a.freshness||a.match.id.localeCompare(b.match.id))
- .slice(0,14).map(({match})=>match);
+ .map(({match})=>match);
+ return balancedShortlist(ranked);
 }

@@ -2,6 +2,7 @@ import {createHash,randomUUID} from "node:crypto";
 import {db,type Statement} from "./database";
 import {discoveryCandidate,discoveryLinks,discoverySources,type DiscoverySource} from "./discovery-sources";
 import {evidenceObservationWrite,evidenceSourceWrite} from "./evidence-ingest";
+import {outcomeSources,refreshInternationalDeployments,type OutcomeSource} from "./international-deployments";
 import {CrawlDenied,publicCrawler,retryAt} from "./public-crawler";
 import {researchRights,researchSources,type ResearchSource} from "./research-sources";
 import {submitEvidenceCandidate} from "./suggestions";
@@ -104,6 +105,17 @@ export async function runKnownFundingCrawlers(){
  const names=Object.keys(researchSources) as ResearchSource[];
  const results=await Promise.allSettled(names.map(name=>crawlKnownSource(name)));
  report(names,results);
+}
+export function crawlFundingOutcomes(name:OutcomeSource,runtime?:Runtime){
+ const source=outcomeSources[name];
+ return crawl(source,source.budget,async(read,at,_watermark,run)=>{
+  await refreshInternationalDeployments(name,read,at,run);
+  return null;
+ },runtime);
+}
+export async function runFundingOutcomes(){
+ const names=Object.keys(outcomeSources) as OutcomeSource[];
+ report(names,await Promise.allSettled(names.map(name=>crawlFundingOutcomes(name))));
 }
 export async function runFundingDiscovery(){
  const results=await Promise.allSettled(discoverySources.map(source=>crawlDiscoverySource(source)));

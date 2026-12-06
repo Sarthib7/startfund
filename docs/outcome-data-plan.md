@@ -71,3 +71,18 @@ IRS: "Content on this website that was created or maintained by federal employee
 5. Requiring five scored peers may leave v1 with no percentile.
 6. One `fiscal_year` column compares unequal periods: the federal year ends September 30, foundation tax years vary.
 7. Lag is measured on the 2024 index only and is right-censored. Current-year lag is not verified.
+
+## Pilot import
+
+`RADAR_DB_PATH=/path/to/startfund.sqlite npx tsx scripts/funding-deployments.ts 2026-09-30` imports the pilot into an explicit local database, even if the shell inherited Turso credentials. The optional date sets the search cutoff; the default is today. For a deliberate production import, inject the deployment's `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` and run `npx tsx scripts/funding-deployments.ts --production 2026-09-30` (`--write-shared` remains an alias). Run one importer at a time; this is not scheduled.
+
+- USAspending pages grants and contracts separately. Agency, the NIH subagency, and explicit SBIR/STTR text are required. The search and start-date filters produce a sample, not a census; independent matches are limited to different agencies in the imported sample. Lifetime award outlays are from the separate `Total Outlays` field. They are grouped by award start fiscal year, not the year the cash moved, and zero or absent figures are not displayed. Obligations are separate.
+- The EIC Accelerator announcement, EXIST monitoring report, and UKRI's Innovate UK case study are reviewed published observations. Their proposed funding, approvals, and selected case outcomes are not pooled or treated as payouts or independent recipient joins. Existing portfolio and cohort evidence remains descriptive.
+- IRS Form 990-PF and Förderkatalog ingestion are not part of the pilot. Förderkatalog's `robots.txt` returned HTTP 403, so the German pilot uses official EXIST monitoring instead.
+
+## Scheduled CORDIS and UKRI samples
+
+- CORDIS: the first three distinct project cards on the official Horizon Europe framework page and three reviewed EIC Accelerator grant agreements. Match the grant ID and Horizon framework breadcrumb on each fact sheet; EIC must also have the exact `HORIZON-EIC-ACC` scheme. CORDIS blocks automated search and bulk paths in robots.txt; the public SPARQL page advertises a maintenance outage. The EIC list is curated: daily checks update these three records, not the list itself.
+- UKRI Gateway to Research: sample up to three distinct funding records from the Innovate UK organisation's first project page. Require the Innovate UK lead label and the stable Innovate UK organisation ID on the award's sole funder link. This maps to the Innovate UK programme card, not to an individual competition. Both sources are bounded samples, not complete or representative totals.
+- CORDIS's maximum EU contribution and UKRI's award value are commitments, not payments. Do not infer outcomes, recipient joins, or capital paid from them. Use calendar start years and retain missing dates and amounts as unknown. Official individual award evidence has grade 1.0; compare the award amount input only within the same currency, without conversion. The existing minimum of three joined records and at least half with dates still applies. The score measures evidence, not programme success.
+- The existing 05:48 UTC Eve funder scan refreshes both samples with the host lease, robots check, 1 MiB per-response cap, pacing, and 429 backoff. Up to 13 additional requests total per run (including robots.txt); no separate cron or paid service. Successful refreshes replace the source rollups and preserve the immutable observations. Source failures leave existing rollups in place. The federal operator import is still manual.

@@ -21,5 +21,5 @@ export async function POST(request:Request) {
   if(value.action==="analyze_company")return Response.json(await analyzeCompany(value.company));
   if(value.action==="recommend")return Response.json(visibleRadar(await completedRadar(value.profile,identity.actor),identity.plan,value.profile));
   return Response.json(await builderBundle(value.profile));
- });
+ },value.action==="recommend"?{scope:"funding:recommend"}:{});
 }
