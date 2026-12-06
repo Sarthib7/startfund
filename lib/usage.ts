@@ -143,6 +143,15 @@ export async function meterUsage(identity:Identity,action:Action,endpoint:string
  action,day,actor,action,daily,day,ip,action,plan,networkLimit,action,day,day,globalCap(),
  recipient??null,...recipientRange,recipientDailyLimit);
  if(entry)return {allowed:true};
+ return deniedUsage(store,identity,action,endpoint,now,recipient);
+}
+
+async function deniedUsage(store:Awaited<ReturnType<typeof db>>,identity:Identity,action:Action,endpoint:string,now:number,recipient?:string):Promise<Decision>{
+ const {ip,plan}=identity;
+ const actor=action==="catalog"&&identity.cookie?"network:"+ip:identity.actor;
+ const day=firstOfDay(now),minute=Math.floor(now/burstMs)*burstMs;
+ const daily=action==="catalog"?0:plans[plan][action],networkLimit=daily*2;
+ const recipientRange=[day,recipient?recipient+".":null,recipient?recipient+"/":null] as const;
  let bucket:Bucket="burst";
  if(action!=="catalog"){
   const [counts]=await store.all(`SELECT
@@ -159,6 +168,36 @@ export async function meterUsage(identity:Identity,action:Action,endpoint:string
  return {allowed:false,bucket,retryAfter:Math.max(1,Math.ceil(((bucket==="burst"?minute+burstMs:day+dayMs)-now)/1000))};
 }
 
+async function meterDraftWithScan(identity:Identity,endpoint:string,now=Date.now()){
+ const store=await db(),{actor,ip,plan}=identity;
+ const day=firstOfDay(now),minute=Math.floor(now/burstMs)*burstMs;
+ await pruneUsage(day,store);
+ const limits=`WITH actions(action,daily,burst) AS (VALUES ('scan',?,?),('draft',?,?)),
+ eligible AS MATERIALIZED (
+  SELECT action FROM actions
+  WHERE coalesce((SELECT runs FROM usage_bursts b WHERE b.minute=? AND b.ip=? AND b.action=actions.action),0)<burst
+    AND (SELECT coalesce(sum(runs),0) FROM usage_daily d WHERE d.day=? AND d.actor=? AND d.action=actions.action)<daily
+    AND coalesce((SELECT runs FROM usage_network n WHERE n.day=? AND n.ip=? AND n.plan=? AND n.action=actions.action),0)<daily*2
+ )`;
+ const args=[plans[plan].scan,burst.scan,plans[plan].draft,burst.draft,minute,ip,day,actor,day,ip,plan] as const;
+ const rows=await store.all(`${limits},
+ chargeable AS MATERIALIZED (
+  SELECT action FROM eligible WHERE (SELECT count(*) FROM eligible)=2 AND (${globalRuns})<=?
+ )
+ INSERT INTO usage_daily (day,actor,action,endpoint,runs,ip,minute,plan)
+ SELECT ?,?,action,?,1,?,?,? FROM chargeable WHERE true
+ ON CONFLICT(day,actor,action,endpoint) DO UPDATE
+ SET runs=usage_daily.runs+1,ip=excluded.ip,minute=excluded.minute,plan=excluded.plan
+ RETURNING action`,...args,day,day,globalCap()-2,day,actor,endpoint,ip,minute,plan);
+ if(rows.length)return;
+ const available=await store.all(`${limits} SELECT action FROM eligible`,...args);
+ const action=available.some(row=>row.action==="scan")&&!available.some(row=>row.action==="draft")?"draft":"scan";
+ const decision=available.length===2
+  ?{allowed:false as const,bucket:"global" as const,retryAfter:Math.ceil((day+dayMs-now)/1000)}
+  :await deniedUsage(store,identity,action,endpoint,now);
+ return !decision.allowed?usageError(action,plan,decision):undefined;
+}
+
 export function usageError(action:Action,plan:keyof typeof plans,decision:Extract<Decision,{allowed:false}>){
  const {bucket,retryAfter}=decision;
  const wait=bucket==="burst"?`${retryAfter} s`:`${Math.ceil(retryAfter/3600)} h`;
@@ -169,16 +208,24 @@ export function usageError(action:Action,plan:keyof typeof plans,decision:Extrac
  });
 }
 
-export async function withUsage(request:Request,action:Action,endpoint:string,handler:(identity:Identity)=>Promise<Response>,
- options:{proOnly?:boolean;accountOnly?:boolean;bearerOnly?:boolean;scope?:AgencyScope}={}){
+export async function withUsage(request:Request,action:Action|"deferred-draft",endpoint:string,handler:(identity:Identity,charge:(action:Action|"draft-with-scan")=>Promise<Response|undefined>)=>Promise<Response>,
+ options:{proOnly?:boolean;accountOnly?:boolean;bearerOnly?:boolean;scope?:AgencyScope;recover?:(identity:Identity)=>Promise<Response|undefined>}={}){
  const identity=await usageIdentity(request,undefined,{bearerOnly:options.bearerOnly,acceptAgency:true});
  if(!identity)return Response.json({error:"Invalid API key."},{status:401});
  if(identity.agencyKey&&(!options.scope||!identity.agencyKey.scopes.includes(options.scope)))
   return Response.json({error:"API key does not grant the required scope."},{status:403});
  if(options.accountOnly&&!identity.accountId)return Response.json({error:"Sign in to continue."},{status:401});
  if(options.proOnly&&identity.plan==="Free")return Response.json({error:"Pro or Premium API access required."},{status:403});
- const decision=await meterUsage(identity,action,request.headers.get("x-startfund-client")==="mcp"?"mcp:"+endpoint:endpoint);
- const response=!decision.allowed?usageError(action,identity.plan,decision):await handler(identity);
+ let response=await options.recover?.(identity);
+ if(!response){
+  const label=request.headers.get("x-startfund-client")==="mcp"?"mcp:"+endpoint:endpoint;
+  const charge=async (action:Action|"draft-with-scan")=>{
+   if(action==="draft-with-scan")return meterDraftWithScan(identity,label);
+   const decision=await meterUsage(identity,action,label);
+   if(!decision.allowed)return usageError(action,identity.plan,decision);
+  };
+  response=(action==="deferred-draft"?undefined:await charge(action))??await handler(identity,charge);
+ }
  if(identity.cookie)response.headers.append("Set-Cookie",identity.cookie);
  return response;
 }

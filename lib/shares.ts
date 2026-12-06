@@ -1,9 +1,10 @@
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { db } from "./database";
 import type { Profile, Radar } from "./domain";
 import { freeVisibleOpportunities,type Plan } from "./plans";
 import { visibleProjectCheck } from "./project-check";
 import { withTrackRecords } from "./track-record";
+import { usageSecret } from "./usage";
 
 export function publicSnapshot(profile:Profile, radar:Radar,plan:Plan="Free"){
  const check=radar.projectCheck;
@@ -21,13 +22,24 @@ export function publicSnapshot(profile:Profile, radar:Radar,plan:Plan="Free"){
  };
 }
 type PublicSnapshot=ReturnType<typeof publicSnapshot>;
-export async function createShare(profile:Profile, radar:Radar,plan:Plan="Free"){
- const id=randomBytes(24).toString("base64url");
+const shareRetryWindowMs=5*60_000;
+export async function reportShareIds(profile:Profile,{actor,cookie}:{actor:string;cookie?:string},requestId?:string,now=Date.now()){
+ if(!requestId&&actor.startsWith("visitor:")&&cookie)return [];
+ const secret=await usageSecret();
+ const id=(payload:unknown)=>createHmac("sha256",secret).update(JSON.stringify(payload)).digest().subarray(0,24).toString("base64url");
+ if(requestId)return [id(["share_report",actor.startsWith("visitor:")?"visitor":actor,requestId.toLowerCase(),profile])];
+ const normalized={...profile,needs:[...new Set(profile.needs)].sort()};
+ const bucket=Math.floor(now/shareRetryWindowMs);
+ return [bucket,bucket-1].map(window=>id(["share_report_retry",actor,window,normalized]));
+}
+export async function createShare(profile:Profile, radar:Radar,plan:Plan="Free",stableId?:string){
+ const id=stableId??randomBytes(24).toString("base64url");
  const limit=plan==="Free"?Math.min(8,freeVisibleOpportunities()):8;
  const matches=radar.matches.slice();
  const missing=matches.slice(0,limit).flatMap(({id,programId,trackRecord},index)=>!trackRecord?[{id,programId,index}]:[]);
  for(const {index,trackRecord} of await withTrackRecords(missing))matches[index]={...matches[index],trackRecord};
- await (await db()).run("INSERT INTO shared_scans VALUES (?,?)",id,JSON.stringify(publicSnapshot(profile,{...radar,matches},plan)));
+ const insert="INSERT INTO shared_scans VALUES (?,?)";
+ await (await db()).run(stableId?insert+" ON CONFLICT(id) DO NOTHING":insert,id,JSON.stringify(publicSnapshot(profile,{...radar,matches},plan)));
  return id;
 }
 export async function getShare(id:string){

@@ -13,6 +13,39 @@ const reportSpec={name:"funding_report",description:"Return a funding report for
 const accountStateSpec={name:"get_account_state",description:"Read the signed-in account's plan, subscription status, analysis balance, and usage limits. Requires a browser-backed OAuth access token. Operator API keys are not account identities. Read-only and returns no secrets.",inputSchema:{
  type:"object",properties:{},additionalProperties:false
 }};
+const draftSpec={name:"draft_outreach",description:"Draft outreach for one ranked listing: why it fits, a subject line, and a body. Pass the same confirmed profile used for recommend and the id of a listing from its matches. The scan behind the draft is the same coalesced scan recommend uses, so call recommend first and pick an id. Uses the caller's draft quota and uses scan quota if it must run a new scan. The draft is a template unless the caller is a non-Free signed-in account and the agent is configured.",inputSchema:{
+ type:"object",properties:{profile,id:{type:"string",minLength:1,maxLength:160}},required:["profile","id"],additionalProperties:false
+}};
+const shareSpec={name:"share_report",description:"Create a public read-only report snapshot for a confirmed profile and return its path. The snapshot includes the company name, sector, region, stage and source-linked top matches, but not email or profile notes. Anyone with the URL can view it. Uses the caller's scan quota. If the response is lost or times out, retry promptly with the same profile and credentials (or the same anonymous visitor cookie) to recover a saved link without charging again. Anonymous callers without a visitor cookie need a requestId for recovery. Optionally pass a new random UUID v4 requestId to make a distinct share or recover it beyond the short retry window; reuse that ID with the same profile when retrying.",inputSchema:{
+ type:"object",properties:{profile,requestId:{type:"string",format:"uuid"}},required:["profile"],additionalProperties:false
+}};
+const suggestionSpec={name:"suggest_opportunity",description:"Suggest a funding opportunity for operator review. Only approved records feed the catalog and ranking, so a successful call means the suggestion is pending, not listed. url must be the official HTTPS page without credentials. deadline is an ISO date or an empty string. amount is null when unknown. email is optional contact for the operator and is never echoed back.",inputSchema:{
+ type:"object",properties:{
+  type:{enum:["Accelerator","VC","Grant","Other"]},
+  name:{type:"string",minLength:1,maxLength:120},
+  url:{type:"string",maxLength:500,pattern:"^https://"},
+  region:{enum:["Global","US","EU","DE","UK"]},
+  deadline:{type:"string",pattern:"^\\d{4}-\\d{2}-\\d{2}$|^$"},
+  amount:{type:["number","null"],exclusiveMinimum:0,maximum:1000000000000},
+  currency:{enum:["USD","EUR","GBP","INR","AUD","SGD"]},
+  description:{type:"string",minLength:1,maxLength:600},
+  email:{type:"string",maxLength:254},
+ },required:["type","name","url","region","deadline","amount","currency","description"],additionalProperties:false
+}};
+const deliverySpec={name:"update_delivery_preferences",description:"Set the signed-in account's newsletter and funding alert preferences. Requires a Premium account reached through a browser-backed OAuth access token; other callers receive a 403. Set weeklyDigest and alertFrequency to off values to unsubscribe from everything. Returns the saved preferences. Delivery itself needs operator mail configuration; a saved preference is not a delivery guarantee.",inputSchema:{
+ type:"object",properties:{
+  weeklyDigest:{type:"boolean"},
+  alertFrequency:{enum:["off","daily","weekly"]},
+  topics:{type:"array",items:{type:"string",minLength:1,maxLength:80},maxItems:10},
+  regions:{type:"array",items:{enum:["US","DE","UK","EU","Other"]},maxItems:5},
+ },required:["weeklyDigest","alertFrequency","topics","regions"],additionalProperties:false
+}};
+// Write tools whose upstream is not the assistant action dispatch. The body
+// mapper shapes the upstream JSON; everything else posts {...args,action}.
+const postOverrides={
+ [suggestionSpec.name]:{path:"/api/suggestions",body:args=>args},
+ [deliverySpec.name]:{path:"/api/digest",body:args=>({action:"preferences",preferences:args})},
+};
 // Operator-only tools. The remote gate accepts the admin bearer from
 // MCP_ADMIN_TOKEN and forwards it upstream, where the admin routes check it.
 // Public callers neither see nor invoke these tools.
@@ -33,6 +66,10 @@ export const publicSpecs=[spec,
  reportSpec,
  accountStateSpec,
  updateSpec,
+ draftSpec,
+ shareSpec,
+ suggestionSpec,
+ deliverySpec,
 ];
 export const specs=[...publicSpecs,...adminSpecs];
 const visibleSpecs=config=>config?.admin?specs:publicSpecs;
@@ -88,8 +125,9 @@ export async function respond(message,config){
    const args=message.params.arguments??{};
    if(adminSpecs.some(tool=>tool.name===name))return result(await adminCall(name,args,config));
    const catalog=name===spec.name, updates=name===updateSpec.name, report=name===reportSpec.name, account=name===accountStateSpec.name;
+   const override=postOverrides[name];
    try{
-    const target=new URL(account?"/api/account/state":report?"/api/report":updates?"/api/agent/updates":catalog?"/api/catalog":"/api/assistant",config.url);
+    const target=new URL(account?"/api/account/state":report?"/api/report":updates?"/api/agent/updates":catalog?"/api/catalog":override?.path??"/api/assistant",config.url);
     if(catalog)for(const k of ["q","source","limit"])if(args[k]!==undefined)target.searchParams.set(k,String(args[k]));
     if(updates)for(const k of ["cursor","limit","type"])if(args[k]!==undefined)target.searchParams.set(k,String(args[k]));
     const headers={"x-startfund-client":"mcp"};
@@ -98,7 +136,7 @@ export async function respond(message,config){
     if(cookie)headers.cookie=cookie;
     if(!catalog&&!updates&&!account)headers["content-type"]="application/json";
     const r=await (config.fetchImpl??fetch)(target,{signal:AbortSignal.timeout(30000),headers,
-     ...(catalog||updates||account?{}:{method:"POST",body:JSON.stringify(report?args:{...args,action:name})})});
+     ...(catalog||updates||account?{}:{method:"POST",body:JSON.stringify(report?args:override?override.body(args):{...args,action:name})})});
     const setCookie=r.headers.getSetCookie().find(value=>value.startsWith("startfund-visitor="))?.split(";")[0];
     if(setCookie&&config.visitorCookieRef)config.visitorCookieRef.value=setCookie;
     if(!r.ok){

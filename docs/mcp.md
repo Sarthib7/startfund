@@ -1,6 +1,6 @@
 # Startfund MCP: client and auth guide
 
-Startfund exposes seven public MCP tools and three operator-only tools over two transports. The stdio bridge runs in a local checkout. The remote HTTP server runs in a Railway container behind the app gateway. The public entrypoint is the app domain, and it is protected by OAuth.
+Startfund exposes eleven public MCP tools and three operator-only tools over two transports. The stdio bridge runs in a local checkout. The remote HTTP server runs in a Railway container behind the app gateway. The public entrypoint is the app domain, and it is protected by OAuth.
 
 Written against `origin/main` at `bef4245` on 2026-12-02. Every repo claim cites `path:line`. Line references were re-checked against that commit on 2026-12-02. Behavior marked VERIFIED was recorded in this checkout on 2026-12-02; the MCP protocol, auth, and OAuth test subset was re-run for this correction (25 pass, 0 fail). Deployment facts are marked REPORTED or UNVERIFIED.
 
@@ -8,23 +8,27 @@ The remote endpoint is published at the app domain: `https://startfund.ironvale.
 
 ## Tools
 
-The server advertises seven public tools (`scripts/mcp-protocol.mjs:13-19`, confirmed by `tests/mcp-protocol.test.ts:64`).
+The server advertises eleven public tools (`scripts/mcp-protocol.mjs:62-73`, confirmed by `tests/mcp-protocol.test.ts:63-67`). The first seven are read tools; `draft_outreach`, `share_report`, `suggest_opportunity`, and `update_delivery_preferences` are write tools added after the `bef4245` revision of this guide.
 
 | Tool | Use it for | Upstream call |
 | --- | --- | --- |
-| `search_funding` | Search the funding catalog, evidence, and news or filing signals. Filters: `q`, `source`, `limit`. | `GET /api/catalog` (`scripts/mcp-protocol.mjs:39-40`) |
-| `analyze_company` | Infer a draft profile from a public company website. | `POST /api/assistant` with `action: "analyze_company"` (`scripts/mcp-protocol.mjs:39`, `scripts/mcp-protocol.mjs:48`) |
+| `search_funding` | Search the funding catalog, evidence, and news or filing signals. Filters: `q`, `source`, `limit`. | `GET /api/catalog` (`scripts/mcp-protocol.mjs:130-131`) |
+| `analyze_company` | Infer a draft profile from a public company website. | `POST /api/assistant` with `action: "analyze_company"` (`scripts/mcp-protocol.mjs:130`, `scripts/mcp-protocol.mjs:139`) |
 | `recommend` | Rank funding opportunities and return a project funding check. | `POST /api/assistant` with `action: "recommend"` |
 | `builder_bundle` | Find official free tiers and startup credits. | `POST /api/assistant` with `action: "builder_bundle"` |
-| `funding_report` | Return the cited funding report for a confirmed profile. | `POST /api/report` (`scripts/mcp-protocol.mjs:39`, `scripts/mcp-protocol.mjs:48`) |
+| `funding_report` | Return the cited funding report for a confirmed profile. | `POST /api/report` (`scripts/mcp-protocol.mjs:130`, `scripts/mcp-protocol.mjs:139`) |
 | `get_account_state` | Read the signed-in account plan, subscription status, analysis balance, and limits. | `GET /api/account/state` |
-| `get_funding_updates` | Read the Pro funding update journal, cursor paged. | `GET /api/agent/updates` (`scripts/mcp-protocol.mjs:39-41`) |
+| `get_funding_updates` | Read the Pro funding update journal, cursor paged. | `GET /api/agent/updates` (`scripts/mcp-protocol.mjs:130`, `scripts/mcp-protocol.mjs:132`) |
+| `draft_outreach` | Draft outreach for one ranked listing id from a recommend scan. Meters the draft quota and uses scan quota if it must run a new scan. | `POST /api/assistant` with `action: "draft_outreach"` |
+| `share_report` | Publish a read-only report snapshot and return its `/s/` path. If a response times out or is lost, retry with the same profile and credentials (or the same anonymous visitor cookie) within five minutes. A saved share returns the same link without using another scan. For recovery without a visitor cookie, recovery outside the short window, or a distinct snapshot, pass a new UUID v4 `requestId` on creation and reuse it on retry. | `POST /api/assistant` with `action: "share_report"` |
+| `suggest_opportunity` | Submit an opportunity for operator review; pending means not yet listed. | `POST /api/suggestions` (`scripts/mcp-protocol.mjs:45-48`) |
+| `update_delivery_preferences` | Set newsletter and alert preferences for a Premium OAuth account. | `POST /api/digest` with `action: "preferences"` (`scripts/mcp-protocol.mjs:45-48`) |
 
-For the question "what funding fits this project", call `recommend` with a confirmed profile. It ranks opportunities and returns a project funding check (`scripts/mcp-protocol.mjs:15`). If you need the cited report with published amounts, per-currency ranges, totals, and sources, call `funding_report` next (`scripts/mcp-protocol.mjs:10`). If you only have a company URL, call `analyze_company` first. `get_funding_updates` requires a Pro bearer credential (`scripts/mcp-protocol.mjs:4`).
+For the question "what funding fits this project", call `recommend` with a confirmed profile. It ranks opportunities and returns a project funding check (`scripts/mcp-protocol.mjs:15`). If you need the cited report with published amounts, per-currency ranges, totals, and sources, call `funding_report` next (`scripts/mcp-protocol.mjs:10`). If you only have a company URL, call `analyze_company` first. `get_funding_updates` requires a Pro bearer credential (`scripts/mcp-protocol.mjs:4`). To act on a match, call `draft_outreach` with the same profile and the listing id, or publish a snapshot with `share_report`. `update_delivery_preferences` writes only for a Premium account reached through an OAuth access token; API keys and billing keys have no account identity and receive a 403 (`app/api/digest/route.ts:43-49`).
 
-The tool schemas are the `inputSchema` values returned by `tools/list` (`scripts/mcp-protocol.mjs:27-34`). A successful tool call puts the upstream JSON in `result.content[0].text` as a string (`scripts/mcp-protocol.mjs:80`). A failed tool call returns HTTP 200 with `result.isError: true` and the error text in `result.content[0].text` (`scripts/mcp-protocol.mjs:105`).
+The tool schemas are the `inputSchema` values returned by `tools/list` (`scripts/mcp-protocol.mjs:62-73`). A successful tool call puts the upstream JSON in `result.content[0].text` as a string (`scripts/mcp-protocol.mjs:146`). A failed tool call returns HTTP 200 with `result.isError: true` and the error text in `result.content[0].text` (`scripts/mcp-protocol.mjs:147`).
 
-The server has ten tools in total: the seven public ones above, and three that only an operator can use. The remote HTTP server returns only the tools the authenticated caller may use. Public remote callers receive seven tools. Admin remote callers receive all ten. The local stdio bridge lists all ten because it is a single-user local process; the upstream admin routes still enforce the operator credential.
+The server has fourteen tools in total: the eleven public ones above, and three that only an operator can use. The remote HTTP server returns only the tools the authenticated caller may use. Public remote callers receive eleven tools. Admin remote callers receive all fourteen. The local stdio bridge lists all fourteen because it is a single-user local process; the upstream admin routes still enforce the operator credential.
 
 | Operator-only tool | What it does | Upstream call |
 | --- | --- | --- |
@@ -32,9 +36,9 @@ The server has ten tools in total: the seven public ones above, and three that o
 | `admin_list_applications` | Read the waitlist with each entry's applied flag | `GET /api/admin/waitlist` |
 | `admin_whitelist_candidate` | Invite one candidate and email the code when mail is configured | `POST /api/admin/whitelist` |
 
-They require the admin bearer from `MCP_ADMIN_TOKEN`, which the remote server forwards upstream (`scripts/mcp-protocol.mjs:85`). A normal remote user token cannot see or invoke them at the remote MCP boundary. The local stdio bridge lists them, but the upstream admin route rejects a non-admin key. Setup and call examples are in [docs/admin-via-mcp.md](admin-via-mcp.md).
+They require the admin bearer from `MCP_ADMIN_TOKEN`, which the remote server forwards upstream (`scripts/mcp-protocol.mjs:84-89`). A normal remote user token cannot see or invoke them at the remote MCP boundary. The local stdio bridge lists them, but the upstream admin route rejects a non-admin key. Setup and call examples are in [docs/admin-via-mcp.md](admin-via-mcp.md).
 
-`HANDOFF.md:17` still says five tools. That predates `funding_report`, `get_account_state`, and the operator tools. `README.md` is current.
+`HANDOFF.md:17` still says five tools. That predates `funding_report`, `get_account_state`, the write tools, and the operator tools. `README.md` is current.
 
 ## Connect over stdio
 
@@ -333,7 +337,7 @@ Checks, all VERIFIED against the local adapter:
 
 ```sh
 curl -s http://127.0.0.1:8080/health
-# {"ok":true,"tools":["search_funding","analyze_company","recommend","builder_bundle","funding_report","get_account_state","get_funding_updates","admin_create_invites","admin_list_applications","admin_whitelist_candidate"],"upstream":"http://127.0.0.1:3100","hasKey":false,"auth":"open","adminAuth":false,"upstreamAuth":"service-key"}
+# {"ok":true,"tools":["search_funding","analyze_company","recommend","builder_bundle","funding_report","get_account_state","get_funding_updates","draft_outreach","share_report","suggest_opportunity","update_delivery_preferences","admin_create_invites","admin_list_applications","admin_whitelist_candidate"],"upstream":"http://127.0.0.1:3100","hasKey":false,"auth":"open","adminAuth":false,"upstreamAuth":"service-key"}
 
 curl -s http://127.0.0.1:8080/.well-known/oauth-protected-resource
 # {"resource":"http://127.0.0.1:8080/mcp","authorization_servers":[],"bearer_methods_supported":["header"],"scopes_supported":["mcp:tools"]}
@@ -391,6 +395,6 @@ Production facts, kept separate from repo facts:
 
 - REPORTED: the remote MCP server runs on Railway in project `startfund-mcp`, service `mcp`. The project and service names are not recorded in the repo, so this was not re-checked.
 - The gateway default upstream is that Railway container (`app/mcp/route.ts:6`). That is the repo-level record of the host.
-- UNVERIFIED: the live commit, the current Railway environment variables, and the deployed tool count. The repo defines seven public tools and three operator tools (`scripts/mcp-protocol.mjs:13-19`) and the variables the code reads (`mcp-server/server.mjs:6-12`); a deployment can set them differently.
+- UNVERIFIED: the live commit, the current Railway environment variables, and the deployed tool count. The repo defines eleven public tools and three operator tools (`scripts/mcp-protocol.mjs:62-73`) and the variables the code reads (`mcp-server/server.mjs:6-12`); a deployment can set them differently.
 
 The deployed endpoint is `https://startfund.ironvale.llc/mcp`, published in `app/.well-known/_lib/discovery.ts:8` and in the discovery documents. The same URL is the fallback resource URL at `lib/mcp-oauth-options.ts:8`, and the gateway default upstream is the Railway container (`app/mcp/route.ts:6`). The Railway host still appears as a test fixture at `tests/oauth-as.test.ts:9`.
