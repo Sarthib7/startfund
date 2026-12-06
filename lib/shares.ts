@@ -23,14 +23,14 @@ export function publicSnapshot(profile:Profile, radar:Radar,plan:Plan="Free"){
 }
 type PublicSnapshot=ReturnType<typeof publicSnapshot>;
 const shareRetryWindowMs=5*60_000;
-export async function reportShareIds(profile:Profile,{plan,actor,cookie}:{plan:Plan;actor:string;cookie?:string},requestId?:string,now=Date.now()){
+export async function reportShareIds(profile:Profile,{actor,cookie}:{actor:string;cookie?:string},requestId?:string,now=Date.now()){
  if(!requestId&&actor.startsWith("visitor:")&&cookie)return [];
  const secret=await usageSecret();
  const id=(payload:unknown)=>createHmac("sha256",secret).update(JSON.stringify(payload)).digest().subarray(0,24).toString("base64url");
- if(requestId)return [id(["share_report",actor.startsWith("visitor:")?"visitor":actor,plan,requestId.toLowerCase(),profile])];
+ if(requestId)return [id(["share_report",actor.startsWith("visitor:")?"visitor":actor,requestId.toLowerCase(),profile])];
  const normalized={...profile,needs:[...new Set(profile.needs)].sort()};
  const bucket=Math.floor(now/shareRetryWindowMs);
- return [bucket,bucket-1].map(window=>id(["share_report_retry",actor,plan,window,normalized]));
+ return [bucket,bucket-1].map(window=>id(["share_report_retry",actor,window,normalized]));
 }
 export async function createShare(profile:Profile, radar:Radar,plan:Plan="Free",stableId?:string){
  const id=stableId??randomBytes(24).toString("base64url");

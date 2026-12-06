@@ -101,7 +101,8 @@ test("assistant draft_outreach and share_report run offline against fixture cata
  const requestId=randomUUID();
  const call={jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"share_report",arguments:{profile,requestId}}};
  let lostPath:string|undefined;
- const config={url:origin,visitorCookieRef:{value:undefined},fetchImpl:async(url:URL,init:RequestInit)=>{
+ const visitorCookieRef:{value?:string}={};
+ const config={url:origin,visitorCookieRef,fetchImpl:async(url:URL,init:RequestInit)=>{
   const share=await assistant(new Request(url,init));
   if(lostPath)return share;
   assert.equal(share.status,201);
@@ -179,6 +180,37 @@ async function session(email:string,premium:boolean){
  }
  return {id:user.id,cookie};
 }
+
+test("changing plan preserves an account's share links without changing snapshot visibility",async t=>{
+ t.mock.method(globalThis,"fetch",()=>{throw new Error("Offline test");});
+ const email="changing-plan@example.test";
+ const user=await session(email,false);
+ const send=(requestId?:string)=>assistant(request("/api/assistant",{cookie:user.cookie,body:{action:"share_report",profile,requestId}}));
+ const store=await db();
+ const requestId=randomUUID();
+ const original=await send(requestId);
+ assert.equal(original.status,201);
+ const {path}=await original.json();
+ const snapshot=await getShare(path.slice(3));
+ assert.ok(snapshot);
+ const implicit=await send();
+ assert.equal(implicit.status,201);
+ const implicitPath=(await implicit.json()).path;
+ assert.notEqual(implicitPath,path);
+ assert.equal((await usageIdentity(request("/api/assistant",{cookie:user.cookie})))?.plan,"Free");
+ await rememberBillingCustomer("test",user.id,"cus_"+email);
+ await recordBillingEvent("test","evt_"+email,1,"cus_"+email,"sub_"+email,"active","Premium");
+ assert.equal((await usageIdentity(request("/api/assistant",{cookie:user.cookie})))?.plan,"Premium");
+ const retry=await send(requestId);
+ assert.equal(retry.status,200);
+ assert.equal((await retry.json()).path,path);
+ const implicitRetry=await send();
+ assert.equal(implicitRetry.status,200);
+ assert.equal((await implicitRetry.json()).path,implicitPath);
+ assert.deepEqual(await getShare(path.slice(3)),snapshot);
+ const [usage]=await store.all("SELECT sum(runs) AS total FROM usage_daily WHERE actor=? AND endpoint='assistant:share_report'","account:"+user.id);
+ assert.equal(usage.total,2);
+});
 
 test("delivery preferences accept a Premium OAuth bearer and reject other credentials",async()=>{
  const instance=await accountAuth();
