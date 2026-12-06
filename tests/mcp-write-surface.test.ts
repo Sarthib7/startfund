@@ -128,7 +128,10 @@ test("assistant draft_outreach and share_report run offline against fixture cata
 
  const legacyCall={...call,params:{name:"share_report",arguments:{profile}}};
  lostPath=undefined;
- config.visitorCookieRef.value=undefined;
+ const legacyVisitor=await usageIdentity(request("/api/assistant"));
+ assert.ok(legacyVisitor?.cookie);
+ const legacyCookie=legacyVisitor.cookie.split(";")[0];
+ config.visitorCookieRef.value=legacyCookie;
  assert.equal((await respond(legacyCall,config)).result.isError,true);
  const legacyPath=lostPath;
  assert.ok(legacyPath);
@@ -140,6 +143,16 @@ test("assistant draft_outreach and share_report run offline against fixture cata
  assert.equal(JSON.parse(legacyResult.result.content[0].text).path,legacyPath,"a retry can cross the window boundary");
  const [recoveredUsage]=await store.all("SELECT sum(runs) AS total FROM usage_daily WHERE endpoint='mcp:assistant:share_report'");
  assert.equal(recoveredUsage.total,2,"recovering either share did not charge again");
+ const sendLegacy=(cookie?:string)=>assistant(request("/api/assistant",{cookie,body:{action:"share_report",profile}}));
+ const stranger=await sendLegacy();
+ assert.equal(stranger.status,201);
+ const strangerPath=(await stranger.json()).path;
+ assert.notEqual(strangerPath,legacyPath,"a request without a visitor cookie cannot recover a link");
+ const strangerCookie=stranger.headers.get("set-cookie")?.split(";")[0];
+ assert.ok(strangerCookie);
+ const strangerRetry=await sendLegacy(strangerCookie);
+ assert.equal(strangerRetry.status,201);
+ assert.notEqual((await strangerRetry.json()).path,legacyPath,"another visitor on the same network cannot recover the link");
  frozen+=5*60_000;
  const expiredResult=await respond(legacyCall,config);
  assert.equal(expiredResult.result.isError,undefined);
