@@ -276,7 +276,10 @@ export function template(p: Profile, m: Match) {
 }
 
 export function shortlist(matches: Match[], limit = 14): Match[] {
-  matches = matches.filter(m => m.score >= minimumRadarScore);
+  return balancedShortlist(matches.filter(m => m.score >= minimumRadarScore),limit);
+}
+
+export function balancedShortlist(matches: Match[], limit = 14): Match[] {
   const local = matches.filter(m=>m.localGovernmentGrant).slice(0,2);
   const byKind = kinds.flatMap(kind => matches.filter(m => m.kind === kind).slice(0, 2));
   const selected = new Set([...new Set([...local,...byKind,...matches].map(m=>m.id))].slice(0, limit));

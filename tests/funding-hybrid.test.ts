@@ -62,6 +62,41 @@ test("the vector corpus uses the exact closing time and subdivision from a dupli
  assert.equal(eligibleFunding(items[0],scotland,close),false);
 });
 
+test("source-filtered search scores UK Find a Grant copies with their canonical vectors",async()=>{
+ const direct:Opportunity={...grant,id:"innovate-uk-heat",title:"Low-carbon manufacturing",source:"Innovate UK",region:"UK",
+  url:"https://example.com/competition",description:"Industrial heat pumps",deadline:"2026-12-20",status:"Open"};
+ const duplicate:Opportunity={...direct,id:"find-a-grant-heat",source:"UK Find a Grant",description:undefined,
+  deadline:"2026-12-20T10:00:00.000Z"};
+ const store=await db();
+ const vector=Array.from({length:embeddingDimensions},(_,i)=>i===0?1:0);
+ try{
+  for(const item of [direct,duplicate])await store.run("INSERT INTO opportunities VALUES (?,?,?,?)",
+   item.id,item.source,null,JSON.stringify(item));
+  const {documents}=await fundingCorpus();
+  const doc=documents.find(d=>d.id==="catalog:"+direct.id)!;
+  assert.equal(documents.some(d=>d.id==="catalog:"+duplicate.id),false);
+  await refreshFundingVectors(store,[doc],async()=>[vector],250,"wasm");
+  const results=await rankFundingSearch(store,[duplicate],[],"heat pumps",new Date(now).toISOString(),async()=>vector);
+  assert.deepEqual(results,[duplicate]);
+ }finally{
+  await store.run("DELETE FROM opportunities WHERE id IN (?,?)",direct.id,duplicate.id);
+  await refreshFundingVectors(store,[],async()=>[],250,"wasm");
+ }
+});
+
+test("the SQLite app database can index and serve WASM vectors",async()=>{
+ const store=await db();
+ const vector=Array.from({length:embeddingDimensions},(_,i)=>i===0?1:0);
+ const doc=opportunityDoc(grant);
+ assert.equal(await activeFundingRanking(store),"baseline");
+ assert.deepEqual(await refreshFundingVectors(store,[doc],async()=>[vector],250,"wasm"),{changed:1,pending:0});
+ assert.equal(await activeFundingRanking(store),"hybrid");
+ assert.equal((await fundingVectorSearch(store,vector,[doc],"wasm")).get(doc.id),1);
+ assert.equal((await fundingVectorSearch(store,vector,[{...doc,text:"Changed"}],"wasm")).size,0);
+ await refreshFundingVectors(store,[],async()=>[],250,"wasm");
+ assert.equal(await activeFundingRanking(store),"baseline");
+});
+
 test("hybrid constrains vector candidates and breaks fit ties with cited track record then freshness",async()=>{
  const items:Opportunity[]=[{...grant,id:"stage",targetStages:["Growth"]},{...grant,id:"place",region:"Global",subdivisions:["US-NY"]},
   {...grant,id:"country",region:"DE"},{...grant,id:"status",sourceClosed:true},{...grant,id:"route",kind:"VC"},
@@ -77,6 +112,16 @@ test("hybrid constrains vector candidates and breaks fit ties with cited track r
   return new Map(allowed.map(o=>[o.id,0.5]));
  },records);
  assert.deepEqual(result.map(o=>o.id),["track","future","old"]);
+});
+
+test("hybrid reserves two places per selected funding type without changing rank order",async()=>{
+ const items:Opportunity[]=[
+  ...Array.from({length:16},(_,i)=>({...grant,id:"grant-"+String(i).padStart(2,"0")})),
+  ...Array.from({length:2},(_,i)=>({...grant,id:"vc-"+i,title:"Industrial decarbonization",kind:"VC" as const})),
+ ];
+ const matches=await hybridFunding(items,{...profile,needs:["Grant","VC"]},now,
+  async allowed=>new Map(allowed.map(o=>[o.id,o.kind==="Grant"?1:0.2])));
+ assert.deepEqual(matches.map(o=>o.id),items.slice(0,12).concat(items.slice(-2)).map(o=>o.id));
 });
 
 test("native libSQL index uses changed text hashes, removes missing documents, and rejects stale vectors",async()=>{
