@@ -21,7 +21,23 @@ async fn main() -> Result<()> {
     let config = config::Config::from_env()?;
     info!(sources = config.sources.len(), "crawler starting");
     let db = snapshot::Store::connect(&config.turso_url, &config.turso_token).await?;
-    let due = schedule::due_sources(&db, &config.sources).await?;
+    let interval = std::time::Duration::from_secs(config.sweep_seconds);
+    loop {
+        sweep(&db, &config).await;
+        info!(seconds = config.sweep_seconds, "sweep complete, sleeping");
+        tokio::time::sleep(interval).await;
+    }
+}
+
+async fn sweep(db: &snapshot::Store, config: &config::Config) {
+    let due = match schedule::due_sources(db, &config.sources).await {
+        Ok(due) => due,
+        Err(error) => {
+            warn!(%error, "schedule evaluation failed");
+            return;
+        }
+    };
+
     info!(
         due = due.len(),
         total = config.sources.len(),
@@ -53,7 +69,7 @@ async fn main() -> Result<()> {
                     warn!(source = %source.name, %error, "snapshot capture failed");
                     continue;
                 }
-                if let Err(error) = schedule::mark_done(&db, &source.name, &watermark).await {
+                if let Err(error) = schedule::mark_done(db, &source.name, &watermark).await {
                     warn!(source = %source.name, %error, "state update failed");
                 }
                 info!(source = %source.name, status = page.status, bytes = page.body.len(), "crawled");
@@ -61,7 +77,6 @@ async fn main() -> Result<()> {
             Err(error) => warn!(source = %source.name, %error, "fetch failed"),
         }
     }
-    Ok(())
 }
 
 fn fnv1a(bytes: &[u8]) -> u64 {

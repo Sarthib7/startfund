@@ -23,6 +23,7 @@ fn default_budget() -> u32 {
 }
 
 pub struct Config {
+    pub sweep_seconds: u64,
     pub contact: String,
     pub turso_url: String,
     pub turso_token: String,
@@ -39,7 +40,12 @@ impl Config {
         };
         let contact = std::env::var("RADAR_SOURCE_CONTACT")
             .unwrap_or_else(|_| "startfund.ironvale.llc".into());
+        let sweep_seconds = std::env::var("CRAWLER_SWEEP_SECONDS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(3600);
         Ok(Self {
+            sweep_seconds,
             contact,
             turso_url,
             turso_token,
