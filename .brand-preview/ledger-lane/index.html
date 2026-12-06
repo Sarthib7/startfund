@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Startfund: Ledger Lane Brand Preview</title>
+  <style>
+    :root {
+      --green: #0B2B22;
+      --green-deep: #071D17;
+      --ivory: #F4EFE3;
+      --ivory-soft: #FBF8EF;
+      --brass: #C4A15D;
+      --line: #DCD4C3;
+      --muted: #69746C;
+      --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+      --sans: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--ivory);
+      color: var(--green);
+      font-family: var(--sans);
+      line-height: 1.5;
+    }
+
+    .defs {
+      position: absolute;
+      width: 0;
+      height: 0;
+      overflow: hidden;
+    }
+
+    .page {
+      width: min(1180px, calc(100% - 48px));
+      margin: 0 auto;
+    }
+
+    header {
+      padding: 64px 0 44px;
+      border-bottom: 1px solid rgba(11, 43, 34, 0.28);
+    }
+
+    .eyebrow {
+      margin-bottom: 18px;
+      color: var(--brass);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 300px;
+      gap: 48px;
+      align-items: end;
+    }
+
+    h1,
+    h2,
+    h3,
+    p {
+      margin-top: 0;
+    }
+
+    h1 {
+      margin-bottom: 12px;
+      font-family: var(--serif);
+      font-size: clamp(52px, 8vw, 96px);
+      font-weight: 400;
+      letter-spacing: -0.045em;
+      line-height: 0.92;
+    }
+
+    .lede {
+      max-width: 620px;
+      margin-bottom: 0;
+      color: var(--muted);
+      font-size: 18px;
+    }
+
+    .hero-proof {
+      display: grid;
+      grid-template-columns: 96px 1fr;
+      gap: 20px;
+      align-items: center;
+      padding: 22px;
+      border: 1px solid var(--line);
+      background: var(--ivory-soft);
+    }
+
+    .hero-proof strong {
+      display: block;
+      margin-bottom: 2px;
+      font-family: var(--serif);
+      font-size: 24px;
+      font-weight: 400;
+    }
+
+    .hero-proof span {
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    main {
+      padding: 42px 0 72px;
+    }
+
+    section {
+      margin-top: 54px;
+    }
+
+    .section-title {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 20px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .section-title h2 {
+      margin-bottom: 0;
+      font-family: var(--serif);
+      font-size: 30px;
+      font-weight: 400;
+      letter-spacing: -0.02em;
+    }
+
+    .section-title p {
+      margin-bottom: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .swatches {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+
+    .swatch {
+      min-height: 112px;
+      padding: 14px;
+      border: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+    }
+
+    .swatch strong {
+      font-size: 13px;
+    }
+
+    .swatch span {
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .swatch.green {
+      background: var(--green);
+      color: var(--ivory);
+    }
+
+    .swatch.deep {
+      background: var(--green-deep);
+      color: var(--ivory);
+    }
+
+    .swatch.brass {
+      background: var(--brass);
+      color: var(--green-deep);
+    }
+
+    .swatch.ivory {
+      background: var(--ivory-soft);
+      color: var(--green);
+    }
+
+    .recommendation {
+      display: grid;
+      grid-template-columns: 72px minmax(0, 1fr);
+      gap: 24px;
+      align-items: center;
+      padding: 28px;
+      background: var(--green-deep);
+      color: var(--ivory);
+    }
+
+    .recommendation .mark {
+      color: var(--ivory);
+    }
+
+    .recommendation h2 {
+      margin-bottom: 4px;
+      font-family: var(--serif);
+      font-size: 32px;
+      font-weight: 400;
+      letter-spacing: -0.02em;
+    }
+
+    .recommendation p {
+      max-width: 760px;
+      margin-bottom: 0;
+      color: rgba(244, 239, 227, 0.76);
+    }
+
+    .concept-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .concept {
+      border: 1px solid var(--line);
+      background: var(--ivory-soft);
+    }
+
+    .concept.recommended {
+      border-color: rgba(196, 161, 93, 0.82);
+      box-shadow: inset 0 3px 0 var(--brass);
+    }
+
+    .concept-inner {
+      padding: 26px;
+    }
+
+    .concept-head {
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .concept-index {
+      color: var(--brass);
+      font-family: var(--serif);
+      font-size: 18px;
+    }
+
+    .concept-head h2 {
+      margin-right: auto;
+      margin-bottom: 0;
+      font-family: var(--serif);
+      font-size: 34px;
+      font-weight: 400;
+      letter-spacing: -0.025em;
+    }
+
+    .badge {
+      padding: 4px 8px;
+      border: 1px solid rgba(196, 161, 93, 0.7);
+      color: var(--brass);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .display-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 148px;
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+
+    .light-display,
+    .inverse-display {
+      display: grid;
+      place-items: center;
+      min-height: 230px;
+      border: 1px solid var(--line);
+    }
+
+    .light-display {
+      background: var(--ivory);
+    }
+
+    .inverse-display {
+      background: var(--green-deep);
+    }
+
+    .inverse-display .mark,
+    .inverse-sample .mark {
+      color: var(--ivory);
+    }
+
+    .mark {
+      display: block;
+      color: var(--green);
+      shape-rendering: geometricPrecision;
+    }
+
+    .small-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .size-cell {
+      min-height: 74px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      background: var(--ivory);
+      text-align: center;
+    }
+
+    .size-cell.inverse-sample {
+      background: var(--green-deep);
+      border-color: rgba(244, 239, 227, 0.14);
+    }
+
+    .size-cell svg {
+      margin: 0 auto 7px;
+    }
+
+    .size-cell span {
+      display: block;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .inverse-sample span {
+      color: rgba(244, 239, 227, 0.58);
+    }
+
+    .wordmark-panel {
+      margin: 22px 0;
+      padding: 24px 0 20px;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .wordmark-lockup {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .wordmark-lockup .mark {
+      flex: 0 0 auto;
+    }
+
+    .wordmark-text strong {
+      display: block;
+      font-family: var(--serif);
+      font-size: 42px;
+      font-weight: 400;
+      letter-spacing: -0.045em;
+      line-height: 1;
+    }
+
+    .wordmark-text span {
+      display: block;
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+    }
+
+    .rationale h3 {
+      margin-bottom: 10px;
+      color: var(--brass);
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+
+    .rationale ul {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .rationale li + li {
+      margin-top: 8px;
+    }
+
+    .size-matrix {
+      display: grid;
+      grid-template-columns: 170px repeat(3, 1fr);
+      border: 1px solid var(--line);
+      background: var(--ivory-soft);
+    }
+
+    .size-matrix > div {
+      min-height: 104px;
+      padding: 16px;
+      border-right: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      display: grid;
+      place-items: center;
+    }
+
+    .size-matrix > div:nth-child(4n) {
+      border-right: 0;
+    }
+
+    .size-matrix .row-label {
+      place-items: center start;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .size-matrix .column-label {
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    .size-matrix .inverse-row {
+      background: var(--green-deep);
+    }
+
+    .size-matrix .inverse-row .mark {
+      color: var(--ivory);
+    }
+
+    .size-matrix .inverse-row.row-label {
+      color: rgba(244, 239, 227, 0.62);
+    }
+
+    .rules {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+    }
+
+    .rule {
+      min-height: 136px;
+      padding: 16px;
+      border: 1px solid var(--line);
+      background: var(--ivory-soft);
+    }
+
+    .rule strong {
+      display: block;
+      margin-bottom: 8px;
+      color: var(--brass);
+      font-family: var(--serif);
+      font-size: 22px;
+      font-weight: 400;
+    }
+
+    .rule p {
+      margin-bottom: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .file-list {
+      display: grid;
+      gap: 8px;
+    }
+
+    .file-list a {
+      display: flex;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 14px 16px;
+      border: 1px solid var(--line);
+      background: var(--ivory-soft);
+      color: var(--green);
+      text-decoration: none;
+    }
+
+    .file-list a:hover {
+      border-color: var(--brass);
+    }
+
+    .file-list span {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    footer {
+      margin-top: 54px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    @media (max-width: 920px) {
+      .hero-grid,
+      .concept-grid,
+      .swatches,
+      .rules {
+        grid-template-columns: 1fr;
+      }
+
+      .display-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .size-matrix {
+        grid-template-columns: 120px repeat(3, 1fr);
+      }
+    }
+
+    @media (max-width: 620px) {
+      .page {
+        width: min(100% - 28px, 1180px);
+      }
+
+      header {
+        padding-top: 42px;
+      }
+
+      .recommendation {
+        grid-template-columns: 1fr;
+      }
+
+      .wordmark-lockup {
+        align-items: flex-start;
+      }
+
+      .wordmark-text strong {
+        font-size: 32px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <svg class="defs" aria-hidden="true" focusable="false">
+    <symbol id="mark-folio-turn" viewBox="0 0 64 64">
+      <g transform="translate(32 33) scale(1.2) translate(-32 -32)">
+        <path fill="currentColor" fill-rule="evenodd" d="M14 52V30C23 22 35 15 50 10V52H14Z M22 52V40C31 32 41 27 49 24V30C40 33 31 39 28 45V52Z"/>
+        <path fill="#C4A15D" d="M41 14C45 12 48 10 50 10V21L47 22L43 23Z"/>
+      </g>
+    </symbol>
+    <symbol id="mark-sealed-record" viewBox="0 0 64 64">
+      <g transform="translate(32 33) scale(1.2) translate(-32 -32)">
+        <path fill="currentColor" fill-rule="evenodd" d="M15 52V21L49 11V52H15Z M23 25L29 23V39L23 40Z"/>
+        <path fill="#C4A15D" d="M39 18.8L44.2 24L39 29.2L33.8 24Z"/>
+      </g>
+    </symbol>
+  </svg>
+
+  <header class="page">
+    <div class="eyebrow">Startfund / Brand concept lane</div>
+    <div class="hero-grid">
+      <div>
+        <h1>Ledger Lane</h1>
+        <p class="lede">A premium capital record-book identity. Quiet surfaces, archival structure, and one restrained brass signal.</p>
+      </div>
+      <div class="hero-proof">
+        <svg class="mark" width="88" height="88" aria-label="Folio Turn mark"><use href="#mark-folio-turn"/></svg>
+        <div>
+          <strong>Folio Turn</strong>
+          <span>Recommended direction</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <section aria-labelledby="palette-title">
+      <div class="section-title">
+        <h2 id="palette-title">Palette</h2>
+        <p>Deep green, ivory, and one restrained brass accent.</p>
+      </div>
+      <div class="swatches">
+        <div class="swatch green"><strong>Deep green</strong><span>#0B2B22 / primary mark</span></div>
+        <div class="swatch deep"><strong>Ink green</strong><span>#071D17 / inverse ground</span></div>
+        <div class="swatch ivory"><strong>Ivory</strong><span>#F4EFE3 / primary ground</span></div>
+        <div class="swatch brass"><strong>Brass</strong><span>#C4A15D / evidence signal</span></div>
+      </div>
+    </section>
+
+    <section class="recommendation" aria-labelledby="recommendation-title">
+      <svg class="mark" width="72" height="72" aria-hidden="true"><use href="#mark-folio-turn"/></svg>
+      <div>
+        <h2 id="recommendation-title">Recommendation: Folio Turn</h2>
+        <p>It is the stronger primary mark. The turning page and upward movement share one compact gesture. Sealed Record is the better alternate when the brand needs a more formal registry tone.</p>
+      </div>
+    </section>
+
+    <section aria-labelledby="concepts-title">
+      <div class="section-title">
+        <h2 id="concepts-title">Concepts</h2>
+        <p>Large use, inverse use, wordmark pairing, and rationale.</p>
+      </div>
+
+      <div class="concept-grid">
+        <article class="concept recommended">
+          <div class="concept-inner">
+            <div class="concept-head">
+              <span class="concept-index">01</span>
+              <h2>Folio Turn</h2>
+              <span class="badge">Recommended</span>
+            </div>
+
+            <div class="display-grid">
+              <div class="light-display">
+                <svg class="mark" width="168" height="168" aria-label="Folio Turn large on ivory"><use href="#mark-folio-turn"/></svg>
+              </div>
+              <div>
+                <div class="inverse-display" style="min-height: 168px;">
+                  <svg class="mark" width="116" height="116" aria-label="Folio Turn inverse"><use href="#mark-folio-turn"/></svg>
+                </div>
+                <div class="small-strip">
+                  <div class="size-cell"><svg class="mark" width="32" height="32" aria-hidden="true"><use href="#mark-folio-turn"/></svg><span>32</span></div>
+                  <div class="size-cell"><svg class="mark" width="24" height="24" aria-hidden="true"><use href="#mark-folio-turn"/></svg><span>24</span></div>
+                  <div class="size-cell"><svg class="mark" width="16" height="16" aria-hidden="true"><use href="#mark-folio-turn"/></svg><span>16</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="wordmark-panel">
+              <div class="wordmark-lockup">
+                <svg class="mark" width="52" height="52" aria-hidden="true"><use href="#mark-folio-turn"/></svg>
+                <div class="wordmark-text">
+                  <strong>Startfund</strong>
+                  <span>Capital intelligence</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="rationale">
+              <h3>Rationale</h3>
+              <ul>
+                <li>The silhouette is one folio plane. It rises as it turns, so the record-book cue and momentum share one gesture.</li>
+                <li>The open channel reads as the page separation. It also creates a clear path through the mark.</li>
+                <li>The brass edge is small by design. It signals value without becoming decoration.</li>
+                <li>The shape stays compact at small sizes because the outer mass is solid and the internal cut is broad.</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <article class="concept">
+          <div class="concept-inner">
+            <div class="concept-head">
+              <span class="concept-index">02</span>
+              <h2>Sealed Record</h2>
+            </div>
+
+            <div class="display-grid">
+              <div class="light-display">
+                <svg class="mark" width="168" height="168" aria-label="Sealed Record large on ivory"><use href="#mark-sealed-record"/></svg>
+              </div>
+              <div>
+                <div class="inverse-display" style="min-height: 168px;">
+                  <svg class="mark" width="116" height="116" aria-label="Sealed Record inverse"><use href="#mark-sealed-record"/></svg>
+                </div>
+                <div class="small-strip">
+                  <div class="size-cell"><svg class="mark" width="32" height="32" aria-hidden="true"><use href="#mark-sealed-record"/></svg><span>32</span></div>
+                  <div class="size-cell"><svg class="mark" width="24" height="24" aria-hidden="true"><use href="#mark-sealed-record"/></svg><span>24</span></div>
+                  <div class="size-cell"><svg class="mark" width="16" height="16" aria-hidden="true"><use href="#mark-sealed-record"/></svg><span>16</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="wordmark-panel">
+              <div class="wordmark-lockup">
+                <svg class="mark" width="52" height="52" aria-hidden="true"><use href="#mark-sealed-record"/></svg>
+                <div class="wordmark-text">
+                  <strong>Startfund</strong>
+                  <span>Capital intelligence</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="rationale">
+              <h3>Rationale</h3>
+              <ul>
+                <li>The sloped plate gives a static archive sheet a measured upward bias.</li>
+                <li>The margin opening is the ledger cue. It creates order without ruled lines.</li>
+                <li>The brass diamond acts as a witness seal for evidence and verified context.</li>
+                <li>The tone is more formal and conservative. It suits registry, compliance, and investor-room contexts.</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section aria-labelledby="small-title">
+      <div class="section-title">
+        <h2 id="small-title">Small-size behavior</h2>
+        <p>Actual pixel sizes: 32, 24, and 16.</p>
+      </div>
+      <div class="size-matrix">
+        <div class="row-label">Size</div>
+        <div class="column-label">32px</div>
+        <div class="column-label">24px</div>
+        <div class="column-label">16px</div>
+
+        <div class="row-label">Folio / light</div>
+        <div><svg class="mark" width="32" height="32" aria-hidden="true"><use href="#mark-folio-turn"/></svg></div>
+        <div><svg class="mark" width="24" height="24" aria-hidden="true"><use href="#mark-folio-turn"/></svg></div>
+        <div><svg class="mark" width="16" height="16" aria-hidden="true"><use href="#mark-folio-turn"/></svg></div>
+
+        <div class="row-label inverse-row">Folio / inverse</div>
+        <div class="inverse-row"><svg class="mark" width="32" height="32" aria-hidden="true"><use href="#mark-folio-turn"/></svg></div>
+        <div class="inverse-row"><svg class="mark" width="24" height="24" aria-hidden="true"><use href="#mark-folio-turn"/></svg></div>
+        <div class="inverse-row"><svg class="mark" width="16" height="16" aria-hidden="true"><use href="#mark-folio-turn"/></svg></div>
+
+        <div class="row-label">Sealed / light</div>
+        <div><svg class="mark" width="32" height="32" aria-hidden="true"><use href="#mark-sealed-record"/></svg></div>
+        <div><svg class="mark" width="24" height="24" aria-hidden="true"><use href="#mark-sealed-record"/></svg></div>
+        <div><svg class="mark" width="16" height="16" aria-hidden="true"><use href="#mark-sealed-record"/></svg></div>
+
+        <div class="row-label inverse-row">Sealed / inverse</div>
+        <div class="inverse-row"><svg class="mark" width="32" height="32" aria-hidden="true"><use href="#mark-sealed-record"/></svg></div>
+        <div class="inverse-row"><svg class="mark" width="24" height="24" aria-hidden="true"><use href="#mark-sealed-record"/></svg></div>
+        <div class="inverse-row"><svg class="mark" width="16" height="16" aria-hidden="true"><use href="#mark-sealed-record"/></svg></div>
+      </div>
+    </section>
+
+    <section aria-labelledby="rules-title">
+      <div class="section-title">
+        <h2 id="rules-title">Use rules</h2>
+        <p>Keep the system quiet and exact.</p>
+      </div>
+      <div class="rules">
+        <div class="rule"><strong>01</strong><p>Use deep green on ivory as the primary pairing.</p></div>
+        <div class="rule"><strong>02</strong><p>Use ivory on ink green for inverse placements. Keep the brass unchanged.</p></div>
+        <div class="rule"><strong>03</strong><p>Keep clearspace at least one quarter of the mark width.</p></div>
+        <div class="rule"><strong>04</strong><p>At 16px, use the mark alone. Do not reduce the wordmark to that size.</p></div>
+        <div class="rule"><strong>05</strong><p>Do not add gradients, shadows, outlines, or extra accent colors.</p></div>
+      </div>
+    </section>
+
+    <section aria-labelledby="files-title">
+      <div class="section-title">
+        <h2 id="files-title">Files</h2>
+        <p>Standalone SVG artwork uses deep green by default.</p>
+      </div>
+      <div class="file-list">
+        <a href="folio-turn.svg"><strong>folio-turn.svg</strong><span>Primary concept artwork</span></a>
+        <a href="sealed-record.svg"><strong>sealed-record.svg</strong><span>Alternate concept artwork</span></a>
+        <a href="index.html"><strong>index.html</strong><span>This contact sheet</span></a>
+      </div>
+    </section>
+
+    <footer>
+      Concept lane only. The wordmark shown here is a pairing study, not final type artwork.
+    </footer>
+  </main>
+</body>
+</html>

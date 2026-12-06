@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Startfund network lane brand concepts</title>
+  <style>
+    :root{
+      --green:#0d2b20;
+      --green-soft:#123729;
+      --ivory:#f5f0e6;
+      --ivory-panel:#fffdf7;
+      --brass:#b08d4e;
+      --muted:#657267;
+      --line:#ddd4c1;
+      --dark-muted:#aebdae;
+      --radius:20px;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      background:
+        linear-gradient(90deg,rgb(13 43 32 / .035) 1px,transparent 1px) 0 0/72px 72px,
+        var(--ivory);
+      color:var(--green);
+      font:14px ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+      text-rendering:optimizeLegibility;
+    }
+    svg{display:block}
+    a{color:inherit}
+    .defs{position:absolute;width:0;height:0;overflow:hidden}
+    .page{width:min(1080px,calc(100% - 32px));margin:auto;padding:28px 0 44px}
+    .topline{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:16px;
+      padding-bottom:18px;
+      border-bottom:1px solid var(--line);
+      color:var(--muted);
+      font-size:11px;
+      font-weight:700;
+      letter-spacing:.11em;
+      text-transform:uppercase;
+    }
+    .topline strong{color:var(--green)}
+    .hero{max-width:760px;padding:58px 0 28px}
+    .eyebrow{margin:0 0 10px;color:var(--brass);font-size:11px;font-weight:760;letter-spacing:.13em;text-transform:uppercase}
+    h1,h2,h3,p{margin-top:0}
+    h1{margin-bottom:14px;font-size:clamp(40px,7vw,72px);line-height:.98;font-weight:670;letter-spacing:-.065em;text-wrap:balance}
+    .lede{max-width:680px;margin-bottom:0;color:var(--muted);font-size:16px;line-height:1.55}
+    .palette{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+    .chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;background:rgb(255 253 247 / .78);padding:7px 10px;color:var(--muted);font-size:12px}
+    .swatch{width:12px;height:12px;border:1px solid rgb(13 43 32 / .16);border-radius:50%;background:var(--swatch)}
+    .recommendation{
+      display:grid;
+      grid-template-columns:58px minmax(0,1fr);
+      gap:16px;
+      align-items:center;
+      margin:12px 0 34px;
+      padding:16px;
+      border:1px solid #cfc0a0;
+      border-radius:var(--radius);
+      background:linear-gradient(135deg,#fffdf7,#eee5d2);
+    }
+    .recommendation .icon{width:54px;height:54px;color:var(--green)}
+    .recommendation h2{margin-bottom:4px;font-size:20px;letter-spacing:-.035em}
+    .recommendation p{margin-bottom:0;color:var(--muted);line-height:1.45}
+    .section-title{display:flex;align-items:end;justify-content:space-between;gap:18px;margin:34px 0 12px}
+    .section-title h2{margin-bottom:0;font-size:26px;letter-spacing:-.045em}
+    .section-title p{max-width:510px;margin-bottom:0;color:var(--muted);line-height:1.45}
+    .concept{
+      overflow:hidden;
+      border:1px solid var(--line);
+      border-radius:26px;
+      background:rgb(255 253 247 / .88);
+      box-shadow:0 20px 50px rgb(13 43 32 / .06);
+    }
+    .concept-head{display:flex;align-items:start;justify-content:space-between;gap:18px;padding:22px 22px 0}
+    .concept-kicker{color:var(--brass);font-size:11px;font-weight:760;letter-spacing:.12em;text-transform:uppercase}
+    .concept-head h2{margin:4px 0 5px;font-size:28px;letter-spacing:-.05em}
+    .concept-head p{max-width:620px;margin-bottom:0;color:var(--muted);line-height:1.5}
+    .file-link{flex:none;border-bottom:1px solid var(--brass);font-size:12px;font-weight:700;text-decoration:none}
+    .usage-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:18px 22px}
+    .use-panel{position:relative;min-height:190px;padding:18px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(145deg,#fffdf7,#eee7d7)}
+    .use-panel.inverse{border-color:#294739;background:linear-gradient(145deg,var(--green),var(--green-soft));color:var(--ivory)}
+    .use-label{position:absolute;top:12px;right:12px;color:var(--muted);font-size:10px;font-weight:760;letter-spacing:.11em;text-transform:uppercase}
+    .inverse .use-label{color:var(--dark-muted)}
+    .lockup{display:flex;align-items:center;gap:14px;margin-top:38px}
+    .lockup .icon{width:66px;height:66px;color:var(--green)}
+    .inverse .icon{color:var(--ivory)}
+    .wordmark{font-size:34px;font-weight:670;letter-spacing:-.06em}
+    .use-note{position:absolute;left:18px;bottom:15px;max-width:290px;margin:0;color:var(--muted);font-size:12px;line-height:1.45}
+    .inverse .use-note{color:var(--dark-muted)}
+    .product-strip{margin:0 22px;padding:12px;border:1px solid var(--line);border-radius:16px;background:#f1ebdd}
+    .product-label{margin-bottom:8px;color:var(--muted);font-size:10px;font-weight:760;letter-spacing:.11em;text-transform:uppercase}
+    .navmock{
+      display:flex;
+      align-items:center;
+      gap:11px;
+      max-width:590px;
+      min-height:48px;
+      padding:7px 12px;
+      border:1px solid var(--line);
+      border-radius:999px;
+      background:var(--ivory-panel);
+      color:var(--green);
+    }
+    .navmock .icon{width:23px;height:23px}
+    .navmock .name{margin-right:auto;font-size:16px;font-weight:670;letter-spacing:-.04em}
+    .navmock span:not(.name):not(.icon){color:var(--muted);font-size:12px;font-weight:620}
+    .scale-wrap{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 22px 18px}
+    .scale-panel{padding:13px;border:1px solid var(--line);border-radius:16px;background:var(--ivory-panel);color:var(--green)}
+    .scale-panel.inverse{background:var(--green);border-color:#294739;color:var(--ivory)}
+    .scale-caption{margin-bottom:9px;color:var(--muted);font-size:10px;font-weight:760;letter-spacing:.1em;text-transform:uppercase}
+    .inverse .scale-caption{color:var(--dark-muted)}
+    .scale-row{display:flex;align-items:end;gap:15px}
+    .scale-item{display:grid;gap:5px;justify-items:center}
+    .scale-item svg{width:var(--size);height:var(--size)}
+    .scale-item small{color:var(--muted);font-size:10px}
+    .inverse .scale-item small{color:var(--dark-muted)}
+    .scale-note{grid-column:1/-1;margin:0;color:var(--muted);font-size:11px;line-height:1.45}
+    .rationale-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:12px;padding:0 22px 22px}
+    .rationale,.assessment{padding:15px;border:1px solid var(--line);border-radius:16px;background:#fffdf7}
+    .rationale h3,.assessment h3{margin-bottom:7px;font-size:14px}
+    .rationale p{margin-bottom:0;color:var(--muted);line-height:1.55}
+    .assessment dl{display:grid;gap:9px;margin:0}
+    .assessment dt{color:var(--green);font-size:10px;font-weight:760;letter-spacing:.1em;text-transform:uppercase}
+    .assessment dd{margin:2px 0 0;color:var(--muted);line-height:1.45}
+    .compare{width:100%;border-collapse:collapse;overflow:hidden;border:1px solid var(--line);border-radius:18px;background:var(--ivory-panel)}
+    .compare th,.compare td{padding:13px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.45}
+    .compare th{color:var(--muted);font-size:10px;font-weight:760;letter-spacing:.1em;text-transform:uppercase}
+    .compare tr:last-child td{border-bottom:0}
+    .compare td:first-child{font-weight:700;white-space:nowrap}
+    .decision{
+      margin-top:24px;
+      padding:19px;
+      border:1px solid var(--line);
+      border-radius:var(--radius);
+      background:var(--ivory-panel);
+      color:var(--muted);
+      line-height:1.55;
+    }
+    .decision strong{color:var(--green)}
+    .decision p{margin:6px 0 0}
+    footer{display:flex;justify-content:space-between;gap:12px;margin-top:24px;color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+    @media(max-width:780px){
+      .usage-grid,.scale-wrap,.rationale-grid{grid-template-columns:1fr}
+      .section-title{display:block}
+      .section-title p{margin-top:7px}
+    }
+    @media(max-width:520px){
+      .page{width:min(100% - 20px,1080px);padding-top:16px}
+      .hero{padding-top:38px}
+      .concept-head,.usage-grid,.scale-wrap,.rationale-grid{padding-inline:14px}
+      .product-strip{margin-inline:14px}
+      .navmock span:not(.name):not(.icon){display:none}
+      .lockup .icon{width:54px;height:54px}
+      .wordmark{font-size:27px}
+      .compare thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+      .compare,.compare tbody,.compare tr,.compare td{display:block;width:100%}
+      .compare tr{border-bottom:1px solid var(--line)}
+      .compare tr:last-child{border-bottom:0}
+      .compare td{border-bottom:0;padding:7px 12px}
+      .compare td:first-child{padding-top:12px}
+      .compare td:last-child{padding-bottom:12px}
+      .compare td:nth-child(2)::before,.compare td:nth-child(3)::before,.compare td:nth-child(4)::before{display:block;color:var(--muted);font-size:10px;font-weight:760;letter-spacing:.1em;text-transform:uppercase}
+      .compare td:nth-child(2)::before{content:"Core idea"}
+      .compare td:nth-child(3)::before{content:"Small-size behavior"}
+      .compare td:nth-child(4)::before{content:"Strategic cost"}
+      footer{display:block}
+    }
+  </style>
+</head>
+<body>
+  <svg class="defs" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="mark-salon-table" viewBox="0 0 64 64">
+        <path d="M13 53V31C13 18 21 10 32 10s19 8 19 21v22" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="butt"/>
+        <path d="M20 38h24" fill="none" stroke="#b08d4e" stroke-width="7" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="mark-common-table" viewBox="0 0 64 64">
+        <path d="M26 10h-2a12 12 0 0 0-12 12v20a12 12 0 0 0 12 12h2C22 46 22 18 26 10Z" fill="currentColor"/>
+        <path d="M38 10h2a12 12 0 0 1 12 12v20a12 12 0 0 1-12 12h-2c4-8 4-36 0-44Z" fill="currentColor"/>
+        <rect x="25" y="29" width="14" height="6" rx="2" fill="#b08d4e"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <div class="page">
+    <header class="topline">
+      <strong>Startfund · Network lane</strong>
+      <span>Concept preview · No app changes</span>
+    </header>
+
+    <main>
+      <section class="hero">
+        <p class="eyebrow">Premium access identity</p>
+        <h1>Private access, reduced to two quiet marks.</h1>
+        <p class="lede">This lane treats Startfund as the controlled point of entry between founders and capital. One mark uses architectural access. The other uses the shared table. Both avoid node networks, handshakes, currency symbols, and rocket language.</p>
+        <div class="palette" aria-label="Concept palette">
+          <span class="chip"><span class="swatch" style="--swatch:#0d2b20"></span>Deep green · #0D2B20</span>
+          <span class="chip"><span class="swatch" style="--swatch:#f5f0e6"></span>Ivory · #F5F0E6</span>
+          <span class="chip"><span class="swatch" style="--swatch:#b08d4e"></span>Brass · #B08D4E</span>
+        </div>
+      </section>
+
+      <section class="recommendation" aria-labelledby="recommendation-title">
+        <svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-common-table"/></svg>
+        <div>
+          <h2 id="recommendation-title">Recommended: Common Table</h2>
+          <p>It carries the connection idea without literal network imagery. The solid silhouette is also easier to read at 16 px.</p>
+        </div>
+      </section>
+
+      <div class="section-title">
+        <h2>Direction 01</h2>
+        <p>Architectural access. Best when the brand should feel like a private room for capital introductions.</p>
+      </div>
+
+      <article class="concept" id="salon-table">
+        <div class="concept-head">
+          <div>
+            <span class="concept-kicker">01 · Salon Table</span>
+            <h2>Salon Table</h2>
+            <p>A wide arch forms a private room. The brass line sits inside as the table where an introduction happens.</p>
+          </div>
+          <a class="file-link" href="./salon-table.svg">salon-table.svg</a>
+        </div>
+
+        <div class="usage-grid">
+          <div class="use-panel">
+            <span class="use-label">Light</span>
+            <div class="lockup">
+              <svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-salon-table"/></svg>
+              <span class="wordmark">Startfund</span>
+            </div>
+            <p class="use-note">Primary lockup for editorial pages, investor updates, and evidence reports.</p>
+          </div>
+          <div class="use-panel inverse">
+            <span class="use-label">Inverse</span>
+            <div class="lockup">
+              <svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-salon-table"/></svg>
+              <span class="wordmark">Startfund</span>
+            </div>
+            <p class="use-note">Inverse lockup for a dark product shell, private briefing, or event surface.</p>
+          </div>
+        </div>
+
+        <div class="product-strip">
+          <div class="product-label">Small product use</div>
+          <div class="navmock">
+            <svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-salon-table"/></svg>
+            <span class="name">Startfund</span>
+            <span>Capital network</span>
+            <span>Investor evidence</span>
+          </div>
+        </div>
+
+        <div class="scale-wrap">
+          <div class="scale-panel">
+            <div class="scale-caption">Light scale</div>
+            <div class="scale-row">
+              <span class="scale-item" style="--size:16px"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-salon-table"/></svg><small>16</small></span>
+              <span class="scale-item" style="--size:24px"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-salon-table"/></svg><small>24</small></span>
+              <span class="scale-item" style="--size:32px"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-salon-table"/></svg><small>32</small></span>
+              <span class="scale-item" style="--size:48px"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-salon-table"/></svg><small>48</small></span>
+            </div>
+          </div>
+          <div class="scale-panel inverse">
+            <div class="scale-caption">Inverse scale</div>
+            <div class="scale-row">
+              <span class="scale-item" style="--size:16px"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-salon-table"/></svg><small>16</small></span>
+              <span class="scale-item" style="--size:24px"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-salon-table"/></svg><small>24</small></span>
+              <span class="scale-item" style="--size:32px"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-salon-table"/></svg><small>32</small></span>
+              <span class="scale-item" style="--size:48px"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-salon-table"/></svg><small>48</small></span>
+            </div>
+          </div>
+          <p class="scale-note">Shown at true CSS pixel sizes. Browser rasterization can still vary by display density.</p>
+        </div>
+
+        <div class="rationale-grid">
+          <div class="rationale">
+            <h3>Rationale</h3>
+            <p>The arch moves the brand away from software symbols and toward access, discretion, and rooms where decisions happen. Flat terminals keep the shape architectural. The single brass stroke gives the mark one point of warmth.</p>
+          </div>
+          <div class="assessment">
+            <h3>Use assessment</h3>
+            <dl>
+              <div><dt>Reads as</dt><dd>Private access, a hosted room, a capital introduction.</dd></div>
+              <div><dt>Best use</dt><dd>Editorial identity, investor reports, member-only product surfaces.</dd></div>
+              <div><dt>Watch out</dt><dd>At small sizes the arch can approach a loose letterform. It needs generous clear space.</dd></div>
+            </dl>
+          </div>
+        </div>
+      </article>
+
+      <div class="section-title">
+        <h2>Direction 02</h2>
+        <p>Shared table. Best when the brand should make the founder and capital relationship visible.</p>
+      </div>
+
+      <article class="concept" id="common-table">
+        <div class="concept-head">
+          <div>
+            <span class="concept-kicker">02 · Common Table</span>
+            <h2>Common Table</h2>
+            <p>Two facing seat forms hold a shared negative space. The brass line sits at the center as the table where the introduction happens.</p>
+          </div>
+          <a class="file-link" href="./common-table.svg">common-table.svg</a>
+        </div>
+
+        <div class="usage-grid">
+          <div class="use-panel">
+            <span class="use-label">Light</span>
+            <div class="lockup">
+              <svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-common-table"/></svg>
+              <span class="wordmark">Startfund</span>
+            </div>
+            <p class="use-note">Primary lockup for the product header, pitch materials, and shared research.</p>
+          </div>
+          <div class="use-panel inverse">
+            <span class="use-label">Inverse</span>
+            <div class="lockup">
+              <svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-common-table"/></svg>
+              <span class="wordmark">Startfund</span>
+            </div>
+            <p class="use-note">Inverse lockup for dark surfaces, social images, and private network moments.</p>
+          </div>
+        </div>
+
+        <div class="product-strip">
+          <div class="product-label">Small product use</div>
+          <div class="navmock">
+            <svg class="icon" viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-common-table"/></svg>
+            <span class="name">Startfund</span>
+            <span>Capital network</span>
+            <span>Investor evidence</span>
+          </div>
+        </div>
+
+        <div class="scale-wrap">
+          <div class="scale-panel">
+            <div class="scale-caption">Light scale</div>
+            <div class="scale-row">
+              <span class="scale-item" style="--size:16px"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-common-table"/></svg><small>16</small></span>
+              <span class="scale-item" style="--size:24px"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-common-table"/></svg><small>24</small></span>
+              <span class="scale-item" style="--size:32px"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-common-table"/></svg><small>32</small></span>
+              <span class="scale-item" style="--size:48px"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-common-table"/></svg><small>48</small></span>
+            </div>
+          </div>
+          <div class="scale-panel inverse">
+            <div class="scale-caption">Inverse scale</div>
+            <div class="scale-row">
+              <span class="scale-item" style="--size:16px"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-common-table"/></svg><small>16</small></span>
+              <span class="scale-item" style="--size:24px"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-common-table"/></svg><small>24</small></span>
+              <span class="scale-item" style="--size:32px"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-common-table"/></svg><small>32</small></span>
+              <span class="scale-item" style="--size:48px"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#mark-common-table"/></svg><small>48</small></span>
+            </div>
+          </div>
+          <p class="scale-note">The solid masses keep the mark visible at favicon size. The brass table line stays secondary.</p>
+        </div>
+
+        <div class="rationale-grid">
+          <div class="rationale">
+            <h3>Rationale</h3>
+            <p>The mark shows two distinct sides with one meeting point. It suggests a roundtable without drawing people, nodes, or a handshake. The solid construction gives it more presence in small product contexts.</p>
+          </div>
+          <div class="assessment">
+            <h3>Use assessment</h3>
+            <dl>
+              <div><dt>Reads as</dt><dd>A roundtable, two sides meeting, a controlled introduction.</dd></div>
+              <div><dt>Best use</dt><dd>Primary brand mark, favicon, social avatar, product header.</dd></div>
+              <div><dt>Watch out</dt><dd>The meaning is abstract when isolated. The wordmark and copy need to establish the table idea.</dd></div>
+            </dl>
+          </div>
+        </div>
+      </article>
+
+      <div class="section-title">
+        <h2>Comparison</h2>
+        <p>Both marks use the same palette and wordmark setting. The choice is about the brand promise.</p>
+      </div>
+
+      <table class="compare" aria-label="Network lane direction comparison">
+        <thead>
+          <tr><th>Direction</th><th>Core idea</th><th>Small-size behavior</th><th>Strategic cost</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Salon Table</td>
+            <td>A private room where introductions happen.</td>
+            <td>Clear arch shape. The inner brass line becomes quiet at 16 px.</td>
+            <td>Can read as a loose letterform before it reads as a room.</td>
+          </tr>
+          <tr>
+            <td>Common Table</td>
+            <td>Capital and founders meet across one shared table.</td>
+            <td>Strong solid silhouette with a visible brass table line at 16 px.</td>
+            <td>More abstract. It needs supporting copy to secure the table meaning.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <section class="decision" aria-labelledby="decision-title">
+        <strong id="decision-title">Recommendation: choose Common Table.</strong>
+        <p>It is the stronger primary mark because the core idea is visible in the geometry: two separate sides, one meeting point. It has more mass at 16 px and works as an avatar without an extra container. Salon Table is the better alternate if Startfund wants a more explicit private club signal.</p>
+        <p>These marks are original vector geometry made for this preview. No external assets or scraping were used. The wordmark uses the local system sans as a preview setting, not as a final typeface decision.</p>
+      </section>
+    </main>
+
+    <footer>
+      <span>Startfund · Network lane</span>
+      <span>Files live only in .brand-preview/network-lane/</span>
+    </footer>
+  </div>
+</body>
+</html>
