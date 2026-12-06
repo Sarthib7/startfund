@@ -111,6 +111,8 @@ The public WASM encoder runs pinned quantized MiniLM on CPU, one text at a time 
 
 `npm run eval:funding:hybrid -- --wasm` builds an isolated WASM vector index and compares its ranking against the baseline on the Phase A corpus and corrected labels. It exits nonzero if the held-out promotion gate fails. Omitting `--wasm` runs the original operator benchmark.
 
+Track-record cards and funding reports use only cached, attributed factual evidence linked by program or funder ID. Award counts are sampled records, not program totals. Obligations and maximum contributions are cited separately from deployed capital. Unverified disbursements, investments and outcomes stay unknown. The [outcome data plan](docs/outcome-data-plan.md) requires at least three joined records, a mapped identifier, and a usable period for at least half the records; these cached sources lack the required deployment identifiers, so cards show insufficient evidence and no blended score. Existing share snapshots are not rewritten.
+
 Discovery discards known non-opportunity and stale records, keeps factual metadata with source links, and deduplicates against existing listings and suggestions by URL. The existing admin queue handles review; only an authoritative UKRI notice with explicit startup/SME eligibility, a future closing date, and an open status can auto-approve in this pilot. Historical portfolio/cohort records and normalized discovery observations do not enter ranking or reputation scoring automatically.
 
 ### MCP

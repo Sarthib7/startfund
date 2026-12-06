@@ -5,6 +5,7 @@ import { projectFunders } from "./funders";
 import { projectCheck, projectDisclaimer } from "./project-check";
 import { sources } from "./sources";
 import { catalog, completedRadar } from "./store";
+import { withTrackRecords, type TrackRecord } from "./track-record";
 
 // One report capability behind the site, the agent tools and the MCP bridge.
 // The report only quotes amounts that a source publishes. It never adds, converts
@@ -30,6 +31,7 @@ export type ReportMatch = {
   score: number;
   amount: ReportAmount | null;
   reason: string;
+  trackRecord: TrackRecord;
 };
 
 export type ReportRange = {
@@ -137,6 +139,9 @@ export async function fundingReport(
     if (observed && !observedByUrl.has(funder.url)) observedByUrl.set(funder.url, observed);
   }
 
+  const subjects = new Map(opportunities.map(({id,programId}) => [id,{id,programId}]));
+  const records = new Map((await withTrackRecords(check.routes.flatMap(route => route.matches.map(match =>
+    subjects.get(match.id) ?? {id:match.id})))).map(({id,trackRecord}) => [id,trackRecord]));
   const routes: ReportRoute[] = check.routes.map((route) => ({
     id: route.id,
     label: route.label,
@@ -151,6 +156,7 @@ export async function fundingReport(
         ? { currency: match.amount.currency, low: match.amount.low, high: match.amount.high, url: match.amount.url, note: match.amount.note }
         : null,
       reason: match.reason,
+      trackRecord: records.get(match.id)!,
     })),
     ranges: route.ranges.map((range) => ({ ...range })),
   }));
@@ -228,6 +234,16 @@ export function renderReportMarkdown(report: FundingReport): string {
       const amount = match.amount ? amountLabel(match.amount) : "no published amount";
       lines.push(`- [${match.title}](${match.url}): ${match.kind}, ${match.source}, score ${match.score}, ${amount}.`);
       lines.push(`  - ${match.reason}`);
+      const {capitalDeployed,awardCount,investmentCount,outcomes,recency,commitments}=match.trackRecord;
+      const cites=(m:NonNullable<TrackRecord["recency"]>["citations"])=>
+        m.map(c=>`[${c.source}](${c.url}) (as of ${c.asOf})`).join(", ");
+      lines.push("  - Track record: insufficient evidence; no score.");
+      lines.push(`  - Capital deployed: ${capitalDeployed?.map(m=>`${m.value.currency} ${number(m.value.amount)} — ${cites(m.citations)}`).join("; ")??"unknown"}.`);
+      lines.push(`  - Observed awards: ${awardCount?`${awardCount.value} in sample — ${cites(awardCount.citations)}`:"unknown"}.`);
+      lines.push(`  - Investments: ${investmentCount?`${investmentCount.value} in sample — ${cites(investmentCount.citations)}`:"unknown"}.`);
+      lines.push(`  - Portfolio outcomes: ${outcomes?.map(m=>`${m.value} — ${cites(m.citations)}`).join("; ")??"unknown"}.`);
+      lines.push(`  - Evidence last fetched: ${recency?`${recency.value} — ${cites(recency.citations)}`:"unknown"}.`);
+      for(const m of commitments??[])lines.push(`  - ${m.basis} (not disbursed capital): ${m.value.currency} ${number(m.value.amount)} — ${cites(m.citations)}.`);
     }
     if (route.matches.length) lines.push("");
     for (const range of route.ranges) lines.push(`- Published range: ${rangeLabel(range)}`);

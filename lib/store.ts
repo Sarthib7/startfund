@@ -12,6 +12,7 @@ import { db, type Statement } from "./database";
 import { matchesCatalogFilters,type CatalogInput } from "./catalog-input";
 import { observeSource } from "./evidence-ingest";
 import { activeFundingRanking,rankFundingProfile,rankFundingSearch,type FundingRankingMode } from "./funding-ranking";
+import { withTrackRecords } from "./track-record";
 
 const ttl = 20*60*1000;
 const inFlight = new Map<Source,Promise<{items: Opportunity[]; warning?: string}>>();
@@ -287,7 +288,7 @@ async function loadRadar(p:Profile,mode:FundingRankingMode){
   const warnings=[...new Set([...general,...us,...eu,...tenders,...facts].flatMap(r=>r.warning?[r.warning]:[]))];
   const now=Date.now();
   const matches=mode==="hybrid"?await rankFundingProfile(await db(),all,funders,p,now):null;
-  const result:Radar={matches:matches??shortlist(rank(all,p,now)),evidence:relevantEvidence(facts.flatMap(r=>r.items),p).slice(0,8),warnings,scannedAt:new Date(now).toISOString(),
+  const result:Radar={matches:await withTrackRecords(matches??shortlist(rank(all,p,now))),evidence:relevantEvidence(facts.flatMap(r=>r.items),p).slice(0,8),warnings,scannedAt:new Date(now).toISOString(),
     projectCheck:projectCheck(p,all,funders,now)};
   return {result,cacheable:mode==="baseline"||matches!==null};
 }
@@ -306,7 +307,11 @@ export async function completedRadar(p:Profile,scope:string,load?:(p:Profile)=>P
   if(pending)return pending;
   const task=(async()=>{
     const cached=(await store.all("SELECT data FROM completed_scans WHERE key=? AND expires>?",key,Date.now()))[0];
-    if(cached)return JSON.parse(String(cached.data)) as Radar;
+    if(cached){
+      const result=JSON.parse(String(cached.data)) as Radar;
+      if(!load&&result.matches.some(match=>!match.trackRecord))result.matches=await withTrackRecords(result.matches);
+      return result;
+    }
     const {result,cacheable}=load?{result:await load(p),cacheable:true}:await loadRadar(p,mode);
     if(!cacheable)return result;
     const now=Date.now();

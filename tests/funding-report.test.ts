@@ -69,6 +69,9 @@ test("a listing with no published amount reports amount null and never a zero or
   const unpublished = matches.find((match) => match.id === "grant-b");
   assert.ok(unpublished, "the listing without a published amount is reported");
   assert.equal(unpublished.amount, null);
+  assert.equal(unpublished.trackRecord.status,"insufficient");
+  assert.equal(unpublished.trackRecord.capitalDeployed,null);
+  assert.equal(unpublished.trackRecord.score,null);
   for (const match of matches) {
     if (!match.amount) continue;
     assert.ok(match.amount.high > 0);
@@ -87,6 +90,8 @@ test("rendered markdown prints every citation URL in the report", async (t) => {
   assert.match(markdown, /^# Funding report/m);
   assert.match(markdown, /## Citations/);
   assert.match(markdown, /not additive/);
+  assert.match(markdown, /Track record: insufficient evidence; no score/);
+  assert.match(markdown, /Capital deployed: unknown/);
 });
 
 test("the MCP tool list advertises funding_report with the zod schema's required fields", async () => {

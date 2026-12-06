@@ -8,6 +8,7 @@ import { completedRadar, save, saved } from "../lib/store";
 import { usageIdentity } from "../lib/usage";
 import { demo, type Match } from "../lib/domain";
 import { projectCheck } from "../lib/project-check";
+import { trackRecord } from "../lib/track-record";
 
 process.env.RADAR_DB_PATH=":memory:";
 
@@ -20,7 +21,7 @@ test("stored public snapshot includes only explicit public fields and safe links
  assert.match(id,/^[\w-]{32}$/);
  assert.deepEqual(await getShare(id),{
   company:{name:profile.name,sector:profile.sector,region:profile.region,stage:profile.stage},
-  matches:[{title:match.title,kind:match.kind,source:match.source,url:match.url,score:match.score}],
+  matches:[{title:match.title,kind:match.kind,source:match.source,url:match.url,score:match.score,trackRecord:trackRecord([])}],
   scannedAt:"2026-11-25",
   matchCount:2,topScore:75,
  });
@@ -77,6 +78,21 @@ test("a Free owner cannot publish locked project matches or their quotes",async 
  assert.equal(snapshot?.projectCheck?.routes[0].matches.length,1);
  assert.equal(snapshot?.projectCheck?.routes[0].ranges[0].sampleSize,1);
  assert.doesNotMatch(JSON.stringify(snapshot),/project-grant-[12]/);
+});
+
+test("track-record cards are frozen in shares and excluded from locked Free matches",async t=>{
+ const original=process.env.FREE_VISIBLE_OPPORTUNITIES;
+ process.env.FREE_VISIBLE_OPPORTUNITIES="1";
+ t.after(()=>{if(original===undefined)delete process.env.FREE_VISIBLE_OPPORTUNITIES;else process.env.FREE_VISIBLE_OPPORTUNITIES=original;});
+ const record=trackRecord([]);
+ const match:Match={id:"a",title:"Seed fund",kind:"Grant",region:"Global",source:"Official",
+  url:"https://example.org/grant",deadline:null,amount:null,currency:"USD",eligibility:null,
+  fetchedAt:"2026-11-25",score:75,reason:"Fit",trackRecord:record};
+ const radar={matches:[match,{...match,id:"b"}],warnings:[],scannedAt:"2026-11-25"};
+ const free=await createShare(demo,radar);
+ const pro=await createShare(demo,radar,"Pro");
+ assert.deepEqual((await getShare(free))?.matches.map(m=>m.trackRecord),[record,undefined]);
+ assert.deepEqual((await getShare(pro))?.matches.map(m=>m.trackRecord),[record,record]);
 });
 
 test("a renamed company on a scan cache hit gets a distinct share ID and snapshot name",async t=>{

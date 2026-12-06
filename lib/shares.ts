@@ -3,6 +3,7 @@ import { db } from "./database";
 import type { Profile, Radar } from "./domain";
 import { freeVisibleOpportunities,type Plan } from "./plans";
 import { visibleProjectCheck } from "./project-check";
+import { withTrackRecords } from "./track-record";
 
 export function publicSnapshot(profile:Profile, radar:Radar,plan:Plan="Free"){
  const check=radar.projectCheck;
@@ -12,16 +13,21 @@ export function publicSnapshot(profile:Profile, radar:Radar,plan:Plan="Free"){
   matchCount:radar.matches.length,
   topScore:radar.matches.length?Math.max(...radar.matches.map(m=>m.score)):null,
   ...(check?{projectCheck:plan==="Free"?visibleProjectCheck(check,freeVisibleOpportunities(),profile):check}:{}),
-  matches:radar.matches.slice(0,8).flatMap(({title,kind,source,url,score})=>{
+  matches:radar.matches.slice(0,8).flatMap(({title,kind,source,url,score,trackRecord},index)=>{
    const link=URL.parse(url);
-   return link?.protocol==="https:"&&!link.username&&!link.password?[{title,kind,source,url:link.href,score}]:[];
+   return link?.protocol==="https:"&&!link.username&&!link.password?[{title,kind,source,url:link.href,score,
+    ...(trackRecord&&(plan!=="Free"||index<freeVisibleOpportunities())?{trackRecord}:{})}]:[];
   }),
  };
 }
 type PublicSnapshot=ReturnType<typeof publicSnapshot>;
 export async function createShare(profile:Profile, radar:Radar,plan:Plan="Free"){
  const id=randomBytes(24).toString("base64url");
- await (await db()).run("INSERT INTO shared_scans VALUES (?,?)",id,JSON.stringify(publicSnapshot(profile,radar,plan)));
+ const limit=plan==="Free"?Math.min(8,freeVisibleOpportunities()):8;
+ const matches=radar.matches.slice();
+ const missing=matches.slice(0,limit).flatMap(({id,programId,trackRecord},index)=>!trackRecord?[{id,programId,index}]:[]);
+ for(const {index,trackRecord} of await withTrackRecords(missing))matches[index]={...matches[index],trackRecord};
+ await (await db()).run("INSERT INTO shared_scans VALUES (?,?)",id,JSON.stringify(publicSnapshot(profile,{...radar,matches},plan)));
  return id;
 }
 export async function getShare(id:string){
