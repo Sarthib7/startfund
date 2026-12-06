@@ -4,6 +4,7 @@ import {createElement} from "react";
 import {renderToStaticMarkup} from "react-dom/server";
 import {TrackRecordCard} from "../app/track-record-card";
 import {db} from "../lib/database";
+import {evidenceObservationWrite,evidenceSourceWrite} from "../lib/evidence-ingest";
 import type {Fact} from "../lib/facts";
 import {trackRecord,withTrackRecords} from "../lib/track-record";
 
@@ -54,4 +55,25 @@ test("sampled portfolio and cohort records all link to their evidence",()=>{
  const html=renderToStaticMarkup(createElement(TrackRecordCard,{record}));
  for(const row of rows)assert.ok(html.includes(row.url),`Sample source missing: ${row.url}`);
  assert.equal(record.investmentCount,null);
+});
+
+test("unchanged observations keep their original version date, not the source-wide recrawl time",async()=>{
+ const store=await db();
+ const {fetchedAt,...material}={...award,id:"seedcamp-unchanged",entityId:"seedcamp",kind:"Portfolio company" as const,
+  source:"Seedcamp portfolio",url:"https://seedcamp.com/company/unchanged/",observed:null};
+ const later="2026-12-01";
+ const observation={source:material.source,id:material.id,url:material.url,observed:material.observed,
+  rights:material.rights,version:"crawl-v1",material};
+ await store.batch([
+  evidenceSourceWrite(material.source,["GB"],true,"crawl-v1",material.rights),
+  evidenceObservationWrite({...observation,fetchedAt,run:"first"}),
+  evidenceObservationWrite({...observation,fetchedAt:later,run:"second"}),
+  {sql:"INSERT INTO crawler_state VALUES (?,?,?,NULL)",args:[material.source,Date.parse(later)+86400000,Date.parse(later)]},
+ ]);
+ const [subject]=await withTrackRecords([{id:material.entityId}]);
+ assert.equal(subject.trackRecord.recency?.value,fetchedAt);
+ assert.equal(subject.trackRecord.recency?.basis,"version-first-fetched");
+ const html=renderToStaticMarkup(createElement(TrackRecordCard,{record:subject.trackRecord}));
+ assert.match(html,/Evidence version first fetched/);
+ assert.doesNotMatch(html,/Evidence last fetched/);
 });

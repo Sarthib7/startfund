@@ -22,7 +22,7 @@ export function TrackRecordCard({record}:{record:TrackRecord}){
    <div><dt>Observed awards</dt><dd>{awardCount?<>{awardCount.value} in sample<Citations citations={awardCount.citations}/></>:"Unknown"}</dd></div>
    <div><dt>Investments</dt><dd>{investmentCount?<>{investmentCount.value} in sample<Citations citations={investmentCount.citations}/></>:"Unknown"}</dd></div>
    <div><dt>Portfolio outcomes</dt><dd>{outcomes?.map((m,i)=><div key={i}>{m.value}<Citations citations={m.citations}/></div>)??"Unknown"}</dd></div>
-   <div><dt>Evidence last fetched</dt><dd>{recency?<><time dateTime={recency.value}>{recency.value}</time><Citations citations={recency.citations}/></>:"Unknown"}</dd></div>
+   <div><dt>{recency?.basis==="version-first-fetched"?"Evidence version first fetched":"Latest recorded evidence fetch"}</dt><dd>{recency?<><time dateTime={recency.value}>{recency.value}</time><Citations citations={recency.citations}/></>:"Unknown"}</dd></div>
   </dl>
   {!!commitments?.length&&<details><summary>Published obligations and commitments ({commitments.length})</summary>
    <ul className="track-record-sources">{commitments.map((m,i)=><li key={i}>

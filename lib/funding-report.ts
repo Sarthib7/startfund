@@ -243,7 +243,8 @@ export function renderReportMarkdown(report: FundingReport): string {
       lines.push(`  - Observed awards: ${awardCount?`${awardCount.value} in sample — ${cites(awardCount.citations)}`:"unknown"}.`);
       lines.push(`  - Investments: ${investmentCount?`${investmentCount.value} in sample — ${cites(investmentCount.citations)}`:"unknown"}.`);
       lines.push(`  - Portfolio outcomes: ${outcomes?.map(m=>`${m.value} — ${cites(m.citations)}`).join("; ")??"unknown"}.`);
-      lines.push(`  - Evidence last fetched: ${recency?`${recency.value} — ${cites(recency.citations)}`:"unknown"}.`);
+      const recencyLabel=recency?.basis==="version-first-fetched"?"Evidence version first fetched":"Latest recorded evidence fetch";
+      lines.push(`  - ${recencyLabel}: ${recency?`${recency.value} — ${cites(recency.citations)}`:"unknown"}.`);
       for(const m of commitments??[])lines.push(`  - ${m.basis} (not disbursed capital): ${m.value.currency} ${number(m.value.amount)} — ${cites(m.citations)}.`);
     }
     if (route.matches.length) lines.push("");

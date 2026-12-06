@@ -13,7 +13,7 @@ export type TrackRecord={
  awardCount:Metric<number>|null;
  investmentCount:Metric<number>|null;
  outcomes:Metric<string>[]|null;
- recency:Metric<string>|null;
+ recency:(Metric<string>&{basis?:"version-first-fetched"|"recorded-fetch"})|null;
  commitments:(Metric<Money>&{basis:string})[]|null;
  coverage:{records:number;datedRecords:number;window:{from:string;to:string}|null;identifierMapped:false;citations?:Citation[]};
 };
@@ -24,6 +24,7 @@ const date=(value:string|null)=>value&&Number.isFinite(Date.parse(value))?new Da
 const usable=(url:string)=>{const u=URL.parse(url);return u?.protocol==="https:"&&!u.username&&!u.password;};
 const award=(f:Fact)=>f.kind==="Award"&&(f.source==="NSF Awards"||f.source==="UKRI GtR");
 const contribution=(f:Fact)=>f.kind==="Committed project contribution"&&f.source==="CORDIS";
+const immutableSource=(source:string)=>source==="Seedcamp portfolio"||source==="Techstars cohorts";
 const activity=(f:Fact)=>award(f)||contribution(f)||
  (f.kind==="Portfolio company"&&f.source==="Seedcamp portfolio")||
  (f.kind==="Batch observed"&&(f.source==="Techstars cohorts"||f.source==="YC batches"));
@@ -46,7 +47,8 @@ export function trackRecord(facts:Fact[]):TrackRecord{
  // The cached adapters lack the recipient identifiers and comparable peers required by the deployment score.
  return {status:"insufficient",score:null,percentile:null,band:null,capitalDeployed:null,
   awardCount:awards.length?{value:awards.length,citations:awards.map(cite)}:null,investmentCount:null,outcomes:null,
-  recency:sample.length?{value:date(sample[0].fetchedAt)!,citations:[cite(sample[0])]}:null,
+  recency:sample.length?{value:date(sample[0].fetchedAt)!,citations:[cite(sample[0])],
+   basis:immutableSource(sample[0].source)?"version-first-fetched":"recorded-fetch"}:null,
   commitments:commitments.length?commitments:null,
   coverage:{records:sample.length,datedRecords:dates.length,window:dates.length?{from:dates[0],to:dates.at(-1)!}:null,identifierMapped:false,
    ...(sample.length?{citations:sample.map(cite)}:{})}};
