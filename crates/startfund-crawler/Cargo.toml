@@ -1,0 +1,18 @@
+[package]
+name = "startfund-crawler"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Startfund crawl transport: fetching, robots, politeness, snapshots"
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+spider = { version = "2.54", default-features = false, features = ["regex"] }
+libsql = { version = "0.9" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+anyhow = "1"
+time = { version = "0.3", features = ["formatting"] }
