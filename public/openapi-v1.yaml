@@ -1,0 +1,464 @@
+openapi: 3.1.0
+info:
+  title: Startfund Funding API
+  version: 1.0.0
+  description: Funding intelligence from approved sources. A paid bearer is required for funding operations. Account sessions, not bearer keys, manage agency keys.
+servers:
+  - url: /api/v1
+security:
+  - fundingBearer: []
+paths:
+  /search:
+    get:
+      operationId: searchFunding
+      summary: Search opportunities and the funder directory
+      description: Agency scope funding:read. Opportunity and funder pagination are independent.
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 120}}
+        - {name: source, in: query, description: A registered catalog source, schema: {type: string}}
+        - {name: kind, in: query, schema: {$ref: '#/components/schemas/Kind'}}
+        - {name: region, in: query, schema: {enum: [US, EU, DE, UK, Global]}}
+        - {name: deadline, in: query, schema: {enum: [week, month, undated]}}
+        - {name: amount, in: query, schema: {enum: [under50k, mid, high, undisclosed]}}
+        - {name: currency, in: query, schema: {$ref: '#/components/schemas/Currency'}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 60, default: 24}}
+        - {name: offset, in: query, schema: {$ref: '#/components/schemas/Offset'}}
+        - {name: funderOffset, in: query, schema: {$ref: '#/components/schemas/Offset'}}
+      responses:
+        '200':
+          description: A page of matching source records
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [opportunities, totalOpportunities, funders, totalFunders, evidence, signals, warnings, nextOffset, nextFunderOffset]
+                properties:
+                  opportunities: {type: array, items: {$ref: '#/components/schemas/Opportunity'}}
+                  totalOpportunities: {type: integer}
+                  funders: {type: array, items: {$ref: '#/components/schemas/Funder'}}
+                  totalFunders: {type: integer}
+                  evidence: {type: array, items: {type: object}}
+                  signals: {type: array, items: {type: object}}
+                  warnings: {type: array, items: {type: string}}
+                  nextOffset: {type: [integer, 'null']}
+                  nextFunderOffset: {type: [integer, 'null']}
+        '400': {$ref: '#/components/responses/BadInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /details/{id}:
+    get:
+      operationId: getFundingDetails
+      summary: Resolve a catalog opportunity or funder by its search result ID
+      description: Agency scope funding:read. A topical listing may expire from the search cache. If IDs overlap, the opportunity takes precedence.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, minLength: 1, maxLength: 300}}
+      responses:
+        '200':
+          description: Source details with cited track record
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - required: [type, opportunity]
+                    type: object
+                    properties:
+                      type: {const: opportunity}
+                      opportunity:
+                        allOf: [{$ref: '#/components/schemas/Opportunity'}, {$ref: '#/components/schemas/HasTrackRecord'}]
+                  - required: [type, funder]
+                    type: object
+                    properties:
+                      type: {const: funder}
+                      funder:
+                        allOf: [{$ref: '#/components/schemas/Funder'}, {$ref: '#/components/schemas/HasTrackRecord'}]
+        '400': {$ref: '#/components/responses/BadInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /recommend:
+    post:
+      operationId: recommendFunding
+      summary: Rank funding options and return the project check
+      description: Agency scope funding:recommend. The result is not a scan snapshot and does not create a share.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [profile]
+              properties:
+                profile: {$ref: '#/components/schemas/Profile'}
+      responses:
+        '200':
+          description: Ranked matches and project funding check
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [matches, scannedAt, warnings, projectCheck]
+                properties:
+                  matches:
+                    type: array
+                    items:
+                      allOf:
+                        - {$ref: '#/components/schemas/Opportunity'}
+                        - {$ref: '#/components/schemas/HasTrackRecord'}
+                        - type: object
+                          properties:
+                            score: {type: number}
+                            reason: {type: string}
+                  scannedAt: {type: string, format: date-time}
+                  warnings: {type: array, items: {type: string}}
+                  evidence: {type: array, items: {type: object}}
+                  projectCheck:
+                    type: object
+                    required: [disclaimer, fit, strengths, gaps, routes]
+                    properties:
+                      disclaimer: {type: string}
+                      fit: {type: object, additionalProperties: {type: string}}
+                      strengths: {type: array, items: {type: string}}
+                      gaps: {type: array, items: {type: string}}
+                      routes: {type: array, items: {$ref: '#/components/schemas/Route'}}
+        '400': {$ref: '#/components/responses/BadInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {$ref: '#/components/responses/BadMedia'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /report:
+    post:
+      operationId: createFundingReport
+      summary: Return the structured and Markdown funding report
+      description: Agency scope funding:report. Uses the same report as MCP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [profile]
+              properties:
+                profile: {$ref: '#/components/schemas/Profile'}
+                query: {type: string, maxLength: 160}
+                kind: {$ref: '#/components/schemas/Kind'}
+                region: {type: string, minLength: 2, maxLength: 2}
+      responses:
+        '200':
+          description: Cited funding report, with missing figures represented as null
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [report, markdown]
+                properties:
+                  markdown: {type: string}
+                  report:
+                    type: object
+                    required: [generatedAt, profile, routes, totals, coverage, citations, disclaimer]
+                    properties:
+                      generatedAt: {type: string, format: date-time}
+                      profile: {type: object, additionalProperties: {type: string}}
+                      routes:
+                        type: array
+                        items:
+                          allOf:
+                            - {$ref: '#/components/schemas/Route'}
+                            - type: object
+                              properties:
+                                matches:
+                                  type: array
+                                  items:
+                                    allOf:
+                                      - {$ref: '#/components/schemas/HasTrackRecord'}
+                                      - type: object
+                                        properties:
+                                          id: {type: string}
+                                          title: {type: string}
+                                          url: {type: string, format: uri}
+                                          source: {type: string}
+                                          kind: {type: string}
+                                          amount: {type: [object, 'null']}
+                                          score: {type: number}
+                                          reason: {type: string}
+                      totals: {type: object}
+                      coverage: {type: object}
+                      citations: {type: array, items: {type: object}}
+                      disclaimer: {type: string}
+        '400': {$ref: '#/components/responses/BadInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {$ref: '#/components/responses/BadMedia'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /updates:
+    get:
+      operationId: listFundingUpdates
+      summary: Read the funding updates journal
+      description: Agency scope funding:updates. Pass the returned cursor to continue even if filtering produced an empty page.
+      parameters:
+        - {name: cursor, in: query, schema: {type: string, pattern: '^[0-9]+$', default: '0'}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: type, in: query, description: Funding update event type, schema: {type: string}}
+      responses:
+        '200':
+          description: Journal page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cursor, hasMore, events]
+                properties:
+                  cursor: {type: string}
+                  hasMore: {type: boolean}
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, type, observedAt, source, title, url, kind]
+                      properties:
+                        id: {type: string}
+                        type: {type: string}
+                        observedAt: {type: string}
+                        source: {type: string}
+                        title: {type: string}
+                        url: {type: string, format: uri}
+                        kind: {type: string}
+                        newDeadline: {type: [string, 'null']}
+        '400': {$ref: '#/components/responses/BadInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+  /agency-keys:
+    get:
+      operationId: listAgencyKeys
+      summary: List the signed-in paid account's keys and their lifetime usage
+      security:
+        - accountSession: []
+        - secureAccountSession: []
+      responses:
+        '200':
+          description: Key metadata; no bearer secrets
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keys]
+                properties:
+                  keys: {type: array, items: {$ref: '#/components/schemas/AgencyKey'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+    post:
+      operationId: createAgencyKey
+      summary: Issue a key for an agency owned by the signed-in paid account
+      security:
+        - accountSession: []
+        - secureAccountSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AgencyKeyInput'}
+      responses:
+        '201':
+          description: Created key, with the bearer secret returned only once
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/AgencyKey'}
+                  - type: object
+                    required: [key]
+                    properties:
+                      key: {type: string, pattern: '^sf_agency_[A-Za-z0-9_-]{43}$'}
+        '400': {$ref: '#/components/responses/BadInput'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '415': {$ref: '#/components/responses/BadMedia'}
+  /agency-keys/{id}:
+    delete:
+      operationId: revokeAgencyKey
+      summary: Revoke one of the signed-in paid account's keys
+      security:
+        - accountSession: []
+        - secureAccountSession: []
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Revoked; no response body}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+components:
+  securitySchemes:
+    fundingBearer:
+      type: http
+      scheme: bearer
+      description: An agency key with the required scope, an existing paid API key, or a paid account's existing MCP OAuth access token.
+    accountSession: {type: apiKey, in: cookie, name: startfund-account.session_token}
+    secureAccountSession: {type: apiKey, in: cookie, name: __Secure-startfund-account.session_token}
+  responses:
+    BadInput:
+      description: Invalid query or request body
+      content: &errorContent
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: {type: string}
+    Unauthorized: {description: Missing or invalid credentials, content: *errorContent}
+    Forbidden: {description: Paid plan or required scope missing or request forbidden, content: *errorContent}
+    NotFound: {description: Resource not found, content: *errorContent}
+    BadMedia: {description: Expected application/json, content: *errorContent}
+    RateLimited:
+      description: Existing account or network quota exceeded
+      content: *errorContent
+      headers:
+        Retry-After: {schema: {type: integer}}
+  schemas:
+    Offset: {type: integer, minimum: 0, maximum: 100000, default: 0}
+    Kind: {enum: [Grant, Tender, Accelerator, VC, Perks, Growth]}
+    Currency: {enum: [USD, EUR, GBP, INR, AUD, SGD]}
+    CountryCode:
+      type: string
+      pattern: '^\s*[A-Za-z]{2}\s*$'
+      description: A recognized two-letter country code, not a country name. UK is accepted and normalized to GB. EU, UN, and ZZ are not accepted.
+      examples: [US, DE, GB]
+    SubdivisionCode:
+      type: string
+      pattern: '^\s*[A-Za-z]{2}-[A-Za-z0-9]{1,3}\s*$'
+      description: A subdivision code with a recognized country prefix. Use GB, not UK, as the prefix.
+      examples: [US-CA, GB-SCT]
+    Profile:
+      type: object
+      required: [name, description, stage, sector, needs]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 80}
+        description: {type: string, minLength: 1, maxLength: 400}
+        stage: {enum: [Idea, Pre-seed, Seed, Growth, Not sure]}
+        sector: {type: string, minLength: 1, maxLength: 80}
+        needs: {type: array, minItems: 1, maxItems: 6, items: {$ref: '#/components/schemas/Kind'}}
+        region: {enum: [US, DE, UK, EU, Other]}
+        regionExplicit: {type: boolean}
+        inferredRegion: {enum: [US, DE, UK, EU, Other]}
+        companyCountry: {$ref: '#/components/schemas/CountryCode'}
+        companySubdivision:
+          $ref: '#/components/schemas/SubdivisionCode'
+          description: Must belong to the company country when both fields are supplied.
+        developerCountries: {type: array, maxItems: 8, items: {$ref: '#/components/schemas/CountryCode'}}
+        developerSubdivisions: {type: array, maxItems: 8, items: {$ref: '#/components/schemas/SubdivisionCode'}}
+        email:
+          description: An optional email address. The empty string is accepted when no email is provided.
+          anyOf:
+            - {type: string, format: email, maxLength: 254}
+            - {const: ''}
+        priorNihAward: {type: boolean}
+        plansClinicalTrial: {type: boolean}
+        traction: {enum: [Prototype, Pilot or users, Revenue]}
+        teamSize: {type: integer, minimum: 1, maximum: 100000}
+        raiseTarget:
+          type: object
+          required: [amount, currency]
+          properties:
+            amount: {type: number, exclusiveMinimum: 0, maximum: 1000000000}
+            currency: {enum: [USD, EUR, GBP, INR, AUD, SGD, HKD]}
+    Opportunity:
+      type: object
+      required: [id, title, kind, url, source, region, deadline, amount, currency, fetchedAt]
+      properties:
+        id: {type: string}
+        title: {type: string}
+        kind: {$ref: '#/components/schemas/Kind'}
+        url: {type: string, format: uri}
+        source: {type: string}
+        region: {enum: [US, EU, DE, UK, Global]}
+        deadline: {type: [string, 'null']}
+        amount: {type: [number, 'null']}
+        currency: {$ref: '#/components/schemas/Currency'}
+        fetchedAt: {type: string, format: date-time}
+        programId: {type: string}
+        description: {type: string}
+        status: {type: string}
+        eligibility: {type: [string, 'null']}
+        countries: {type: array, items: {type: string}}
+        subdivisions: {type: array, items: {type: string}}
+    Funder:
+      type: object
+      required: [id, name, kind, url, status, focusTopics, markets, stages]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        kind: {enum: [VC, Accelerator, Grant]}
+        url: {type: string, format: uri}
+        status: {enum: [Active, Inactive, Unknown]}
+        focusTopics: {type: array, items: {type: string}}
+        markets: {type: array, items: {type: string}}
+        stages: {type: array, items: {type: string}}
+    Route:
+      type: object
+      required: [id, label, matches, ranges]
+      properties:
+        id: {enum: [non-dilutive, accelerator, equity]}
+        label: {type: string}
+        matches: {type: array, items: {type: object}}
+        ranges: {type: array, items: {type: object}}
+    HasTrackRecord:
+      type: object
+      required: [trackRecord]
+      properties:
+        trackRecord:
+          type: object
+          required: [status, score, percentile, band, capitalDeployed, awardCount, investmentCount, outcomes, recency, coverage]
+          properties:
+            status: {enum: [scored, insufficient]}
+            score: {type: [number, 'null']}
+            percentile: {type: [number, 'null']}
+            band: {type: [object, 'null']}
+            capitalDeployed: {type: [array, 'null'], items: {$ref: '#/components/schemas/CitedMetric'}}
+            awardCount: {$ref: '#/components/schemas/CitedMetric'}
+            investmentCount: {$ref: '#/components/schemas/CitedMetric'}
+            outcomes: {type: [array, 'null'], items: {$ref: '#/components/schemas/CitedMetric'}}
+            recency: {$ref: '#/components/schemas/CitedMetric'}
+            commitments: {type: [array, 'null'], items: {$ref: '#/components/schemas/CitedMetric'}}
+            coverage: {type: object}
+    CitedMetric:
+      type: [object, 'null']
+      required: [value, citations]
+      properties:
+        value: {type: [number, string, object]}
+        basis: {type: string}
+        citations:
+          type: array
+          items:
+            type: object
+            required: [source, url, asOf]
+            properties:
+              source: {type: string}
+              url: {type: string, format: uri}
+              asOf: {type: string, format: date}
+              label: {type: string}
+    AgencyKeyInput:
+      type: object
+      additionalProperties: false
+      required: [agency, name, scopes]
+      properties:
+        agency: &agency {type: string, minLength: 1, maxLength: 64, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'}
+        name: &keyName {type: string, minLength: 1, maxLength: 80}
+        scopes: &scopes
+          type: array
+          minItems: 1
+          maxItems: 4
+          uniqueItems: true
+          items: {enum: ['funding:read', 'funding:recommend', 'funding:report', 'funding:updates']}
+    AgencyKey:
+      type: object
+      required: [id, agency, name, scopes, createdAt, revokedAt, requests]
+      properties:
+        agency: *agency
+        name: *keyName
+        scopes: *scopes
+        id: {type: string, format: uuid}
+        createdAt: {type: string, format: date-time}
+        revokedAt: {type: [string, 'null'], format: date-time}
+        requests: {type: integer, minimum: 0, description: Lifetime requests admitted by the usage meter}
