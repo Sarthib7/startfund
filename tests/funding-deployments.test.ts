@@ -20,12 +20,13 @@ test("federal ingestion joins, deduplicates and scopes awards; only covered prog
  const awards=await collectFederalDeployments(async(_url,init)=>{
   const {filters,page}=JSON.parse(String(init?.body));
   const agency=filters.agencies[0].name;
-  if(filters.award_type_codes.includes("A"))return {results:[],page_metadata:{hasNext:false}};
   const nsf=agency==="National Science Foundation";
   const nih=agency==="National Institutes of Health";
+  if(filters.award_type_codes.includes("A"))return {results:nsf?[{...row("b","B12345678901"),"Total Outlays":0}]:
+   nih?[{...row("d",uei,"075"),"Total Outlays":null}]:[],page_metadata:{hasNext:false}};
   const results=nsf?(page===1?[row("a",uei),{...row("wrong-program",uei),Description:"Research award"}]:
-    [row("a",uei),{...row("b","B12345678901"),"Total Outlays":0},row("c","C12345678901","049",null)]):
-   nih?[{...row("d",uei,"075"),"Total Outlays":null}]:[
+    [row("a",uei),row("c","C12345678901","049",null)]):
+   nih?[]:[
     row("e",uei,"089"),row("f",uei,"089",null),row("g",uei,"089",null)];
   return {results,page_metadata:{hasNext:nsf&&page===1}};
  },"2026-09-30");
@@ -39,6 +40,9 @@ test("federal ingestion joins, deduplicates and scopes awards; only covered prog
  const [nsf,nih,doe,other]=(await withTrackRecords(["nsf-seed","nih-sbir","doe-sbir","techstars"].map(id=>({id})))).map(x=>x.trackRecord);
  assert.equal(nsf.status,"scored");
  assert.equal(nsf.coverage.records,3);
+ assert.equal(nsf.awardCount?.value,3);
+ assert.equal(nih.awardCount?.value,1);
+ assert.match(nih.awardCount?.citations[0].url??"",/\/award\/d$/);
  assert.equal(nsf.coverage.datedRecords,2);
  assert.equal(nsf.percentile,null);
  assert.equal(nsf.scoreComponents?.independentOutcome,1/3);

@@ -73,7 +73,7 @@ function withDeployment(base:TrackRecord,rows:Deployment[],assessment?:Deploymen
  const dates=rows.flatMap(row=>[row.observedFrom,row.observedTo].filter((day):day is string=>day!==null)).sort();
  const citation=(row:Deployment):Citation=>({source:row.source,url:row.url,asOf:row.asOf.slice(0,10),
   label:`${row.fiscalYear===null?"Undated":"FY "+row.fiscalYear} sample award`});
- const grantRows=rows.filter(row=>row.grants>0);
+ const records=rows.reduce((n,row)=>n+row.records,0);
  const outcomes=rows.filter(row=>row.independent>0).map(row=>({
   value:`${row.independent} of ${row.records} sampled award records have a recipient also observed at another awarding agency; not a success or causation measure`,
   citations:row.independentUrls.map(url=>({...citation(row),url,label:"Example of cross-agency match"})),
@@ -88,9 +88,9 @@ function withDeployment(base:TrackRecord,rows:Deployment[],assessment?:Deploymen
   deployments:rows.map(({funderId,source,fiscalYear,records,amount,currency,grade,url,outlay,outlayRecords,observedFrom,observedTo,asOf})=>({
    funderId,source,fiscalYear,records,amount,currency,grade,url,outlay,outlayRecords,observedFrom,observedTo,asOf,score,percentile,band,status,
   })),
-  coverage:{records:rows.reduce((n,row)=>n+row.records,0),datedRecords:rows.reduce((n,row)=>n+row.dated,0),
+  coverage:{records,datedRecords:rows.reduce((n,row)=>n+row.dated,0),
    window:dates.length?{from:dates[0],to:dates.at(-1)!}:null,identifierMapped:true,citations:rows.map(citation)},
-  awardCount:grantRows.length?{value:grantRows.reduce((n,row)=>n+row.grants,0),citations:grantRows.map(citation)}:null,
+  awardCount:records?{value:records,citations:rows.map(citation)}:null,
   recency:{value:asOf,basis:"recorded-fetch",citations:rows.filter(row=>row.asOf.startsWith(asOf)).map(citation)},
   capitalDeployed:assessment&&outlays.length?outlays:null,outcomes:assessment&&outcomes.length?outcomes:null,
   commitments:rows.some(row=>row.amount!==null)?rows.flatMap(row=>row.amount===null?[]:[{
