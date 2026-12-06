@@ -14,6 +14,7 @@ import {issueAccountLink,readAccount,takeCapturedAccountLink} from "../lib/accou
 import {proKeyHash,recordBillingEvent,rememberBillingCustomer} from "../lib/billing-state";
 import {db} from "../lib/database";
 import {plans} from "../lib/plans";
+import {fundingDetails} from "../lib/store";
 import {dayMs,meterUsage,usageIdentity,usageReport} from "../lib/usage";
 
 const origin="https://startfund.example";
@@ -132,4 +133,16 @@ test("v1 funding endpoints enforce paid ownership and agency scopes, and count s
  // Lifetime totals are independent of the daily journal's retention window.
  await meterUsage({actor:"visitor:prune",plan:"Free",ip:"prune"},"catalog","prune",today+40*dayMs);
  assert.deepEqual((await store.all("SELECT requests FROM agency_api_keys ORDER BY agency")).map(row=>row.requests),[3,5]);
+});
+
+test("funding details prefer the refreshed listing over an unexpired topical copy",async()=>{
+ const store=await db();
+ const current={id:"grants-gov-refreshed",source:"Grants.gov",kind:"Grant",title:"Refreshed deadline",
+  url:"https://example.com/refreshed",deadline:"2027-03-01",fetchedAt:"2026-12-06T10:00:00Z"};
+ const stale={...current,deadline:"2027-02-01",fetchedAt:"2026-12-06T09:45:00Z",description:"Cached description"};
+ await store.run("INSERT INTO opportunities VALUES (?,?,?,?)",current.id,current.source,null,JSON.stringify(current));
+ await store.run("INSERT INTO topical_cache VALUES (?,?,?)","test-stale-topical",Date.now()+dayMs,JSON.stringify([stale]));
+ const detail=await fundingDetails(current.id);
+ assert.equal(detail?.type,"opportunity");
+ assert.equal(detail.opportunity.deadline,current.deadline);
 });

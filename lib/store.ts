@@ -268,14 +268,15 @@ export async function catalog(query:CatalogInput={},funderOffset=0){
 export async function fundingDetails(id:string){
   const store=await db();
   const [stored,topical,community,funders]=await Promise.all([
-    store.all("SELECT data FROM opportunities WHERE id=? OR source IN ('Innovate UK','UK Find a Grant')",id),
+    store.all("SELECT id,data FROM opportunities WHERE id=? OR source IN ('Innovate UK','UK Find a Grant')",id),
     store.all(`SELECT j.value AS data FROM topical_cache c,json_each(c.data) j WHERE c.expires>?
       AND json_extract(j.value,'$.id')=? ORDER BY c.expires`,Date.now(),id),
     approvedOpportunities(),
     listFunders(),
   ]);
   const aliases=new Map<string,string>();
-  const opportunities=mergeOpportunities([...community.filter(row=>row.id===id),...[...stored,...topical]
+  const listings=stored.some(row=>row.id===id)?stored:[...stored,...topical];
+  const opportunities=mergeOpportunities([...community.filter(row=>row.id===id),...listings
     .map(row=>JSON.parse(String(row.data)) as Opportunity).filter(row=>!row.signal&&row.kind!=="Market signal"&&kinds.includes(row.kind))],aliases);
   const opportunity=opportunities.find(row=>row.id===(aliases.get(id)??id));
   if(opportunity){
