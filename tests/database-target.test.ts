@@ -27,6 +27,17 @@ test("test preload rejects remote URLs before test modules execute",()=>{
  }
 });
 
+test("the international outcome operator requires explicit production opt-in and rejects test mode",()=>{
+ const entry='await import("./scripts/funding-outcomes.ts");';
+ const env={TURSO_DATABASE_URL:remote,TURSO_AUTH_TOKEN:"test"};
+ const implicit=run('process.argv=["node","funding-outcomes.ts"];'+entry,env);
+ assert.equal(implicit.status,1,implicit.stderr);
+ assert.match(implicit.stderr,/Usage: npx tsx scripts\/funding-outcomes.ts --production/);
+ const inTest=run('process.argv=["node","funding-outcomes.ts","--production"];'+entry,{...env,NODE_ENV:"test"});
+ assert.equal(inTest.status,1,inTest.stderr);
+ assert.match(inTest.stderr,/Tests cannot opt in to a shared database/);
+});
+
 test("the database itself refuses remote URLs in test mode without the preload",()=>{
  const result=run(`import {db} from "./lib/database.ts";
   globalThis.fetch=()=>{throw new Error("network was called");};
