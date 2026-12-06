@@ -8,7 +8,7 @@ import test from "node:test";
 const remote="libsql://never-connect.example.invalid";
 function run(code:string,overrides:Record<string,string>={},preload=false){
  const env={...process.env};
- for(const key of ["NODE_TEST_CONTEXT","NODE_ENV","TURSO_DATABASE_URL","TURSO_AUTH_TOKEN","RADAR_DB_PATH","VERCEL","VERCEL_REGION"])delete env[key];
+ for(const key of ["NODE_TEST_CONTEXT","NODE_ENV","TURSO_DATABASE_URL","TURSO_AUTH_TOKEN","RADAR_DB_PATH","RADAR_DB_LOCAL","VERCEL","VERCEL_ENV","VERCEL_REGION"])delete env[key];
  return spawnSync(process.execPath,["--import","tsx",...(preload?["--import","./scripts/test-env.mjs"]:[]),"--input-type=module","--eval",code],{
   env:{...env,...overrides},encoding:"utf8",timeout:10000,
  });
@@ -36,7 +36,16 @@ test("the database itself refuses remote URLs in test mode without the preload",
  assert.doesNotMatch(result.stderr,/network was called|never-connect/);
 });
 
-test("local smoke uses RADAR_DB_PATH despite inherited Turso credentials",()=>{
+test("the app selects Turso with credentials but no Vercel system variables",()=>{
+ const result=run(`import assert from "node:assert/strict";
+  import {db} from "./lib/database.ts";
+  globalThis.fetch=()=>{throw new Error("mock Turso request");};
+  await assert.rejects(db(),/mock Turso request/);`,
+ {NODE_ENV:"production",TURSO_DATABASE_URL:remote,TURSO_AUTH_TOKEN:"test",RADAR_DB_PATH:":memory:"});
+ assert.equal(result.status,0,result.stderr);
+});
+
+test("local smoke can opt out of using inherited Turso credentials",()=>{
  const dir=mkdtempSync(join(tmpdir(),"startfund-db-target-")),file=join(dir,"local.sqlite");
  try{
   const result=run(`import {db} from "./lib/database.ts";
@@ -44,21 +53,22 @@ test("local smoke uses RADAR_DB_PATH despite inherited Turso credentials",()=>{
    const store=await db();
    if(store.remote)throw new Error("not SQLite");
    await store.run("INSERT INTO sources VALUES (?,?,?)","test",1,"[]");`,
-  {TURSO_DATABASE_URL:remote,TURSO_AUTH_TOKEN:"test",RADAR_DB_PATH:file,VERCEL:"1"});
+  {TURSO_DATABASE_URL:remote,TURSO_AUTH_TOKEN:"test",RADAR_DB_PATH:file,RADAR_DB_LOCAL:"1",VERCEL:"1"});
   assert.equal(result.status,0,result.stderr);
   assert.ok(statSync(file).size>0);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
-test("operator flags explicitly opt in; a Vercel function keeps its shared target",()=>{
+test("operator flags explicitly opt in even when runtime selection would differ",()=>{
  const code=`import assert from "node:assert/strict";
   import {configureOperatorDatabase,sharedDatabaseEnabled} from "./lib/database-target.mjs";
   assert.equal(sharedDatabaseEnabled(),true);
   assert.equal(configureOperatorDatabase([]),false);
   assert.equal(sharedDatabaseEnabled(),false);
+  process.env.RADAR_DB_LOCAL="1";
   assert.equal(configureOperatorDatabase(["--production"]),true);
   assert.equal(sharedDatabaseEnabled(),true);`;
- const runtime={VERCEL:"1",VERCEL_REGION:"iad1"};
+ const runtime={TURSO_DATABASE_URL:remote,TURSO_AUTH_TOKEN:"test"};
  const deployed=run(code,runtime);
  assert.equal(deployed.status,0,deployed.stderr);
  const rejected=run(`import {configureOperatorDatabase} from "./lib/database-target.mjs";
