@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "WorkOS MCP",
+    "description": "Manages WorkOS organizations, users, SSO connections and branding through the WorkOS MCP server.",
+    "detail": "docs/DETAIL.md"
+  }
+}

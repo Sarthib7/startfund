@@ -1,0 +1,12 @@
+- insert:
+    - id: workos-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: workos
+        transport: stdio
+        command: npx
+        args:
+          - '-y'
+          - 'mcp-remote@0.17.2'
+          - 'https://mcp.workos.com/mcp'
+        failOnStartupError: false
