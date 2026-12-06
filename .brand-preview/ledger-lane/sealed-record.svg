@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" style="color:#0B2B22" role="img" aria-labelledby="title desc">
-  <title id="title">Startfund Sealed Record mark</title>
-  <desc id="desc">A sloped archive folio with a ledger margin opening and a brass diamond witness seal.</desc>
-  <g transform="translate(32 33) scale(1.2) translate(-32 -32)">
-    <path fill="currentColor" fill-rule="evenodd" d="M15 52V21L49 11V52H15Z M23 25L29 23V39L23 40Z"/>
-    <path fill="#C4A15D" d="M39 18.8L44.2 24L39 29.2L33.8 24Z"/>
-  </g>
-</svg>
