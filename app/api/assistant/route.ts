@@ -2,7 +2,7 @@ import { z } from "zod";
 import { analyzeCompany } from "../../../lib/company";
 import { profileSchema } from "../../../lib/domain";
 import { generateOutreach } from "../../../lib/outreach";
-import { createShare, getShare, reportShareId } from "../../../lib/shares";
+import { createShare, getShare, reportShareIds } from "../../../lib/shares";
 import { builderBundle, completedRadar } from "../../../lib/store";
 import { withUsage } from "../../../lib/usage";
 import { visibleOpportunities, visibleRadar } from "../../../lib/visibility";
@@ -12,7 +12,7 @@ const input=z.discriminatedUnion("action",[
  z.object({action:z.literal("recommend"),profile:profileSchema}),
  z.object({action:z.literal("builder_bundle"),profile:profileSchema.optional()}),
  z.object({action:z.literal("draft_outreach"),profile:profileSchema,id:z.string().min(1).max(160)}),
- z.object({action:z.literal("share_report"),profile:profileSchema,requestId:z.uuidv4()}),
+ z.object({action:z.literal("share_report"),profile:profileSchema,requestId:z.uuidv4().optional()}),
 ]);
 const metering={analyze_company:"lookup",recommend:"scan",builder_bundle:"assistant",draft_outreach:"draft"} as const;
 const shareResponse=(id:string,status:number)=>Response.json({path:`/s/${id}`},{status,headers:{"Cache-Control":"no-store"}});
@@ -23,13 +23,15 @@ export async function POST(request:Request) {
  if(!result.success)return Response.json({error:"Check the company or profile details."},{status:400});
  const value=result.data;
  if(value.action==="share_report"){
+  const now=Date.now();
   return withUsage(request,"scan","assistant:share_report",async identity=>{
-   const shareId=await reportShareId(value.profile,identity.plan,identity.actor,value.requestId);
+   const [shareId]=await reportShareIds(value.profile,identity,value.requestId,now);
    const snapshot=await completedRadar(value.profile,identity.actor);
    return shareResponse(await createShare(value.profile,snapshot,identity.plan,shareId),201);
   },{recover:async identity=>{
-   const shareId=await reportShareId(value.profile,identity.plan,identity.actor,value.requestId);
-   if(await getShare(shareId))return shareResponse(shareId,200);
+   for(const shareId of await reportShareIds(value.profile,identity,value.requestId,now)){
+    if(await getShare(shareId))return shareResponse(shareId,200);
+   }
   }});
  }
  return withUsage(request,metering[value.action],`assistant:${value.action}`,async (identity,charge)=>{

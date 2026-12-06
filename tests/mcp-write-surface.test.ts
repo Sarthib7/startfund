@@ -57,11 +57,14 @@ test("the four write tools are public specs with object schemas",()=>{
   assert.ok(spec,`${name} must be a public tool`);
   assert.equal(spec.inputSchema.type,"object");
  }
+ const shareSchema=publicSpecs.find(tool=>tool.name==="share_report")?.inputSchema;
+ assert.ok(shareSchema&&"required" in shareSchema);
+ assert.deepEqual(shareSchema.required,["profile"]);
 });
 
 test("assistant draft_outreach and share_report run offline against fixture catalog rows",async t=>{
  const offline=t.mock.method(globalThis,"fetch",()=>{throw new Error("Offline test");});
- const frozen=Date.parse("2026-03-04T11:30:00Z");
+ let frozen=Date.parse("2026-03-04T11:33:45Z");
  t.mock.method(Date,"now",()=>frozen);
  const store=await db();
  const fetchedAt=new Date().toISOString();
@@ -92,6 +95,7 @@ test("assistant draft_outreach and share_report run offline against fixture cata
  assert.equal(offline.mock.callCount(),fetches,"the denied scan did not fetch anything");
  assert.deepEqual((await scans()).map(row=>row.runs),[1],"neither the cache hit nor the denied scan charges scan quota");
 
+ frozen+=60_000;
  const requestId=randomUUID();
  const call={jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"share_report",arguments:{profile,requestId}}};
  let lostPath:string|undefined;
@@ -121,6 +125,26 @@ test("assistant draft_outreach and share_report run offline against fixture cata
  const usage=await store.all("SELECT action,endpoint,runs FROM usage_daily WHERE endpoint LIKE '%assistant:%'");
  assert.ok(usage.some(row=>row.action==="draft"&&row.endpoint==="assistant:draft_outreach"),"draft metering");
  assert.deepEqual(usage.filter(row=>row.action==="scan"&&row.endpoint==="mcp:assistant:share_report").map(row=>row.runs),[1]);
+
+ const legacyCall={...call,params:{name:"share_report",arguments:{profile}}};
+ lostPath=undefined;
+ config.visitorCookieRef.value=undefined;
+ assert.equal((await respond(legacyCall,config)).result.isError,true);
+ const legacyPath=lostPath;
+ assert.ok(legacyPath);
+ assert.notEqual(legacyPath,path,"the explicit ID creates a distinct share");
+ frozen+=30_000;
+ const legacyRetry={...legacyCall,params:{name:"share_report",arguments:{profile:{...profile,companyCountry:" uk "}}}};
+ const legacyResult=await respond(legacyRetry,config);
+ assert.equal(legacyResult.result.isError,undefined);
+ assert.equal(JSON.parse(legacyResult.result.content[0].text).path,legacyPath,"a retry can cross the window boundary");
+ const [recoveredUsage]=await store.all("SELECT sum(runs) AS total FROM usage_daily WHERE endpoint='mcp:assistant:share_report'");
+ assert.equal(recoveredUsage.total,2,"recovering either share did not charge again");
+ frozen+=5*60_000;
+ const expiredResult=await respond(legacyCall,config);
+ assert.equal(expiredResult.result.isError,undefined);
+ assert.notEqual(JSON.parse(expiredResult.result.content[0].text).path,legacyPath,"the implicit retry window expires");
+ assert.equal(JSON.parse((await respond(call,config)).result.content[0].text).path,path,"explicit IDs still recover after the window");
 });
 
 async function session(email:string,premium:boolean){

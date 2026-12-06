@@ -22,10 +22,16 @@ export function publicSnapshot(profile:Profile, radar:Radar,plan:Plan="Free"){
  };
 }
 type PublicSnapshot=ReturnType<typeof publicSnapshot>;
-export async function reportShareId(profile:Profile,plan:Plan,actor:string,requestId:string){
- const scope=actor.startsWith("visitor:")?"visitor":actor;
- const payload=JSON.stringify(["share_report",scope,plan,requestId.toLowerCase(),profile]);
- return createHmac("sha256",await usageSecret()).update(payload).digest().subarray(0,24).toString("base64url");
+const shareRetryWindowMs=5*60_000;
+export async function reportShareIds(profile:Profile,{plan,actor,ip}:{plan:Plan;actor:string;ip:string},requestId?:string,now=Date.now()){
+ const secret=await usageSecret();
+ const id=(payload:unknown)=>createHmac("sha256",secret).update(JSON.stringify(payload)).digest().subarray(0,24).toString("base64url");
+ if(requestId)return [id(["share_report",actor.startsWith("visitor:")?"visitor":actor,plan,requestId.toLowerCase(),profile])];
+ // A timed-out first request can lose the new visitor cookie along with the link.
+ const scope=actor.startsWith("visitor:")?`network:${ip}`:actor;
+ const normalized={...profile,needs:[...new Set(profile.needs)].sort()};
+ const bucket=Math.floor(now/shareRetryWindowMs);
+ return [bucket,bucket-1].map(window=>id(["share_report_retry",scope,plan,window,normalized]));
 }
 export async function createShare(profile:Profile, radar:Radar,plan:Plan="Free",stableId?:string){
  const id=stableId??randomBytes(24).toString("base64url");
