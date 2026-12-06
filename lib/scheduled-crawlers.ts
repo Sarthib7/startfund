@@ -145,6 +145,6 @@ export async function runFundingDiscovery(){
 function report(names:readonly string[],results:PromiseSettledResult<string|null>[]){
  for(const [index,result] of results.entries()){
   if(result.status==="rejected")console.warn("Funding crawl",names[index],"database error");
-  else if(!["ok","not_due","host_busy"].includes(result.value))console.warn("Funding crawl",names[index],result.value);
+  else if(!["ok","not_due","host_busy"].includes(result.value??""))console.warn("Funding crawl",names[index],result.value);
  }
 }
