@@ -1,7 +1,7 @@
 import {db} from "./database";
 import type {Fact} from "./facts";
 
-type Citation={source:string;url:string;asOf:string};
+type Citation={source:string;url:string;asOf:string;label?:string};
 type Metric<T>={value:T;citations:Citation[]};
 type Money={amount:number;currency:NonNullable<Fact["currency"]>};
 export type TrackRecord={
@@ -30,7 +30,13 @@ const activity=(f:Fact)=>award(f)||contribution(f)||
  (f.kind==="Batch observed"&&(f.source==="Techstars cohorts"||f.source==="YC batches"));
 const newest=(a:Fact,b:Fact)=>b.fetchedAt.localeCompare(a.fetchedAt)||a.id.localeCompare(b.id);
 const fiscalYear=(day:string,source:string)=>Number(day.slice(0,4))+(source==="NSF Awards"&&day.slice(5,7)>="10"?1:0);
-const cite=(f:Fact):Citation=>({source:f.source,url:f.url,asOf:date(f.fetchedAt)!});
+function cite(f:Fact):Citation{
+ const citation={source:f.source,url:f.url,asOf:date(f.fetchedAt)!};
+ const batch=f.source==="YC batches"?/^yc-(Spring|Fall|Winter|Summer)-(20\d{2})$/.exec(f.id):null;
+ if(!batch)return citation;
+ const label=`${batch[1]} ${batch[2]}`;
+ return {...citation,label,url:`https://www.ycombinator.com/companies?batch=${encodeURIComponent(label)}`};
+}
 
 export function trackRecord(facts:Fact[]):TrackRecord{
  const distinct=[...new Map(facts.filter(f=>activity(f)&&usable(f.url)&&date(f.fetchedAt))

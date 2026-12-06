@@ -5,7 +5,7 @@ import {renderToStaticMarkup} from "react-dom/server";
 import {TrackRecordCard} from "../app/track-record-card";
 import {db} from "../lib/database";
 import {evidenceObservationWrite,evidenceSourceWrite} from "../lib/evidence-ingest";
-import type {Fact} from "../lib/facts";
+import {ycFacts,type Fact} from "../lib/facts";
 import {trackRecord,withTrackRecords} from "../lib/track-record";
 
 process.env.RADAR_DB_PATH=":memory:";
@@ -55,6 +55,20 @@ test("sampled portfolio and cohort records all link to their evidence",()=>{
  const html=renderToStaticMarkup(createElement(TrackRecordCard,{record}));
  for(const row of rows)assert.ok(html.includes(row.url),`Sample source missing: ${row.url}`);
  assert.equal(record.investmentCount,null);
+});
+
+test("YC citations identify each batch from cached directory evidence",()=>{
+ const facts=ycFacts([{batch:"Winter 2024"},{batch:"Summer 2024"}],award.fetchedAt);
+ const record=trackRecord(facts);
+ const citations=record.coverage.citations!;
+ assert.deepEqual(citations.map(c=>c.label),["Summer 2024","Winter 2024"]);
+ assert.deepEqual(citations.map(c=>c.url),[
+  "https://www.ycombinator.com/companies?batch=Summer%202024",
+  "https://www.ycombinator.com/companies?batch=Winter%202024",
+ ]);
+ const html=renderToStaticMarkup(createElement(TrackRecordCard,{record}));
+ assert.match(html,/YC batches · Summer 2024/);
+ assert.match(html,/YC batches · Winter 2024/);
 });
 
 test("unchanged observations keep their original version date, not the source-wide recrawl time",async()=>{

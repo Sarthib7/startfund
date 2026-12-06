@@ -4,8 +4,8 @@ const money=(amount:number,currency:string)=>new Intl.NumberFormat("en",{style:"
  maximumFractionDigits:2}).format(amount);
 
 function Citations({citations}:{citations:NonNullable<TrackRecord["recency"]>["citations"]}){
- return <ul className="track-record-sources">{citations.map(({source,url,asOf},i)=><li key={i}>
-  <a href={url} target="_blank" rel="noreferrer">{source} ↗</a> · as of <time dateTime={asOf}>{asOf}</time>
+ return <ul className="track-record-sources">{citations.map(({source,url,asOf,label},i)=><li key={i}>
+  <a href={url} target="_blank" rel="noreferrer">{label?`${source} · ${label}`:source} ↗</a> · as of <time dateTime={asOf}>{asOf}</time>
  </li>)}</ul>;
 }
 

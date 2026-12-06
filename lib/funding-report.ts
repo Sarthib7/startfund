@@ -236,7 +236,7 @@ export function renderReportMarkdown(report: FundingReport): string {
       lines.push(`  - ${match.reason}`);
       const {coverage,capitalDeployed,awardCount,investmentCount,outcomes,recency,commitments}=match.trackRecord;
       const cites=(m:NonNullable<TrackRecord["recency"]>["citations"])=>
-        m.map(c=>`[${c.source}](${c.url}) (as of ${c.asOf})`).join(", ");
+        m.map(c=>`[${c.label?`${c.source} · ${c.label}`:c.source}](${c.url}) (as of ${c.asOf})`).join(", ");
       lines.push("  - Track record: insufficient evidence; no score.");
       if(coverage.citations?.length)lines.push(`  - Sample coverage: ${coverage.records} records, ${coverage.datedRecords} dated — ${cites(coverage.citations)}.`);
       lines.push(`  - Capital deployed: ${capitalDeployed?.map(m=>`${m.value.currency} ${number(m.value.amount)} — ${cites(m.citations)}`).join("; ")??"unknown"}.`);
