@@ -45,14 +45,13 @@ the check.
     harness.
 12. VERIFIED: the shadow negative control failed all 6 cases with
     `MUTATION_STATUS=1` when pointed at a mismatched mock.
-13. IMPORTANT: the currently deployed `mcp-rust` image was built before PR
-    #86. It does not include the `/health` hardening commit. PR #86 removes
-    public exposure of `upstream`, `hasKey`, `auth`, `adminAuth`, and
-    `upstreamAuth`. Red proof showed those keys before the fix. Green proof
-    left only `ok` and `tools`.
-14. VERIFIED: PR #86 local gates passed. Evidence: 25 Rust tests passed,
-    321 TypeScript tests passed, `npx tsc --noEmit` exited 0, and clippy
-    passed.
+13. VERIFIED: `mcp-rust` was redeployed from commit `acded2a`, which includes
+    the `/health` hardening. The live `/health` JSON keys are exactly `ok` and
+    `tools`; `tools` has length 14. The earlier exposure of `upstream`,
+    `hasKey`, `auth`, `adminAuth`, and `upstreamAuth` is no longer live.
+14. VERIFIED: after that redeploy, the public M0 harness reported 6 passed
+    and 0 failed. The shadow comparison reported 6 cases green with the same
+    one documented DPoP metadata difference.
 15. VERIFIED: production traffic did not move. The app gateway still points
     to the Node service.
 16. REPORTED: the funnel is open. Strangers can sign up with email. Auth rate
@@ -77,12 +76,10 @@ the check.
 
 1. Review or merge the M1 stack in order, starting with #79. GitHub Actions is
    not available, so use the local evidence recorded in each PR body.
-2. After approval, redeploy `mcp-rust` from a commit that includes PR #86.
-   Then rerun the public M0 harness and `tests/mcp-contract/shadow.mjs`.
-3. After 2026-12-07 03:00 UTC, confirm the `/api/cron/crawl-funding` run in
+2. After 2026-12-07 03:00 UTC, confirm the `/api/cron/crawl-funding` run in
    Vercel logs. Do not manually invoke it with pulled secrets.
-4. Investigate the MassChallenge 180-byte capture anomaly.
-5. Do not cut over production traffic. Cutover is M2 and needs its own plan.
+3. Investigate the MassChallenge 180-byte capture anomaly.
+4. Do not cut over production traffic. Cutover is M2 and needs its own plan.
 
 ## Key references
 
