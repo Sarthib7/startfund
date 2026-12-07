@@ -120,6 +120,7 @@ pub struct ResourceMetadata {
     pub resource: Option<String>,
     pub authorization_servers: Vec<String>,
     pub bearer_methods_supported: Vec<String>,
+    pub dpop_signing_alg_values_supported: Vec<String>,
     pub scopes_supported: Vec<String>,
 }
 
@@ -272,6 +273,10 @@ impl AuthGate {
             resource: self.resource_url(request),
             authorization_servers: self.issuer.iter().cloned().collect(),
             bearer_methods_supported: vec!["header".to_owned()],
+            dpop_signing_alg_values_supported: ["EdDSA", "ES256", "ES512", "PS256", "RS256"]
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
             scopes_supported: self.scopes.clone(),
         }
     }
