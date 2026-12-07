@@ -1,0 +1,14 @@
+# startfund-mcp: streamable-HTTP MCP parity server. Single static binary, no Node.
+FROM rust:1-alpine AS build
+RUN apk add --no-cache cmake make musl-dev perl
+WORKDIR /app
+COPY Cargo.toml Cargo.lock* ./
+COPY crates ./crates
+RUN cargo build --release -p startfund-mcp && strip target/release/startfund-mcp
+
+FROM scratch
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=build /app/target/release/startfund-mcp /startfund-mcp
+USER 65532:65532
+EXPOSE 8080
+ENTRYPOINT ["/startfund-mcp"]
