@@ -10,11 +10,11 @@ export const MCP_LOGIN_PAGE="/login";
 export const MCP_CONSENT_PAGE="/consent";
 export const MCP_SCOPES=["openid","profile","offline_access","mcp:tools"];
 
-// Registered clients persist this capability set. Keep it to the one scope the
-// MCP resource server enforces; every scope a client may later request at
-// /oauth2/authorize must be in this list.
+// Registered clients persist this capability set. Keep it to the MCP resource
+// scope plus offline access for refresh tokens; every scope a client may later
+// request at /oauth2/authorize must be in this list.
 type RegistrationScopes=NonNullable<McpOptions["clientRegistrationDefaultScopes"]>;
-export const MCP_DCR_SCOPES:RegistrationScopes=["mcp:tools"];
+export const MCP_DCR_SCOPES:RegistrationScopes=["mcp:tools","offline_access"];
 
 const flag=(env:Record<string,string|undefined>,name:string)=>env[name]==="1";
 
