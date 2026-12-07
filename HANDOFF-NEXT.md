@@ -1,4 +1,4 @@
-# Handoff: MCP-first program state (2026-12-07, updated 00:21 UTC)
+# Handoff: MCP-first program state (2026-12-07, updated 01:11 UTC)
 
 ## State source
 
@@ -8,16 +8,16 @@ the check.
 
 ## Current verified state
 
-1. VERIFIED: PRs #79 through #88 are merged. `origin/main` contained merge
-   commit `27bf8ce Merge pull request #88` after the sequence. No PRs were
-   open immediately after the sequence.
+1. VERIFIED: PRs #79 through #89 are merged. No implementation PRs remain
+   open. The final implementation merge sequence ended at `27bf8ce`; PR #89
+   then merged the corrected handoff as a documentation-only commit.
 2. VERIFIED: merged `main` passed final local gates at `27bf8ce`. Evidence:
    clippy passed, the release build passed, 25 Rust tests passed, 321
    TypeScript tests passed, and `npx tsc --noEmit` exited 0.
-3. VERIFIED: the automatic Vercel production deployment
-   `startfund-ozj9a2lp7-teleshops-projects.vercel.app` reached `Ready`.
-   `https://startfund.ironvale.llc/` returned HTTP 200. `GET /mcp` returned
-   HTTP 405, which is the pinned method response.
+3. VERIFIED: the automatic Vercel production deployment for PR #89,
+   `startfund-9cgvm142i-teleshops-projects.vercel.app`, reached `Ready`.
+   `https://startfund.ironvale.llc/` returned HTTP 200. Earlier,
+   `GET /mcp` returned HTTP 405, which is the pinned method response.
 4. VERIFIED: Railway project `startfund-mcp`, environment `production`, has
    service `mcp-rust` in `SUCCESS` state at
    `https://mcp-rust-production.up.railway.app`.

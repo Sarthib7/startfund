@@ -1,5 +1,7 @@
 # Startfund handoff
 
+> 2026-12-07: This file is historical. Use `HANDOFF-NEXT.md` for current program state.
+
 ## Current deployment
 
 These facts come from `origin/main` at `52cedae`. They describe the routes the app serves. They do not prove what is live. Confirm production state with the deployment, not with this file.
