@@ -15,7 +15,7 @@ use tower_service::Service;
 const BODY_LIMIT_BYTES: usize = 1024 * 1024;
 
 use crate::{
-    auth::{AuthConfig, AuthGate, AuthMode, AuthOutcome, AuthRequest, Caller, METADATA_PATH},
+    auth::{AuthConfig, AuthGate, AuthOutcome, AuthRequest, Caller, METADATA_PATH},
     origin::valid_mcp_origin,
     upstream::{self, UpstreamClient},
 };
@@ -110,32 +110,11 @@ async fn health(State(state): State<HttpServerState>, headers: HeaderMap) -> Res
     if !valid_origin(&state, &headers) {
         return forbidden_origin();
     }
-    let mode = match state.gate.mode() {
-        AuthMode::OAuth => "oauth",
-        AuthMode::Admin => "admin",
-        AuthMode::SharedSecret => "shared-secret",
-        AuthMode::Open => "open",
-    };
-    let upstream_auth = match state.gate.mode() {
-        AuthMode::OAuth | AuthMode::Admin => "user-token",
-        AuthMode::SharedSecret | AuthMode::Open => "service-key",
-    };
     let tools = crate::tools::visible_specs(true)
         .into_iter()
         .map(|tool| tool.name.into_owned())
         .collect::<Vec<_>>();
-    json_response(
-        StatusCode::OK,
-        json!({
-            "ok": true,
-            "tools": tools,
-            "upstream": state.upstream_url,
-            "hasKey": state.service_key.is_some(),
-            "auth": mode,
-            "adminAuth": state.gate.admin_auth(),
-            "upstreamAuth": upstream_auth,
-        }),
-    )
+    json_response(StatusCode::OK, json!({"ok": true, "tools": tools}))
 }
 
 async fn protected_resource_metadata(
