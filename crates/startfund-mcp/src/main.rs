@@ -436,11 +436,9 @@ mod tests {
         let body = health.json::<serde_json::Value>().await.unwrap();
         assert_eq!(body["ok"], true);
         assert_eq!(body["tools"].as_array().unwrap().len(), 14);
-        assert_eq!(body["upstream"], "http://127.0.0.1:9");
-        assert_eq!(body["hasKey"], false);
-        assert_eq!(body["auth"], "open");
-        assert_eq!(body["adminAuth"], false);
-        assert_eq!(body["upstreamAuth"], "service-key");
+        let mut keys = body.as_object().unwrap().keys().collect::<Vec<_>>();
+        keys.sort();
+        assert_eq!(keys, vec!["ok", "tools"]);
 
         let wrong_type = client
             .post(format!("http://{address}/mcp"))
