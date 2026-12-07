@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/startfund-crawler"]
+members = ["crates/startfund-crawler", "crates/startfund-mcp"]
 resolver = "3"
 
 [workspace.package]
