@@ -1,7 +1,7 @@
 # MCP-first architecture: Rust migration, ingestion pipeline, protocol depth
 
 Date: 2026-12-06
-Status: draft, awaiting user review
+Status: active; M0 and M1 implementation completed 2026-12-07
 Brainstormed with: superpowers:brainstorming, architectural path
 
 ## 1. Intent

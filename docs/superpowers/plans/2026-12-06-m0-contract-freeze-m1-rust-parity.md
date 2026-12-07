@@ -254,3 +254,43 @@ does not move in this slice.
 3. Tool schema drift if `scripts/mcp-protocol.mjs` changes mid-build.
    Mitigation: extract script runs in CI and fails the build when the
    committed snapshot is stale.
+
+---
+
+## Completion record
+
+Date: 2026-12-07
+Status: M0 and M1 implementation complete. Production traffic has not moved.
+
+### Verified results
+
+- PRs #79 through #89 are merged. PR #89 was documentation-only.
+- Final merged-head gates at `27bf8ce`: clippy passed, release build passed,
+  25 Rust tests passed, 321 TypeScript tests passed, and `npx tsc --noEmit`
+  exited 0.
+- The public M0 harness against the live Rust service passed 6 tests and
+  failed 0.
+- The live shadow comparison passed 6 cases with one documented difference:
+  `$.body.dpop_signing_alg_values_supported`.
+- The shadow negative control failed all 6 cases with `MUTATION_STATUS=1`
+  when pointed at a mismatched mock.
+- The Rust image size was 15.2 MB, below the 30 MB target.
+- The hardened Railway deployment reached `SUCCESS`. Live `/health` exposes
+  exactly `ok` and `tools`, with 14 tools.
+
+### Implementation differences from the task text
+
+- The container uses a static musl binary in a `scratch` runtime, not the
+  original Debian runtime shape. The Debian image measured 169 MB.
+- `/health` does not use the original broad key set. PR #86 intentionally
+  removed auth posture, upstream, admin, and key posture fields.
+- Live authenticated shadow comparison did not run because
+  `MCP_CONTRACT_TOKEN` and `MCP_CONTRACT_ADMIN_TOKEN` were unavailable. Rust
+  unit tests cover auth, tool visibility, and upstream request shapes locally.
+
+### Carried forward to M2
+
+- Write the M2 cutover plan before moving traffic.
+- Include authenticated shadow cases and real-client streamable-HTTP smoke
+  coverage before cutover.
+- Keep the Node implementation as the rollback target.
