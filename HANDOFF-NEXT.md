@@ -1,76 +1,93 @@
-# Handoff: MCP-first program state (2026-12-07, updated 01:11 UTC)
+# Handoff: MCP-first program state (2026-12-07, updated 14:23 UTC)
 
 ## State source
 
 Claims are tagged. VERIFIED means checked in this session. REPORTED means the
-prior session or user handoff verified it, but this session has not repeated
-the check.
+prior session, user handoff, or reviewer subagent verified it, but this session
+has not repeated the check.
 
-## Current verified state
+## Current state
 
-1. VERIFIED: PRs #79 through #89 are merged. No implementation PRs remain
-   open. The final implementation merge sequence ended at `27bf8ce`; PR #89
-   then merged the corrected handoff as a documentation-only commit.
-2. VERIFIED: merged `main` passed final local gates at `27bf8ce`. Evidence:
-   clippy passed, the release build passed, 25 Rust tests passed, 321
-   TypeScript tests passed, and `npx tsc --noEmit` exited 0.
-3. VERIFIED: the automatic Vercel production deployment for PR #89,
-   `startfund-9cgvm142i-teleshops-projects.vercel.app`, reached `Ready`.
-   `https://startfund.ironvale.llc/` returned HTTP 200. Earlier,
-   `GET /mcp` returned HTTP 405, which is the pinned method response.
-4. VERIFIED: Railway project `startfund-mcp`, environment `production`, has
-   service `mcp-rust` in `SUCCESS` state at
-   `https://mcp-rust-production.up.railway.app`.
-5. VERIFIED: `mcp-rust` was redeployed from commit `acded2a`, which includes
-   `/health` hardening. Live `/health` keys are exactly `ok` and `tools`;
-   `tools` has length 14.
-6. VERIFIED: after that redeploy, the public M0 harness against
-   `https://mcp-rust-production.up.railway.app/mcp` reported 6 passed and 0
-   failed.
-7. VERIFIED: the live shadow comparison reported 6 cases green with one
-   documented difference. The difference is
-   `$.body.dpop_signing_alg_values_supported`: the direct Node upstream omits
-   it, while Rust serves the production app-domain field pinned by the golden
-   harness.
-8. VERIFIED: the shadow negative control failed all 6 cases with
-   `MUTATION_STATUS=1` when pointed at a mismatched mock.
-9. VERIFIED: production traffic did not move. The app gateway still points
-   to the Node service.
-10. LIMITATION: the shadow run used only the six unauthenticated golden cases.
-    `MCP_CONTRACT_TOKEN` and `MCP_CONTRACT_ADMIN_TOKEN` were not available, so
-    authenticated live shadow cases did not run. Rust unit tests cover auth,
-    tool visibility, and upstream request shapes locally.
-11. REPORTED: GitHub Actions does not run because the account has a billing or
-    spending-limit failure. Local verification is the current gate.
-12. REPORTED: the funnel is open. Strangers can sign up with email. Auth rate
-    limiting is live. Dynamic client registration is enabled.
-13. VERIFIED locally and REPORTED live: the TypeScript crawler cron is wired
-    at `/api/cron/crawl-funding` with schedule `0 3 * * *` in `vercel.json`.
-    Confirm it in Vercel logs after 2026-12-07 03:00 UTC.
-14. REPORTED: Vercel CLI redacts secret-type environment variables in pulls as
-    `[SENSITIVE]`. Do not manually invoke the cron with a pulled bearer
-    secret.
-15. REPORTED: the Rust crawler is deployed on Railway in project
-    `startfund-mcp`, service `crawler`, environment `production`. It writes
-    `raw_snapshots` for 7 sources with `-rust` suffixed source names.
-16. The `-rust` suffix is deliberate. It prevents watermark collision with the
-    TypeScript cron in the shared `crawler_state` table. Never run both
-    systems on the same source names.
-17. REPORTED: the MassChallenge feed captured only 180 bytes. This anomaly is
-    uninvestigated.
+1. VERIFIED: `main` is at merge commit `89a01b8` for PR #91. The local tree
+   was clean before the M2 documentation branch started.
+2. REPORTED: PRs #79 through #90 are merged. PR #91 merged the Rust crawler
+   anti-bot-interstitial guard.
+3. REPORTED: merged M1 passed final local gates at `27bf8ce`: clippy passed,
+   the release build passed, 25 Rust tests passed, 321 TypeScript tests passed,
+   and `npx tsc --noEmit` exited 0.
+4. REPORTED: the crawler cron ran inside the Hobby-plan 03:00 UTC hour. Turso
+   rows and crawler state showed a real batch at about 03:35 UTC. Vercel runtime
+   logs were outside Hobby-plan retention, so database side effects were the
+   evidence.
+5. REPORTED: the MassChallenge 180-byte capture was a SiteGround captcha
+   interstitial. PR #91 made the Rust crawler reject that interstitial as a
+   failed fetch. Production then captured a 15,999-byte MassChallenge body and
+   updated Turso state.
+6. REPORTED: Railway project `startfund-mcp`, environment `production`, has
+   services `mcp`, `mcp-rust`, and `crawler` in `SUCCESS` state.
+7. VERIFIED from the M2 plan evidence: `mcp` and `mcp-rust` have the same
+   public values for `MCP_RESOURCE_URL`, `OAUTH_AUDIENCE`, `OAUTH_ISSUER`, and
+   `STARTFUND_URL`. Neither service lists `MCP_ADMIN_TOKEN`.
+8. REPORTED: `mcp-rust` is live at
+   `https://mcp-rust-production.up.railway.app`. Live `/health` keys are exactly
+   `ok` and `tools`; `tools` has length 14. The public M0 harness reported 6
+   passed and 0 failed.
+9. REPORTED: the live M1 shadow comparison covered only six unauthenticated
+   cases. It reported one direct-service metadata difference:
+   `dpop_signing_alg_values_supported`. Authenticated shadow cases did not run
+   because user and admin tokens were unavailable.
+10. VERIFIED: production traffic did not move. Vercel production does not list
+    `MCP_UPSTREAM_URL`, so `app/mcp/route.ts` uses the Node default upstream.
+11. VERIFIED: `lib/mcp-oauth-options.ts:17` sets DCR registration scopes to
+    only `mcp:tools`. `docs/connect-chatgpt.md:106` records that such a client
+    cannot request `offline_access`. OAuth refresh readiness is therefore a
+    cutover blocker.
+12. VERIFIED: the Rust MCP service uses stateless JSON responses. Evidence:
+    `with_legacy_session_mode(false)` and `with_json_response(true)` at
+    `crates/startfund-mcp/src/main.rs:94-98`.
+13. VERIFIED: the first review subagent failed before startup with
+    `Permission denied: no API providers are available`. A retry with the
+    general profile completed a read-only review. Its findings are applied in
+    the M2 plan.
+14. REPORTED: GitHub Actions does not run because the account has a billing or
+    spending-limit failure. Local verification is the current merge gate.
 
 ## Immediate queue
 
-1. After 2026-12-07 03:00 UTC, confirm the `/api/cron/crawl-funding` run in
-   Vercel logs. Do not manually invoke it with pulled secrets.
-2. Investigate the MassChallenge 180-byte capture anomaly.
-3. Write the M2 cutover plan. Include an authenticated shadow matrix before
-   any traffic move. Do not cut over production traffic in M1.
+1. Review `docs/superpowers/plans/2026-12-07-m2-rust-mcp-cutover.md`.
+2. Implement M2-1: OAuth client identity, refresh scope readiness, and the
+   token helper script.
+3. Implement M2-2: authenticated shadow matrix, required write fixture, and
+   cleanup runbook.
+4. Implement M2-3: smoke/probe script before any production traffic move.
+
+Approved M2 decisions on 2026-12-07: use the current stateless POST-only
+streamable HTTP contract for cutover, defer sessions and server-initiated SSE,
+and gate the public app metadata surface rather than direct upstream metadata.
+
+Do not cut over production traffic until the plan's authenticated matrix,
+write gate, host matrix, probe script, and preview rehearsal pass.
+
+## Later product work
+
+The user wants a later redesign of `https://startfund.ironvale.llc/` using the
+Omarchy design system they pasted in chat. Key constraints: light-first,
+minimal, Geist Variable for UI, JetBrains Mono Variable for code, 4px spacing
+grid, no backdrop blur, no arbitrary spacing or radius, and support for light
+and dark themes. The user also pointed to
+`https://www.rootdata.com/fundraising` as a useful product reference. VERIFIED
+from the public page: it uses dense funding-round tables with investor,
+amount, date, ecosystem, region, round, and tag filters. Use RootData as a
+data-density reference, not as the visual design system.
 
 ## Key references
 
-- Spec: `docs/superpowers/specs/2026-12-06-mcp-first-rust-architecture-design.md`
-- Plan: `docs/superpowers/plans/2026-12-06-m0-contract-freeze-m1-rust-parity.md`
+- Architecture spec:
+  `docs/superpowers/specs/2026-12-06-mcp-first-rust-architecture-design.md`
+- M0/M1 plan:
+  `docs/superpowers/plans/2026-12-06-m0-contract-freeze-m1-rust-parity.md`
+- M2 cutover plan:
+  `docs/superpowers/plans/2026-12-07-m2-rust-mcp-cutover.md`
 - Shadow script: `tests/mcp-contract/shadow.mjs`
 - Rust shadow service: `https://mcp-rust-production.up.railway.app`
 - Node direct service: `https://mcp-production-e2dfd411.up.railway.app`
@@ -81,5 +98,6 @@ the check.
 - Run `npx tsc --noEmit` and relevant tests locally before pushing.
 - Never merge on red.
 - Use small PRs, one feature or fix at a time.
-- Ask before any deploy.
-- Do not move production traffic in M1.
+- Ask before any deploy, push, Railway mutation, Vercel mutation, or database
+  mutation.
+- Do not move production traffic without explicit approval.
