@@ -1,0 +1,920 @@
+{
+  "public": [
+    {
+      "name": "search_funding",
+      "description": "Search startup funding opportunities, evidence, and news/filing signals. Historical awards and filings are not open funding.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "source": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "analyze_company",
+      "description": "Infer a draft profile from a public company website.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "company": {
+            "type": "string",
+            "maxLength": 240
+          }
+        },
+        "required": [
+          "company"
+        ]
+      }
+    },
+    {
+      "name": "recommend",
+      "description": "Rank funding opportunities and return a project funding check. Ranges are estimates from public data, not financial advice.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "sector": {
+                "type": "string"
+              },
+              "stage": {
+                "enum": [
+                  "Idea",
+                  "Pre-seed",
+                  "Seed",
+                  "Growth",
+                  "Not sure"
+                ]
+              },
+              "region": {
+                "enum": [
+                  "US",
+                  "DE",
+                  "UK",
+                  "EU",
+                  "Other"
+                ]
+              },
+              "regionExplicit": {
+                "type": "boolean"
+              },
+              "companyCountry": {
+                "type": "string",
+                "pattern": "^[A-Za-z]{2}$"
+              },
+              "developerCountries": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]{2}$"
+                },
+                "maxItems": 8
+              },
+              "companySubdivision": {
+                "type": "string",
+                "pattern": "^[A-Za-z]{2}-[A-Za-z0-9]{1,3}$"
+              },
+              "developerSubdivisions": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]{2}-[A-Za-z0-9]{1,3}$"
+                },
+                "maxItems": 8
+              },
+              "traction": {
+                "enum": [
+                  "Prototype",
+                  "Pilot or users",
+                  "Revenue"
+                ]
+              },
+              "teamSize": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "raiseTarget": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000000000
+                  },
+                  "currency": {
+                    "enum": [
+                      "USD",
+                      "EUR",
+                      "GBP",
+                      "INR",
+                      "AUD",
+                      "SGD",
+                      "HKD"
+                    ]
+                  }
+                },
+                "required": [
+                  "amount",
+                  "currency"
+                ]
+              },
+              "needs": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "Grant",
+                    "Tender",
+                    "Accelerator",
+                    "VC",
+                    "Perks",
+                    "Growth"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "name",
+              "description",
+              "sector",
+              "stage",
+              "needs"
+            ]
+          }
+        },
+        "required": [
+          "profile"
+        ]
+      }
+    },
+    {
+      "name": "builder_bundle",
+      "description": "Find official free tiers and startup credits.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "sector": {
+                "type": "string"
+              },
+              "stage": {
+                "enum": [
+                  "Idea",
+                  "Pre-seed",
+                  "Seed",
+                  "Growth",
+                  "Not sure"
+                ]
+              },
+              "region": {
+                "enum": [
+                  "US",
+                  "DE",
+                  "UK",
+                  "EU",
+                  "Other"
+                ]
+              },
+              "regionExplicit": {
+                "type": "boolean"
+              },
+              "companyCountry": {
+                "type": "string",
+                "pattern": "^[A-Za-z]{2}$"
+              },
+              "developerCountries": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]{2}$"
+                },
+                "maxItems": 8
+              },
+              "companySubdivision": {
+                "type": "string",
+                "pattern": "^[A-Za-z]{2}-[A-Za-z0-9]{1,3}$"
+              },
+              "developerSubdivisions": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]{2}-[A-Za-z0-9]{1,3}$"
+                },
+                "maxItems": 8
+              },
+              "traction": {
+                "enum": [
+                  "Prototype",
+                  "Pilot or users",
+                  "Revenue"
+                ]
+              },
+              "teamSize": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "raiseTarget": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000000000
+                  },
+                  "currency": {
+                    "enum": [
+                      "USD",
+                      "EUR",
+                      "GBP",
+                      "INR",
+                      "AUD",
+                      "SGD",
+                      "HKD"
+                    ]
+                  }
+                },
+                "required": [
+                  "amount",
+                  "currency"
+                ]
+              },
+              "needs": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "Grant",
+                    "Tender",
+                    "Accelerator",
+                    "VC",
+                    "Perks",
+                    "Growth"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "name",
+              "description",
+              "sector",
+              "stage",
+              "needs"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "funding_report",
+      "description": "Return a funding report for a confirmed profile: shortlisted grants, accelerators and investors, the published amount for each, per-currency ranges with their basis, totals and source citations. Amounts are estimates from public data, not financial advice, and a missing amount stays null.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "sector": {
+                "type": "string"
+              },
+              "stage": {
+                "enum": [
+                  "Idea",
+                  "Pre-seed",
+                  "Seed",
+                  "Growth",
+                  "Not sure"
+                ]
+              },
+              "region": {
+                "enum": [
+                  "US",
+                  "DE",
+                  "UK",
+                  "EU",
+                  "Other"
+                ]
+              },
+              "regionExplicit": {
+                "type": "boolean"
+              },
+              "companyCountry": {
+                "type": "string",
+                "pattern": "^[A-Za-z]{2}$"
+              },
+              "developerCountries": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]{2}$"
+                },
+                "maxItems": 8
+              },
+              "companySubdivision": {
+                "type": "string",
+                "pattern": "^[A-Za-z]{2}-[A-Za-z0-9]{1,3}$"
+              },
+              "developerSubdivisions": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]{2}-[A-Za-z0-9]{1,3}$"
+                },
+                "maxItems": 8
+              },
+              "traction": {
+                "enum": [
+                  "Prototype",
+                  "Pilot or users",
+                  "Revenue"
+                ]
+              },
+              "teamSize": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "raiseTarget": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000000000
+                  },
+                  "currency": {
+                    "enum": [
+                      "USD",
+                      "EUR",
+                      "GBP",
+                      "INR",
+                      "AUD",
+                      "SGD",
+                      "HKD"
+                    ]
+                  }
+                },
+                "required": [
+                  "amount",
+                  "currency"
+                ]
+              },
+              "needs": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "Grant",
+                    "Tender",
+                    "Accelerator",
+                    "VC",
+                    "Perks",
+                    "Growth"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "name",
+              "description",
+              "sector",
+              "stage",
+              "needs"
+            ]
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "Grant",
+              "Tender",
+              "Accelerator",
+              "VC",
+              "Perks",
+              "Growth"
+            ]
+          },
+          "region": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 2,
+            "pattern": "^[A-Za-z]{2}$"
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_account_state",
+      "description": "Read the signed-in account's plan, subscription status, analysis balance, and usage limits. Requires a browser-backed OAuth access token. Operator API keys are not account identities. Read-only and returns no secrets.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_funding_updates",
+      "description": "Read the Pro-only funding update journal. Requires a Pro bearer credential: in OAuth mode the adapter forwards the caller's own token, and in shared-secret and open modes it sends STARTFUND_API_KEY. limit caps journal rows scanned, not returned events. cursor is the sequence of the last scanned row. Rows skipped by the type filter and rows excluded as invalid or non-HTTPS still advance cursor. Keep paging while hasMore is true, even when events is empty. opportunity.deadline_changed events include newDeadline when recorded. Pro keys get 500 requests per UTC day with an 8-per-minute burst limit.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "pattern": "^\\d+$"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "opportunity.new",
+              "opportunity.deadline_changed",
+              "market.signal",
+              "market.regulatory_filing",
+              "signal.unknown"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "draft_outreach",
+      "description": "Draft outreach for one ranked listing: why it fits, a subject line, and a body. Pass the same confirmed profile used for recommend and the id of a listing from its matches. The scan behind the draft is the same coalesced scan recommend uses, so call recommend first and pick an id. Uses the caller's draft quota and uses scan quota if it must run a new scan. The draft is a template unless the caller is a non-Free signed-in account and the agent is configured.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "sector": {
+                "type": "string"
+              },
+              "stage": {
+                "enum": [
+                  "Idea",
+                  "Pre-seed",
+                  "Seed",
+                  "Growth",
+                  "Not sure"
+                ]
+              },
+              "region": {
+                "enum": [
+                  "US",
+                  "DE",
+                  "UK",
+                  "EU",
+                  "Other"
+                ]
+              },
+              "regionExplicit": {
+                "type": "boolean"
+              },
+              "companyCountry": {
+                "type": "string",
+                "pattern": "^[A-Za-z]{2}$"
+              },
+              "developerCountries": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]{2}$"
+                },
+                "maxItems": 8
+              },
+              "companySubdivision": {
+                "type": "string",
+                "pattern": "^[A-Za-z]{2}-[A-Za-z0-9]{1,3}$"
+              },
+              "developerSubdivisions": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]{2}-[A-Za-z0-9]{1,3}$"
+                },
+                "maxItems": 8
+              },
+              "traction": {
+                "enum": [
+                  "Prototype",
+                  "Pilot or users",
+                  "Revenue"
+                ]
+              },
+              "teamSize": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "raiseTarget": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000000000
+                  },
+                  "currency": {
+                    "enum": [
+                      "USD",
+                      "EUR",
+                      "GBP",
+                      "INR",
+                      "AUD",
+                      "SGD",
+                      "HKD"
+                    ]
+                  }
+                },
+                "required": [
+                  "amount",
+                  "currency"
+                ]
+              },
+              "needs": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "Grant",
+                    "Tender",
+                    "Accelerator",
+                    "VC",
+                    "Perks",
+                    "Growth"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "name",
+              "description",
+              "sector",
+              "stage",
+              "needs"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        },
+        "required": [
+          "profile",
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "share_report",
+      "description": "Create a public read-only report snapshot for a confirmed profile and return its path. The snapshot includes the company name, sector, region, stage and source-linked top matches, but not email or profile notes. Anyone with the URL can view it. Uses the caller's scan quota. If the response is lost or times out, retry promptly with the same profile and credentials (or the same anonymous visitor cookie) to recover a saved link without charging again. Anonymous callers without a visitor cookie need a requestId for recovery. Optionally pass a new random UUID v4 requestId to make a distinct share or recover it beyond the short retry window; reuse that ID with the same profile when retrying.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "sector": {
+                "type": "string"
+              },
+              "stage": {
+                "enum": [
+                  "Idea",
+                  "Pre-seed",
+                  "Seed",
+                  "Growth",
+                  "Not sure"
+                ]
+              },
+              "region": {
+                "enum": [
+                  "US",
+                  "DE",
+                  "UK",
+                  "EU",
+                  "Other"
+                ]
+              },
+              "regionExplicit": {
+                "type": "boolean"
+              },
+              "companyCountry": {
+                "type": "string",
+                "pattern": "^[A-Za-z]{2}$"
+              },
+              "developerCountries": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]{2}$"
+                },
+                "maxItems": 8
+              },
+              "companySubdivision": {
+                "type": "string",
+                "pattern": "^[A-Za-z]{2}-[A-Za-z0-9]{1,3}$"
+              },
+              "developerSubdivisions": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]{2}-[A-Za-z0-9]{1,3}$"
+                },
+                "maxItems": 8
+              },
+              "traction": {
+                "enum": [
+                  "Prototype",
+                  "Pilot or users",
+                  "Revenue"
+                ]
+              },
+              "teamSize": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "raiseTarget": {
+                "type": "object",
+                "properties": {
+                  "amount": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000000000
+                  },
+                  "currency": {
+                    "enum": [
+                      "USD",
+                      "EUR",
+                      "GBP",
+                      "INR",
+                      "AUD",
+                      "SGD",
+                      "HKD"
+                    ]
+                  }
+                },
+                "required": [
+                  "amount",
+                  "currency"
+                ]
+              },
+              "needs": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "Grant",
+                    "Tender",
+                    "Accelerator",
+                    "VC",
+                    "Perks",
+                    "Growth"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "name",
+              "description",
+              "sector",
+              "stage",
+              "needs"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "suggest_opportunity",
+      "description": "Suggest a funding opportunity for operator review. Only approved records feed the catalog and ranking, so a successful call means the suggestion is pending, not listed. url must be the official HTTPS page without credentials. deadline is an ISO date or an empty string. amount is null when unknown. email is optional contact for the operator and is never echoed back.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "Accelerator",
+              "VC",
+              "Grant",
+              "Other"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 500,
+            "pattern": "^https://"
+          },
+          "region": {
+            "enum": [
+              "Global",
+              "US",
+              "EU",
+              "DE",
+              "UK"
+            ]
+          },
+          "deadline": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$|^$"
+          },
+          "amount": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "exclusiveMinimum": 0,
+            "maximum": 1000000000000
+          },
+          "currency": {
+            "enum": [
+              "USD",
+              "EUR",
+              "GBP",
+              "INR",
+              "AUD",
+              "SGD"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 254
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "url",
+          "region",
+          "deadline",
+          "amount",
+          "currency",
+          "description"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "update_delivery_preferences",
+      "description": "Set the signed-in account's newsletter and funding alert preferences. Requires a Premium account reached through a browser-backed OAuth access token; other callers receive a 403. Set weeklyDigest and alertFrequency to off values to unsubscribe from everything. Returns the saved preferences. Delivery itself needs operator mail configuration; a saved preference is not a delivery guarantee.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "weeklyDigest": {
+            "type": "boolean"
+          },
+          "alertFrequency": {
+            "enum": [
+              "off",
+              "daily",
+              "weekly"
+            ]
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "maxItems": 10
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "US",
+                "DE",
+                "UK",
+                "EU",
+                "Other"
+              ]
+            },
+            "maxItems": 5
+          }
+        },
+        "required": [
+          "weeklyDigest",
+          "alertFrequency",
+          "topics",
+          "regions"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "admin": [
+    {
+      "name": "admin_create_invites",
+      "description": "Mint beta invite codes. Needs an admin bearer: set MCP_ADMIN_TOKEN on the MCP server to the app's RADAR_ADMIN_TOKEN and send it in Authorization. A normal user token is rejected: the admin route answers 404. count is 1 to 10 and defaults to 1. Returns {codes:[{code,expiresAt}],requested}.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "admin_list_applications",
+      "description": "List beta applications from the operator waitlist. Needs an admin bearer: set MCP_ADMIN_TOKEN on the MCP server to the app's RADAR_ADMIN_TOKEN and send it in Authorization. A normal user token is rejected: the admin route answers 404. Returns the entries array.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "admin_whitelist_candidate",
+      "description": "Whitelist one email and mint its single-use invite. Sends the invite email when the app has a mail transport. Needs an admin bearer: set MCP_ADMIN_TOKEN on the MCP server to the app's RADAR_ADMIN_TOKEN and send it in Authorization. A normal user token is rejected: the admin route answers 404. Returns the admin route body unchanged.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
