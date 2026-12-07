@@ -90,7 +90,7 @@ test("MCP_ALLOW_DCR enables registration but not unauthenticated registration",(
  assert.equal("allowUnauthenticatedClientRegistration" in options,false);
  assert.equal(options.allowUnauthenticatedClientRegistration,undefined);
  assert.equal(options.clientRegistrationDefaultApplicationType,"infer");
- assert.deepEqual(options.clientRegistrationDefaultScopes,["mcp:tools"]);
+ assert.deepEqual(options.clientRegistrationDefaultScopes,["mcp:tools","offline_access"]);
 });
 
 test("both flags enable unauthenticated registration and pin the default scopes",()=>{
@@ -98,7 +98,7 @@ test("both flags enable unauthenticated registration and pin the default scopes"
  assert.equal(options.allowDynamicClientRegistration,true);
  assert.equal(options.allowUnauthenticatedClientRegistration,true);
  assert.equal(options.clientRegistrationDefaultApplicationType,"infer");
- assert.deepEqual(options.clientRegistrationDefaultScopes,["mcp:tools"]);
+ assert.deepEqual(options.clientRegistrationDefaultScopes,["mcp:tools","offline_access"]);
 });
 
 test("the resource, login page and consent page are identical in every flag state",()=>{
@@ -144,13 +144,16 @@ test("the register endpoint follows the flags",async()=>{
  assert.equal(created.status,201);
  const client=await created.json() as Record<string,unknown>;
  assert.equal(typeof client.client_id,"string");
- assert.equal(client.scope,"mcp:tools");
+ assert.equal(client.scope,"mcp:tools offline_access");
  // "infer" treats the loopback http callback as a native client.
  assert.equal(client.application_type,"native");
  assert.deepEqual(client.resources,[DEFAULT_MCP_RESOURCE]);
 
  // The persisted capability set is exactly the default scope, so a client
  // cannot ask for a wider set at registration.
+ const refreshCapable=await registration("both",bothFlags,{...dynamicClient,scope:"mcp:tools offline_access"});
+ assert.equal(refreshCapable.status,201);
+
  const widened=await registration("both",bothFlags,{...dynamicClient,scope:"openid mcp:tools"});
  assert.equal(widened.status,400);
  const error=await widened.json() as Record<string,unknown>;
