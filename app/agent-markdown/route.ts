@@ -1,4 +1,5 @@
-const origin = "https://startfund.ironvale.llc";
+import { mcpEndpoint, origin } from "../.well-known/_lib/discovery";
+import { remoteInstallConfig } from "../.well-known/_lib/skill";
 
 // Markdown rendering of the public landing page for agents that ask for it.
 // proxy.ts rewrites `/` to this route only when the request accepts text/markdown.
@@ -8,7 +9,19 @@ Find the funding your startup is missing.
 
 Startfund scans public funding sources and ranks what fits your company. It prepares a first outreach and shows the source for every match before you apply.
 
-PRIVATE BETA. Invites are released in small batches while the beta stays private.
+Sign in with your email to create an account. No invite needed.
+
+## Connect the MCP
+
+Remote Streamable HTTP endpoint at \`${mcpEndpoint}\`. Add this config to Claude or Cursor:
+
+\`\`\`json
+${remoteInstallConfig}
+\`\`\`
+
+Public tools: \`search_funding\`, \`analyze_company\`, \`recommend\`, \`builder_bundle\`, \`funding_report\`, \`get_funding_updates\`, \`get_account_state\`, \`draft_outreach\`, \`share_report\`, \`suggest_opportunity\`, \`update_delivery_preferences\`.
+
+Read the install and use guide at [${origin}/SKILL.md](${origin}/SKILL.md).
 
 ## Funding lanes
 
@@ -42,11 +55,11 @@ Direct open-source grants sit beside startup-dependent credits. Credits are labe
 
 The catalog separates official program links from live opportunities, so builders can tell what is actually open.
 
-## Apply for the beta
+## Create your account
 
-Leave your email and we send an invite when a place opens. Invited already? Sign in with your email and the code we sent you.
+Sign in with your email. The first sign-in creates the account.
 
-[Apply for the beta](${origin}/#waitlist) · [Sign in](${origin}/login)
+[Create account](${origin}/login) · [Sign in](${origin}/login)
 `;
 
 export function GET() {

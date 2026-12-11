@@ -417,6 +417,9 @@ footer{color:#6c7c71}
 .agent-endpoint span{color:#7a8579;font-size:10px;font-weight:750;letter-spacing:.11em;text-transform:uppercase}
 .agent-endpoint code{overflow-wrap:anywhere;color:#203729;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
 .agent-access-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}
+.mcp-public-tools{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:0}
+.mcp-public-tools li{margin:0}
+.mcp-public-tools code{display:inline-block;padding:5px 9px;border:1px solid #ddd8c9;border-radius:7px;background:#fffdf8;color:#203729;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;line-height:1.2}
 .agent-copy{display:grid;gap:6px;justify-items:start}
 .agent-copy-status{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 @media(max-width:520px){.agent-access{padding-top:22px;margin-bottom:30px}.agent-access-head h2{font-size:23px}
