@@ -24,11 +24,11 @@ node scripts/mcp-cutover-smoke.mjs \
 
 Requires Vercel CLI authenticated to the Startfund project, and prior green gates (authenticated shadow with write, probe baseline, preview rehearsal, real-client matrix).
 
-Always remove the existing production value first so `env add` cannot no-op after a prior cutover or pin:
+Always remove the existing production value first so `env add` cannot no-op after a prior cutover or pin. `env rm` is non-fatal when the var is already absent:
 
 ```bash
 RUST_UPSTREAM='https://mcp-rust-production.up.railway.app/mcp' \
-&& vercel env rm MCP_UPSTREAM_URL production --yes \
+&& (vercel env rm MCP_UPSTREAM_URL production --yes || true) \
 && printf %s "$RUST_UPSTREAM" | vercel env add MCP_UPSTREAM_URL production \
 && vercel --prod --yes \
 && node scripts/mcp-cutover-smoke.mjs --url https://startfund.ironvale.llc/mcp \
@@ -44,14 +44,29 @@ MCP_SHADOW_WRITE=1 MCP_CUTOVER_WRITE_TOKEN=… \
 
 Then reject the pending fixture whose URL contains the printed `run_id` — see [docs/mcp-shadow-cleanup.md](mcp-shadow-cleanup.md). Do not approve the row.
 
-Immediate post-cutover watch loop (first hour). Probe mode samples latency and fails when p95 exceeds 2× the recorded Node baseline for that round:
+Immediate post-cutover watch loop (first hour). Probe mode samples initialize latency (≥20 samples, p95) and compares against `--baseline-in`. Exit codes: `0` ok, `1` hard smoke failure (break immediately), `3` latency breach (need **two consecutive** rounds before rollback):
 
 ```bash
+consecutive_latency=0
 while true; do
   node scripts/mcp-cutover-smoke.mjs \
     --url https://startfund.ironvale.llc/mcp \
     --probe \
-    --baseline-in .radar/mcp-node-baseline.json || break
+    --baseline-in .radar/mcp-node-baseline.json
+  code=$?
+  if [ "$code" -eq 0 ]; then
+    consecutive_latency=0
+  elif [ "$code" -eq 3 ]; then
+    consecutive_latency=$((consecutive_latency + 1))
+    echo "latency breach round $consecutive_latency/2"
+    if [ "$consecutive_latency" -ge 2 ]; then
+      echo "two consecutive latency breaches — rollback"
+      break
+    fi
+  else
+    echo "hard smoke failure (exit $code) — rollback"
+    break
+  fi
   sleep 300
 done
 ```
@@ -60,7 +75,7 @@ done
 
 ```bash
 NODE_UPSTREAM='https://mcp-production-e2dfd411.up.railway.app/mcp' \
-&& vercel env rm MCP_UPSTREAM_URL production --yes \
+&& (vercel env rm MCP_UPSTREAM_URL production --yes || true) \
 && printf %s "$NODE_UPSTREAM" | vercel env add MCP_UPSTREAM_URL production \
 && vercel --prod --yes \
 && node scripts/mcp-cutover-smoke.mjs \
@@ -77,13 +92,16 @@ Keep Railway `mcp-rust` hot during rollback. Do not delete or redeploy it while 
 # Preview env only — do not set production.
 RUST_UPSTREAM='https://mcp-rust-production.up.railway.app/mcp'
 NODE_UPSTREAM='https://mcp-production-e2dfd411.up.railway.app/mcp'
-vercel env rm MCP_UPSTREAM_URL preview --yes
+(vercel env rm MCP_UPSTREAM_URL preview --yes || true)
 printf %s "$RUST_UPSTREAM" | vercel env add MCP_UPSTREAM_URL preview
 vercel --yes
 # Run smoke against the preview URL printed by Vercel:
-node scripts/mcp-cutover-smoke.mjs --url "$PREVIEW_URL/mcp" --probe
+node scripts/mcp-cutover-smoke.mjs \
+  --url "$PREVIEW_URL/mcp" \
+  --probe \
+  --baseline-in .radar/mcp-node-baseline.json
 # Rollback preview:
-vercel env rm MCP_UPSTREAM_URL preview --yes
+(vercel env rm MCP_UPSTREAM_URL preview --yes || true)
 printf %s "$NODE_UPSTREAM" | vercel env add MCP_UPSTREAM_URL preview
 vercel --yes
 ```
@@ -100,9 +118,9 @@ vercel --yes
 
 ## Immediate rollback triggers
 
-- any public smoke failure
+- any public smoke failure (hard checks → exit `1`)
 - two consecutive probe rounds with gateway 5xx, JSON-RPC `error`, or tool `result.isError: true`
 - OAuth sign-in or refresh failure in Claude Desktop or Cursor
 - admin path failure
-- p95 latency above 2× the recorded Node baseline for two consecutive probe rounds (probe mode samples latency and compares `--baseline-in`)
+- p95 latency above 2× the recorded Node baseline for **two consecutive** probe rounds (probe uses ≥20 initialize samples; exit `3` per slow round; watch loop counts)
 - evidence that write calls reach the app twice or not at all

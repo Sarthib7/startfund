@@ -7,7 +7,9 @@
 //   node scripts/mcp-cutover-smoke.mjs --url <url> --write   # requires MCP_SHADOW_WRITE=1
 //   node scripts/mcp-cutover-smoke.mjs --negative
 //
- // Env (never printed):
+// Exit codes: 0 ok, 1 hard failure / bad --baseline-in, 3 latency breach (needs 2 consecutive in watch loop)
+//
+// Env (never printed):
 //   MCP_CONTRACT_TOKEN, MCP_CONTRACT_WRITE_TOKEN / MCP_CUTOVER_WRITE_TOKEN,
 //   MCP_CONTRACT_ADMIN_TOKEN, MCP_SHADOW_RUN_ID, MCP_SHADOW_WRITE=1
 
@@ -133,9 +135,17 @@ async function startNegativeMock() {
 }
 
 async function loadBaseline(path) {
-  const raw = JSON.parse(await readFile(path, "utf8"));
+  let raw;
+  try {
+    raw = JSON.parse(await readFile(path, "utf8"));
+  } catch (error) {
+    const reason = error?.code === "ENOENT" ? "file not found" : String(error?.message ?? error);
+    throw new Error(`invalid --baseline-in ${path}: ${reason}`);
+  }
   const p95 = Number(raw?.initialize?.p95);
-  if (!Number.isFinite(p95) || p95 <= 0) throw new Error(`invalid baseline p95 in ${path}`);
+  if (!Number.isFinite(p95) || p95 <= 0) {
+    throw new Error(`invalid --baseline-in ${path}: initialize.p95 must be a positive number`);
+  }
   return { path, initializeP95: p95, capturedAt: raw.capturedAt ?? null };
 }
 
@@ -148,6 +158,9 @@ async function saveBaseline(path, initLatency) {
   await writeFile(path, JSON.stringify(payload, null, 2) + "\n");
   console.log(`baseline_out=${path} initialize_p95=${initLatency.p95?.toFixed?.(1) ?? "n/a"}`);
 }
+
+/** Exit 3 = latency breach for this round (watch loop requires two consecutive). */
+export const EXIT_LATENCY_BREACH = 3;
 
 async function run(url, { probe = false, allowWrite = false, baselineOut, baselineIn } = {}) {
   const userToken = process.env.MCP_CONTRACT_TOKEN;
@@ -162,7 +175,15 @@ async function run(url, { probe = false, allowWrite = false, baselineOut, baseli
     }
   })();
   const startedAt = new Date().toISOString();
-  const baseline = baselineIn ? await loadBaseline(baselineIn) : null;
+  let baseline = null;
+  if (baselineIn) {
+    try {
+      baseline = await loadBaseline(baselineIn);
+    } catch (error) {
+      console.error(String(error?.message ?? error));
+      return 1;
+    }
+  }
 
   console.log(`url=${url}`);
   console.log(`git=${gitSha}`);
@@ -297,11 +318,11 @@ async function run(url, { probe = false, allowWrite = false, baselineOut, baseli
     console.log("· admin checks skipped (MCP_CONTRACT_ADMIN_TOKEN unset)");
   }
 
-  // Full baseline capture uses the M2-3 sample sizes. Probe/watch uses a shorter
-  // sample so the 5-minute loop still measures p95 against the Node baseline.
-  const latencyOpts = probe ? { warmups: 1, samples: 5 } : { warmups: 3, samples: 20 };
+  // Probe and full capture both use ≥20 samples so p95 is not just max-of-5.
+  // Probe keeps a single warmup to limit watch-loop wall time.
+  const latencyOpts = probe ? { warmups: 1, samples: 20 } : { warmups: 3, samples: 20 };
   const initLatency = await latency(url, initMsg, undefined, "initialize", latencyOpts);
-  console.log(`latency initialize: ${formatLatency(initLatency)}`);
+  console.log(`latency initialize: ${formatLatency(initLatency)} samples=${initLatency.samples}`);
   if (userToken) {
     const accountLatency = await latency(
       url,
@@ -310,29 +331,36 @@ async function run(url, { probe = false, allowWrite = false, baselineOut, baseli
       "get_account_state",
       latencyOpts,
     );
-    console.log(`latency get_account_state: ${formatLatency(accountLatency)}`);
+    console.log(`latency get_account_state: ${formatLatency(accountLatency)} samples=${accountLatency.samples}`);
   }
 
   if (baselineOut) await saveBaseline(baselineOut, initLatency);
 
+  let latencyBreach = false;
   if (baseline && initLatency.p95 != null) {
     const limit = baseline.initializeP95 * 2;
     if (initLatency.p95 > limit) {
+      latencyBreach = true;
       results.push({
         name: "latency-vs-baseline",
         ok: false,
         failure: `p95_${initLatency.p95.toFixed(1)}_gt_2x_${baseline.initializeP95.toFixed(1)}`,
+        soft: true,
       });
       console.log(`✖ latency-vs-baseline (p95 ${initLatency.p95.toFixed(1)}ms > 2× ${baseline.initializeP95.toFixed(1)}ms)`);
+      console.log("latency_breach=1 (exit 3; watch loop requires two consecutive rounds)");
     } else {
       results.push({ name: "latency-vs-baseline", ok: true });
       console.log(`✔ latency-vs-baseline (p95 ${initLatency.p95.toFixed(1)}ms ≤ 2× ${baseline.initializeP95.toFixed(1)}ms)`);
     }
   }
 
-  const failed = results.filter((result) => !result.ok);
-  console.log(`summary: ${results.length - failed.length}/${results.length} passed`);
-  return failed.length ? 1 : 0;
+  const hardFailed = results.filter((result) => !result.ok && !result.soft);
+  const softFailed = results.filter((result) => !result.ok && result.soft);
+  console.log(`summary: ${results.length - hardFailed.length - softFailed.length}/${results.length} passed`);
+  if (hardFailed.length) return 1;
+  if (latencyBreach || softFailed.length) return EXIT_LATENCY_BREACH;
+  return 0;
 }
 
 async function main() {
@@ -367,4 +395,4 @@ async function main() {
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) process.exit(await main());
 
-export { run, rpcFailed, hash };
+export { run, rpcFailed, hash, loadBaseline };

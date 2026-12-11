@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -75,12 +75,85 @@ test("metadata is fetched from the target origin and baseline capture writes p95
   ]);
   assert.equal(code, 0, out);
   assert.match(out, /latency initialize:/);
+  assert.match(out, /samples=20/);
   assert.ok(hits.some((hit) => hit.includes("/.well-known/oauth-protected-resource")));
   assert.ok(!out.includes("startfund.ironvale.llc") || out.includes("baseline"));
   const saved = JSON.parse(await readFile(baseline, "utf8"));
   assert.ok(Number(saved.initialize.p95) > 0);
+  assert.equal(saved.initialize.samples, 20);
  } finally {
   await server.close();
   await rm(dir, { recursive: true, force: true });
  }
+});
+
+test("missing or invalid --baseline-in exits 1 with a clear message", async () => {
+ const missing = await run([
+  "--url", "http://127.0.0.1:9/mcp",
+  "--baseline-in", "/tmp/mcp-baseline-does-not-exist-xyz.json",
+ ]);
+ assert.equal(missing.code, 1, missing.out);
+ assert.match(missing.out, /invalid --baseline-in/);
+ assert.doesNotMatch(missing.out, /ENOENT|at async|TypeError/);
+
+ const dir = await mkdtemp(join(tmpdir(), "mcp-smoke-bad-"));
+ const bad = join(dir, "bad.json");
+ try {
+  await writeFile(bad, JSON.stringify({ initialize: { p95: 0 } }) + "\n");
+  const invalid = await run(["--url", "http://127.0.0.1:9/mcp", "--baseline-in", bad]);
+  assert.equal(invalid.code, 1, invalid.out);
+  assert.match(invalid.out, /invalid --baseline-in/);
+  assert.match(invalid.out, /positive number/);
+ } finally {
+  await rm(dir, { recursive: true, force: true });
+ }
+});
+
+test("latency breach alone exits 3 for consecutive watch-loop counting", async () => {
+ let origin = "";
+ const server = await listen((req, res) => {
+  if (req.url?.includes("oauth-protected-resource")) {
+   res.writeHead(200, { "content-type": "application/json" });
+   res.end(JSON.stringify({ resource: `${origin}/mcp` }));
+   return;
+  }
+  // Delay enough that p95 exceeds a tiny baseline.
+  setTimeout(() => {
+   res.writeHead(401, {
+    "content-type": "application/json",
+    "www-authenticate": `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`,
+   });
+   res.end(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Unauthorized" } }));
+  }, 25);
+ });
+ origin = server.origin;
+ const dir = await mkdtemp(join(tmpdir(), "mcp-smoke-lat-"));
+ const baseline = join(dir, "baseline.json");
+ try {
+  await writeFile(
+   baseline,
+   JSON.stringify({ capturedAt: new Date().toISOString(), initialize: { p95: 0.01, mean: 0.01, samples: 20, failures: 0 } }) + "\n",
+  );
+  const { code, out } = await run([
+   "--url", `${origin}/mcp`,
+   "--probe",
+   "--baseline-in", baseline,
+  ]);
+  assert.equal(code, 3, out);
+  assert.match(out, /latency-vs-baseline/);
+  assert.match(out, /latency_breach=1/);
+ } finally {
+  await server.close();
+  await rm(dir, { recursive: true, force: true });
+ }
+});
+
+test("runbook keeps env rm non-fatal and consecutive latency watch loop", async () => {
+ const text = await readFile(join(root, "docs/mcp-cutover-runbook.md"), "utf8");
+ assert.match(text, /vercel env rm MCP_UPSTREAM_URL production --yes \|\| true/);
+ assert.match(text, /vercel env rm MCP_UPSTREAM_URL preview --yes \|\| true/);
+ assert.match(text, /--probe \\\s*\n\s*--baseline-in/);
+ assert.match(text, /consecutive_latency/);
+ assert.match(text, /code" -eq 3/);
+ assert.doesNotMatch(text, /vercel env rm MCP_UPSTREAM_URL production --yes \\\n&&/);
 });
