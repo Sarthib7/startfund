@@ -2,7 +2,9 @@
 // Smoke and probe script for the MCP cutover.
 // Usage:
 //   node scripts/mcp-cutover-smoke.mjs --url https://startfund.ironvale.llc/mcp
-//   node scripts/mcp-cutover-smoke.mjs --url <url> --probe
+//   node scripts/mcp-cutover-smoke.mjs --url <url> --probe --baseline-in .radar/mcp-node-baseline.json
+//   node scripts/mcp-cutover-smoke.mjs --url <url> --baseline-out .radar/mcp-node-baseline.json
+//   node scripts/mcp-cutover-smoke.mjs --url <url> --write   # requires MCP_SHADOW_WRITE=1
 //   node scripts/mcp-cutover-smoke.mjs --negative
 //
  // Env (never printed):
@@ -12,6 +14,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { execSync } from "node:child_process";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const ACCEPT = "application/json, text/event-stream";
@@ -40,6 +44,10 @@ function percentile(samples, p) {
 function mean(samples) {
   if (!samples.length) return null;
   return samples.reduce((a, b) => a + b, 0) / samples.length;
+}
+
+function formatLatency(sample) {
+  return `mean=${sample.mean?.toFixed?.(1) ?? "n/a"}ms p95=${sample.p95?.toFixed?.(1) ?? "n/a"}ms failures=${sample.failures}`;
 }
 
 async function rpc(url, message, token) {
@@ -83,19 +91,18 @@ async function check(name, fn) {
   }
 }
 
-async function latency(url, message, token, label) {
-  for (let i = 0; i < 3; i += 1) await rpc(url, message, token);
+async function latency(url, message, token, label, { warmups = 3, samples: count = 20 } = {}) {
+  for (let i = 0; i < warmups; i += 1) await rpc(url, message, token);
   const samples = [];
   let failures = 0;
-  for (let i = 0; i < 20; i += 1) {
+  for (let i = 0; i < count; i += 1) {
     const result = await rpc(url, message, token);
-    if (rpcFailed(result) || (label === "initialize" && result.status === 401 && !token)) {
-      // unauth initialize expects 401; treat as success for latency of challenge path
-      if (label === "initialize" && !token && result.status === 401) samples.push(result.ms);
-      else failures += 1;
-    } else if (result.status >= 400 && !(label === "initialize" && !token && result.status === 401)) {
-      failures += 1;
-    } else samples.push(result.ms);
+    if (label === "initialize" && !token && result.status === 401) {
+      samples.push(result.ms);
+      continue;
+    }
+    if (rpcFailed(result) || result.status >= 400) failures += 1;
+    else samples.push(result.ms);
   }
   return {
     label,
@@ -125,7 +132,24 @@ async function startNegativeMock() {
   };
 }
 
-async function run(url, { probe = false, allowWrite = false } = {}) {
+async function loadBaseline(path) {
+  const raw = JSON.parse(await readFile(path, "utf8"));
+  const p95 = Number(raw?.initialize?.p95);
+  if (!Number.isFinite(p95) || p95 <= 0) throw new Error(`invalid baseline p95 in ${path}`);
+  return { path, initializeP95: p95, capturedAt: raw.capturedAt ?? null };
+}
+
+async function saveBaseline(path, initLatency) {
+  await mkdir(dirname(path), { recursive: true });
+  const payload = {
+    capturedAt: new Date().toISOString(),
+    initialize: { mean: initLatency.mean, p95: initLatency.p95, samples: initLatency.samples, failures: initLatency.failures },
+  };
+  await writeFile(path, JSON.stringify(payload, null, 2) + "\n");
+  console.log(`baseline_out=${path} initialize_p95=${initLatency.p95?.toFixed?.(1) ?? "n/a"}`);
+}
+
+async function run(url, { probe = false, allowWrite = false, baselineOut, baselineIn } = {}) {
   const userToken = process.env.MCP_CONTRACT_TOKEN;
   const writeToken = process.env.MCP_CUTOVER_WRITE_TOKEN || process.env.MCP_CONTRACT_WRITE_TOKEN;
   const adminToken = process.env.MCP_CONTRACT_ADMIN_TOKEN;
@@ -138,12 +162,14 @@ async function run(url, { probe = false, allowWrite = false } = {}) {
     }
   })();
   const startedAt = new Date().toISOString();
+  const baseline = baselineIn ? await loadBaseline(baselineIn) : null;
 
   console.log(`url=${url}`);
   console.log(`git=${gitSha}`);
   console.log(`started=${startedAt}`);
   console.log(`probe=${probe ? "on" : "off"}`);
   console.log(`run_id=${runId}`);
+  if (baseline) console.log(`baseline_in=${baseline.path} initialize_p95=${baseline.initializeP95.toFixed(1)}`);
 
   const initMsg = {
     jsonrpc: "2.0",
@@ -166,10 +192,10 @@ async function run(url, { probe = false, allowWrite = false } = {}) {
   );
 
   results.push(
-    await check("public-protected-resource-metadata", async () => {
-      const origin = new URL(url).origin.includes("railway.app")
-        ? "https://startfund.ironvale.llc"
-        : new URL(url).origin;
+    await check("protected-resource-metadata", async () => {
+      // Always derive metadata from the target origin so Railway direct checks
+      // do not silently validate the public gateway instead.
+      const origin = new URL(url).origin;
       const response = await fetch(`${origin}/.well-known/oauth-protected-resource`, { redirect: "manual" });
       const body = await response.json().catch(() => null);
       if (!response.ok) return { failure: `http_${response.status}` };
@@ -239,8 +265,11 @@ async function run(url, { probe = false, allowWrite = false } = {}) {
         return { failure, hash: failure ? undefined : hash(result.body?.result ?? result.body), ms: result.ms };
       }),
     );
-  } else {
+    console.log(`cleanup: reject pending suggestions for run_id=${runId} (docs/mcp-shadow-cleanup.md)`);
+  } else if (allowWrite) {
     console.log("· write check skipped (needs MCP_SHADOW_WRITE=1 and a write token)");
+  } else {
+    console.log("· write check skipped (pass --write with MCP_SHADOW_WRITE=1 for the optional write gate)");
   }
 
   if (adminToken) {
@@ -268,21 +297,36 @@ async function run(url, { probe = false, allowWrite = false } = {}) {
     console.log("· admin checks skipped (MCP_CONTRACT_ADMIN_TOKEN unset)");
   }
 
-  if (!probe) {
-    const initLatency = await latency(url, initMsg, undefined, "initialize");
-    console.log(
-      `latency initialize: mean=${initLatency.mean?.toFixed?.(1) ?? "n/a"}ms p95=${initLatency.p95?.toFixed?.(1) ?? "n/a"}ms failures=${initLatency.failures}`,
+  // Full baseline capture uses the M2-3 sample sizes. Probe/watch uses a shorter
+  // sample so the 5-minute loop still measures p95 against the Node baseline.
+  const latencyOpts = probe ? { warmups: 1, samples: 5 } : { warmups: 3, samples: 20 };
+  const initLatency = await latency(url, initMsg, undefined, "initialize", latencyOpts);
+  console.log(`latency initialize: ${formatLatency(initLatency)}`);
+  if (userToken) {
+    const accountLatency = await latency(
+      url,
+      { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "get_account_state", arguments: {} } },
+      userToken,
+      "get_account_state",
+      latencyOpts,
     );
-    if (userToken) {
-      const accountLatency = await latency(
-        url,
-        { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "get_account_state", arguments: {} } },
-        userToken,
-        "get_account_state",
-      );
-      console.log(
-        `latency get_account_state: mean=${accountLatency.mean?.toFixed?.(1) ?? "n/a"}ms p95=${accountLatency.p95?.toFixed?.(1) ?? "n/a"}ms failures=${accountLatency.failures}`,
-      );
+    console.log(`latency get_account_state: ${formatLatency(accountLatency)}`);
+  }
+
+  if (baselineOut) await saveBaseline(baselineOut, initLatency);
+
+  if (baseline && initLatency.p95 != null) {
+    const limit = baseline.initializeP95 * 2;
+    if (initLatency.p95 > limit) {
+      results.push({
+        name: "latency-vs-baseline",
+        ok: false,
+        failure: `p95_${initLatency.p95.toFixed(1)}_gt_2x_${baseline.initializeP95.toFixed(1)}`,
+      });
+      console.log(`✖ latency-vs-baseline (p95 ${initLatency.p95.toFixed(1)}ms > 2× ${baseline.initializeP95.toFixed(1)}ms)`);
+    } else {
+      results.push({ name: "latency-vs-baseline", ok: true });
+      console.log(`✔ latency-vs-baseline (p95 ${initLatency.p95.toFixed(1)}ms ≤ 2× ${baseline.initializeP95.toFixed(1)}ms)`);
     }
   }
 
@@ -312,7 +356,12 @@ async function main() {
     console.error("--url or MCP_SMOKE_URL is required");
     return 2;
   }
-  return run(url, { probe: flag("--probe"), allowWrite: true });
+  return run(url, {
+    probe: flag("--probe"),
+    allowWrite: flag("--write"),
+    baselineOut: arg("--baseline-out"),
+    baselineIn: arg("--baseline-in"),
+  });
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
