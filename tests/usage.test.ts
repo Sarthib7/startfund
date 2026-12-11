@@ -9,6 +9,7 @@ import { completedRadar } from "../lib/store";
 import { demo } from "../lib/domain";
 import { outbound } from "../lib/outbound";
 import { stripeCheckoutConfig } from "../lib/checkout";
+import { plans } from "../lib/plans";
 
 process.env.RADAR_DB_PATH=":memory:";
 const start=Date.UTC(2026,10,25,11);
@@ -220,5 +221,39 @@ test("Stripe checkout configuration is disabled without both server credentials"
   else process.env.STRIPE_SECRET_KEY=secret;
   if(price===undefined)delete process.env.STRIPE_PRO_PRICE_ID;
   else process.env.STRIPE_PRO_PRICE_ID=price;
+ }
+});
+
+test("clearing the visitor cookie cannot exceed the anonymous network scan budget",async t=>{
+ const day=start+50*dayMs;
+ let now=day;
+ t.mock.method(Date,"now",()=>now);
+ const oldVercel=process.env.VERCEL;
+ process.env.VERCEL="1";
+ try{
+  const scan=(cookie?:string,ip="203.0.113.50")=>withUsage(new Request("https://example.com/api/radar",{
+   headers:{"x-vercel-forwarded-for":ip,...(cookie?{cookie}:{})},
+  }),"scan","radar",async()=>Response.json({ok:true}));
+  const networkBudget=plans.Free.scan*2;
+  let cookie:string|undefined;
+  for(let attempt=0;attempt<networkBudget;attempt++){
+   if(attempt>0&&attempt%plans.Free.scan===0)cookie=undefined;
+   if(attempt>0&&attempt%3===0)now+=60_000;
+   const response=await scan(cookie);
+   assert.equal(response.status,200);
+   cookie=response.headers.getSetCookie().find(value=>value.startsWith("startfund-visitor="))?.split(";")[0]??cookie;
+   assert.ok(cookie);
+  }
+  now+=60_000;
+  const blocked=await scan(undefined);
+  assert.equal(blocked.status,429);
+  assert.match((await blocked.json()).error,/shared usage limit/);
+  const stillBlocked=await scan(undefined);
+  assert.equal(stillBlocked.status,429);
+  assert.match((await stillBlocked.json()).error,/shared usage limit/);
+  assert.equal((await scan(undefined,"203.0.113.51")).status,200);
+ }finally{
+  if(oldVercel===undefined)delete process.env.VERCEL;
+  else process.env.VERCEL=oldVercel;
  }
 });

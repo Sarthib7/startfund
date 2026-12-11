@@ -34,7 +34,7 @@ Enter the company profile once. Startfund ranks deadlines, regions, prerequisite
 
 ### Agent-ready monitoring
 
-Track opportunity changes through the API and MCP feed. Weekly digests keep the shortlist current without another manual search.
+Track opportunity changes through the API and MCP feed. Premium weekly digests keep the shortlist current without another manual search.
 
 ## Open-source funding for maintainers and venture-backed teams
 
