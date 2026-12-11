@@ -1,0 +1,321 @@
+#!/usr/bin/env node
+// Smoke and probe script for the MCP cutover.
+// Usage:
+//   node scripts/mcp-cutover-smoke.mjs --url https://startfund.ironvale.llc/mcp
+//   node scripts/mcp-cutover-smoke.mjs --url <url> --probe
+//   node scripts/mcp-cutover-smoke.mjs --negative
+//
+ // Env (never printed):
+//   MCP_CONTRACT_TOKEN, MCP_CONTRACT_WRITE_TOKEN / MCP_CUTOVER_WRITE_TOKEN,
+//   MCP_CONTRACT_ADMIN_TOKEN, MCP_SHADOW_RUN_ID, MCP_SHADOW_WRITE=1
+
+import { createHash, randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { execSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
+
+const ACCEPT = "application/json, text/event-stream";
+
+function arg(name, fallback) {
+  const index = process.argv.indexOf(name);
+  if (index === -1) return fallback;
+  return process.argv[index + 1] ?? fallback;
+}
+
+function flag(name) {
+  return process.argv.includes(name);
+}
+
+function hash(value) {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
+}
+
+function percentile(samples, p) {
+  if (!samples.length) return null;
+  const sorted = [...samples].sort((a, b) => a - b);
+  const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return sorted[index];
+}
+
+function mean(samples) {
+  if (!samples.length) return null;
+  return samples.reduce((a, b) => a + b, 0) / samples.length;
+}
+
+async function rpc(url, message, token) {
+  const headers = { "content-type": "application/json", accept: ACCEPT };
+  if (token) headers.authorization = `Bearer ${token}`;
+  const started = performance.now();
+  const response = await fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(message),
+  });
+  const text = await response.text();
+  const ms = performance.now() - started;
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    body = text;
+  }
+  return { status: response.status, body, ms, headers: Object.fromEntries(response.headers) };
+}
+
+function rpcFailed(result) {
+  if (result.status >= 500) return `http_${result.status}`;
+  if (result.body && typeof result.body === "object") {
+    if (result.body.error) return `jsonrpc_${result.body.error.code ?? "error"}`;
+    if (result.body.result?.isError) return "tool_isError";
+  }
+  return null;
+}
+
+async function check(name, fn) {
+  try {
+    const result = await fn();
+    const failure = result.failure ?? null;
+    console.log(`${failure ? "✖" : "✔"} ${name}${failure ? ` (${failure})` : ""}${result.hash ? ` hash=${result.hash}` : ""}${result.ms != null ? ` ${Math.round(result.ms)}ms` : ""}`);
+    return { name, ok: !failure, failure, hash: result.hash, ms: result.ms };
+  } catch (error) {
+    console.log(`✖ ${name} (${String(error?.message ?? error)})`);
+    return { name, ok: false, failure: String(error?.message ?? error) };
+  }
+}
+
+async function latency(url, message, token, label) {
+  for (let i = 0; i < 3; i += 1) await rpc(url, message, token);
+  const samples = [];
+  let failures = 0;
+  for (let i = 0; i < 20; i += 1) {
+    const result = await rpc(url, message, token);
+    if (rpcFailed(result) || (label === "initialize" && result.status === 401 && !token)) {
+      // unauth initialize expects 401; treat as success for latency of challenge path
+      if (label === "initialize" && !token && result.status === 401) samples.push(result.ms);
+      else failures += 1;
+    } else if (result.status >= 400 && !(label === "initialize" && !token && result.status === 401)) {
+      failures += 1;
+    } else samples.push(result.ms);
+  }
+  return {
+    label,
+    samples: samples.length,
+    failures,
+    mean: mean(samples),
+    p95: percentile(samples, 95),
+  };
+}
+
+async function startNegativeMock() {
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        result: { isError: true, content: [{ type: "text", text: "negative" }] },
+      }),
+    );
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  return {
+    url: `http://127.0.0.1:${port}/mcp`,
+    close: () => new Promise((resolve) => server.close(resolve)),
+  };
+}
+
+async function run(url, { probe = false, allowWrite = false } = {}) {
+  const userToken = process.env.MCP_CONTRACT_TOKEN;
+  const writeToken = process.env.MCP_CUTOVER_WRITE_TOKEN || process.env.MCP_CONTRACT_WRITE_TOKEN;
+  const adminToken = process.env.MCP_CONTRACT_ADMIN_TOKEN;
+  const runId = process.env.MCP_SHADOW_RUN_ID || randomUUID();
+  const gitSha = (() => {
+    try {
+      return execSync("git rev-parse --short HEAD", { encoding: "utf8" }).trim();
+    } catch {
+      return "unknown";
+    }
+  })();
+  const startedAt = new Date().toISOString();
+
+  console.log(`url=${url}`);
+  console.log(`git=${gitSha}`);
+  console.log(`started=${startedAt}`);
+  console.log(`probe=${probe ? "on" : "off"}`);
+  console.log(`run_id=${runId}`);
+
+  const initMsg = {
+    jsonrpc: "2.0",
+    id: 1,
+    method: "initialize",
+    params: {
+      protocolVersion: "2025-11-25",
+      capabilities: {},
+      clientInfo: { name: "cutover-smoke", version: "0" },
+    },
+  };
+
+  const results = [];
+  results.push(
+    await check("unauth-initialize-challenge", async () => {
+      const result = await rpc(url, initMsg);
+      if (result.status !== 401) return { failure: `expected_401_got_${result.status}`, ms: result.ms };
+      return { hash: hash({ status: result.status, www: result.headers["www-authenticate"] }), ms: result.ms };
+    }),
+  );
+
+  results.push(
+    await check("public-protected-resource-metadata", async () => {
+      const origin = new URL(url).origin.includes("railway.app")
+        ? "https://startfund.ironvale.llc"
+        : new URL(url).origin;
+      const response = await fetch(`${origin}/.well-known/oauth-protected-resource`, { redirect: "manual" });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) return { failure: `http_${response.status}` };
+      return { hash: hash(body) };
+    }),
+  );
+
+  if (userToken) {
+    results.push(
+      await check("oauth-initialize", async () => {
+        const result = await rpc(url, initMsg, userToken);
+        const failure = rpcFailed(result) || (result.status !== 200 ? `http_${result.status}` : null);
+        return { failure, hash: failure ? undefined : hash(result.body?.result ?? result.body), ms: result.ms };
+      }),
+    );
+    results.push(
+      await check("oauth-tools-list", async () => {
+        const result = await rpc(url, { jsonrpc: "2.0", id: 2, method: "tools/list" }, userToken);
+        const failure = rpcFailed(result) || (result.status !== 200 ? `http_${result.status}` : null);
+        const tools = result.body?.result?.tools?.map((tool) => tool.name) ?? [];
+        if (!failure && tools.length !== 11) return { failure: `tool_count_${tools.length}`, ms: result.ms };
+        return { failure, hash: hash(tools), ms: result.ms };
+      }),
+    );
+    results.push(
+      await check("oauth-get-account-state", async () => {
+        const result = await rpc(
+          url,
+          { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "get_account_state", arguments: {} } },
+          userToken,
+        );
+        const failure = rpcFailed(result) || (result.status !== 200 ? `http_${result.status}` : null);
+        return { failure, hash: failure ? undefined : hash(result.body?.result ?? result.body), ms: result.ms };
+      }),
+    );
+  } else {
+    console.log("· oauth user checks skipped (MCP_CONTRACT_TOKEN unset)");
+  }
+
+  if (allowWrite && writeToken && process.env.MCP_SHADOW_WRITE === "1") {
+    results.push(
+      await check("write-suggest-opportunity", async () => {
+        const result = await rpc(
+          url,
+          {
+            jsonrpc: "2.0",
+            id: 4,
+            method: "tools/call",
+            params: {
+              name: "suggest_opportunity",
+              arguments: {
+                type: "Other",
+                name: `MCP shadow test ${runId}`,
+                url: `https://example.com/mcp-shadow/${runId}`,
+                region: "Global",
+                deadline: "",
+                amount: null,
+                currency: "USD",
+                description: "Automated MCP cutover parity fixture. Reject after comparison.",
+                email: "",
+              },
+            },
+          },
+          writeToken,
+        );
+        const failure = rpcFailed(result) || (result.status !== 200 ? `http_${result.status}` : null);
+        return { failure, hash: failure ? undefined : hash(result.body?.result ?? result.body), ms: result.ms };
+      }),
+    );
+  } else {
+    console.log("· write check skipped (needs MCP_SHADOW_WRITE=1 and a write token)");
+  }
+
+  if (adminToken) {
+    results.push(
+      await check("admin-tools-list", async () => {
+        const result = await rpc(url, { jsonrpc: "2.0", id: 5, method: "tools/list" }, adminToken);
+        const failure = rpcFailed(result) || (result.status !== 200 ? `http_${result.status}` : null);
+        const tools = result.body?.result?.tools?.map((tool) => tool.name) ?? [];
+        if (!failure && tools.length !== 14) return { failure: `tool_count_${tools.length}`, ms: result.ms };
+        return { failure, hash: hash(tools), ms: result.ms };
+      }),
+    );
+    results.push(
+      await check("admin-list-applications", async () => {
+        const result = await rpc(
+          url,
+          { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "admin_list_applications", arguments: {} } },
+          adminToken,
+        );
+        const failure = rpcFailed(result) || (result.status !== 200 ? `http_${result.status}` : null);
+        return { failure, hash: failure ? undefined : hash(result.body?.result ?? result.body), ms: result.ms };
+      }),
+    );
+  } else {
+    console.log("· admin checks skipped (MCP_CONTRACT_ADMIN_TOKEN unset)");
+  }
+
+  if (!probe) {
+    const initLatency = await latency(url, initMsg, undefined, "initialize");
+    console.log(
+      `latency initialize: mean=${initLatency.mean?.toFixed?.(1) ?? "n/a"}ms p95=${initLatency.p95?.toFixed?.(1) ?? "n/a"}ms failures=${initLatency.failures}`,
+    );
+    if (userToken) {
+      const accountLatency = await latency(
+        url,
+        { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "get_account_state", arguments: {} } },
+        userToken,
+        "get_account_state",
+      );
+      console.log(
+        `latency get_account_state: mean=${accountLatency.mean?.toFixed?.(1) ?? "n/a"}ms p95=${accountLatency.p95?.toFixed?.(1) ?? "n/a"}ms failures=${accountLatency.failures}`,
+      );
+    }
+  }
+
+  const failed = results.filter((result) => !result.ok);
+  console.log(`summary: ${results.length - failed.length}/${results.length} passed`);
+  return failed.length ? 1 : 0;
+}
+
+async function main() {
+  if (flag("--negative")) {
+    const mock = await startNegativeMock();
+    try {
+      const code = await run(mock.url, { probe: true });
+      if (code === 0) {
+        console.error("negative control unexpectedly passed");
+        return 1;
+      }
+      console.log("negative control failed as expected");
+      return 0;
+    } finally {
+      await mock.close();
+    }
+  }
+
+  const url = arg("--url", process.env.MCP_SMOKE_URL);
+  if (!url) {
+    console.error("--url or MCP_SMOKE_URL is required");
+    return 2;
+  }
+  return run(url, { probe: flag("--probe"), allowWrite: true });
+}
+
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) process.exit(await main());
+
+export { run, rpcFailed, hash };
