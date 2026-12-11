@@ -12,7 +12,9 @@ export const contentSecurityPolicy = [
  "connect-src 'self'",
  "frame-ancestors 'none'",
  "base-uri 'self'",
- "form-action 'self'",
+ // Omit form-action: the no-JS OAuth consent form posts and then 303-redirects
+ // to the MCP client's redirect_uri (loopback / custom schemes). Chrome applies
+ // form-action to those redirects, so 'self' would block Claude/Cursor consent.
  "object-src 'none'",
  "upgrade-insecure-requests",
 ].join("; ");

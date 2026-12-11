@@ -96,6 +96,8 @@ test("HTML routes configure standard security headers without unsafe-eval",()=>{
  assert.match(contentSecurityPolicy,/fonts\.googleapis\.com/);
  assert.match(contentSecurityPolicy,/fonts\.gstatic\.com/);
  assert.doesNotMatch(contentSecurityPolicy,/unsafe-eval/);
+ assert.doesNotMatch(contentSecurityPolicy,/form-action/,
+  "CSP must not set form-action; OAuth consent 303s to external redirect_uris");
  assert.ok(homepageLinkHeaders.every(entry=>!entry.headers.some(header=>header.key==="Content-Security-Policy")),
   "homepage Link rule must stay separate from CSP");
 });
