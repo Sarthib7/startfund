@@ -57,7 +57,6 @@ test("negative control fails when the left endpoint returns a mismatched body", 
    MCP_SHADOW_NODE_URL: node.url,
    MCP_SHADOW_RUST_URL: rust.url,
    MCP_SHADOW_NEGATIVE: "1",
-   MCP_PUBLIC_METADATA_URL: "http://127.0.0.1:9/.well-known/oauth-protected-resource",
   });
   assert.equal(code, 0, out);
   assert.match(out, /negative control failed as expected/);
@@ -93,11 +92,121 @@ test("matching local endpoints pass the unauthenticated matrix", async () => {
   const { code, out } = await runShadow({
    MCP_SHADOW_NODE_URL: node.url,
    MCP_SHADOW_RUST_URL: rust.url,
-   MCP_PUBLIC_METADATA_URL: `${new URL(node.url).origin}/.well-known/oauth-protected-resource`,
   });
   assert.equal(code, 0, out);
   assert.match(out, /shadow comparison green/);
   assert.match(out, /authenticated write gate incomplete/);
+  assert.match(out, /public_metadata_node=http:\/\/127\.0\.0\.1:\d+\/\.well-known\/oauth-protected-resource/);
+  assert.match(out, /public_metadata_rust=http:\/\/127\.0\.0\.1:\d+\/\.well-known\/oauth-protected-resource/);
+ } finally {
+  await node.close();
+  await rust.close();
+ }
+});
+
+test("public metadata fails when both sides error instead of treating identical errors as green", async () => {
+ const mcpOnly = (_req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) => {
+  res.writeHead(401, { "content-type": "application/json" });
+  res.end(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Unauthorized" } }));
+ };
+ const node = await listen(mcpOnly);
+ const rust = await listen(mcpOnly);
+ try {
+  const { code, out } = await runShadow({
+   MCP_SHADOW_NODE_URL: node.url,
+   MCP_SHADOW_RUST_URL: rust.url,
+  });
+  assert.equal(code, 1, out);
+  assert.match(out, /public-protected-resource-metadata/);
+  assert.match(out, /Shadow differences/);
+ } finally {
+  await node.close();
+  await rust.close();
+ }
+});
+
+test("admin-precedence proves admin tool surface and OAuth still works with admin configured", async () => {
+ const userTools = Array.from({ length: 11 }, (_, i) => ({ name: `tool_${i}` }));
+ const adminTools = [
+  ...userTools,
+  { name: "admin_list_applications" },
+  { name: "admin_review_suggestion" },
+  { name: "admin_reject_suggestion" },
+ ];
+ const handler = (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) => {
+  if (req.url?.includes("oauth-protected-resource")) {
+   res.writeHead(200, { "content-type": "application/json" });
+   res.end(JSON.stringify({ resource: "https://example.test/mcp" }));
+   return;
+  }
+  let body = "";
+  req.on("data", (chunk) => { body += chunk; });
+  req.on("end", () => {
+   const auth = req.headers.authorization || "";
+   const tools = auth.includes("admin-secret") ? adminTools : userTools;
+   res.writeHead(200, { "content-type": "application/json" });
+   res.end(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { tools } }));
+  });
+ };
+ const node = await listen(handler);
+ const rust = await listen(handler);
+ try {
+  const { code, out } = await runShadow({
+   MCP_SHADOW_NODE_URL: node.url,
+   MCP_SHADOW_RUST_URL: rust.url,
+   MCP_CONTRACT_TOKEN: "user-oauth-token",
+   MCP_CONTRACT_ADMIN_TOKEN: "admin-secret",
+  });
+  assert.equal(code, 0, out);
+  assert.match(out, /✔ admin-precedence/);
+  assert.match(out, /✔ authed-tools-list/);
+ } finally {
+  await node.close();
+  await rust.close();
+ }
+});
+
+test("write fixtures use distinct per-side URLs under the same run_id", async () => {
+ const seen: string[] = [];
+ const meta = { resource: "https://example.test/mcp" };
+ const handler = (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) => {
+  if (req.url?.includes("oauth-protected-resource")) {
+   res.writeHead(200, { "content-type": "application/json" });
+   res.end(JSON.stringify(meta));
+   return;
+  }
+  let body = "";
+  req.on("data", (chunk) => { body += chunk; });
+  req.on("end", () => {
+   try {
+    const parsed = JSON.parse(body);
+    const url = parsed?.params?.arguments?.url;
+    if (typeof url === "string") seen.push(url);
+   } catch {
+    // ignore non-json
+   }
+   res.writeHead(200, { "content-type": "application/json" });
+   res.end(JSON.stringify({ jsonrpc: "2.0", id: 30, result: { content: [{ type: "text", text: "ok" }] } }));
+  });
+ };
+ const node = await listen(handler);
+ const rust = await listen(handler);
+ const runId = "fixture-run-123";
+ try {
+  const { code, out } = await runShadow({
+   MCP_SHADOW_NODE_URL: node.url,
+   MCP_SHADOW_RUST_URL: rust.url,
+   MCP_CONTRACT_TOKEN: "user-oauth-token",
+   MCP_CONTRACT_WRITE_TOKEN: "write-token",
+   MCP_SHADOW_WRITE: "1",
+   MCP_SHADOW_RUN_ID: runId,
+  });
+  assert.equal(code, 0, out);
+  assert.match(out, /✔ authed-write-suggestion/);
+  assert.deepEqual(seen.sort(), [
+   `https://example.com/mcp-shadow/${runId}/node`,
+   `https://example.com/mcp-shadow/${runId}/rust`,
+  ]);
  } finally {
   await node.close();
   await rust.close();

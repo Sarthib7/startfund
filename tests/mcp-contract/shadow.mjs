@@ -12,7 +12,7 @@
 //   MCP_SHADOW_WRITE=1            required to run the successful write case
 //   MCP_SHADOW_RUN_ID             optional; generated when missing
 //   MCP_SHADOW_NEGATIVE=1         run the local mismatch mock (must fail)
-//   MCP_PUBLIC_METADATA_URL       gated public metadata URL (default production)
+// Public oauth-protected-resource is fetched from each side's own origin.
 
 import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
@@ -122,21 +122,99 @@ async function captureResponse(response) {
   return { status: response.status, headers, body };
 }
 
-function capture(base, testCase) {
-  if (testCase.type === "public-get") return get(testCase.path);
+function sideMessage(testCase, side) {
+  if (testCase.messages?.[side]) return testCase.messages[side];
+  return testCase.message;
+}
+
+function capture(base, testCase, side) {
+  if (testCase.type === "public-get") {
+    const url = testCase.urls?.[side] || testCase.path;
+    return get(url);
+  }
   if (testCase.type === "get") return get(base, testCase.path);
-  return post(base, testCase.message, testCase);
+  if (testCase.type === "admin-precedence") {
+    return Promise.reject(new Error("admin-precedence uses compareAdminPrecedence"));
+  }
+  return post(base, sideMessage(testCase, side), testCase);
+}
+
+function responseFailed(result) {
+  if (result.error) return true;
+  if (typeof result.status === "number" && (result.status < 200 || result.status >= 400)) return true;
+  return false;
+}
+
+async function compareAdminPrecedence(leftBase, rightBase, testCase) {
+  const userList = { jsonrpc: "2.0", id: 24, method: "tools/list" };
+  const adminList = { jsonrpc: "2.0", id: 25, method: "tools/list" };
+  const [nodeUser, rustUser, nodeAdmin, rustAdmin] = await Promise.all([
+    post(leftBase, userList, { token: testCase.userToken }),
+    post(rightBase, userList, { token: testCase.userToken }),
+    post(leftBase, adminList, { token: testCase.adminToken }),
+    post(rightBase, adminList, { token: testCase.adminToken }),
+  ]);
+  const differences = [];
+  const summarize = (result, label) => {
+    if (responseFailed(result)) {
+      differences.push({ path: `$.${label}`, node: result.status ?? result.error, rust: "error" });
+      return null;
+    }
+    const tools = result.body?.result?.tools?.map((tool) => tool.name) ?? [];
+    return { status: result.status, toolCount: tools.length, toolsHash: hashValue(tools) };
+  };
+  const nodeUserSummary = summarize(nodeUser, "user.node");
+  const rustUserSummary = summarize(rustUser, "user.rust");
+  const nodeAdminSummary = summarize(nodeAdmin, "admin.node");
+  const rustAdminSummary = summarize(rustAdmin, "admin.rust");
+  if (nodeUserSummary && rustUserSummary) {
+    diffValues(stable(nodeUserSummary), stable(rustUserSummary), "$.user", differences);
+    if (nodeUserSummary.toolCount !== 11) {
+      differences.push({ path: "$.user.toolCount", node: nodeUserSummary.toolCount, rust: rustUserSummary.toolCount });
+    }
+  }
+  if (nodeAdminSummary && rustAdminSummary) {
+    diffValues(stable(nodeAdminSummary), stable(rustAdminSummary), "$.admin", differences);
+    if (nodeAdminSummary.toolCount !== 14) {
+      differences.push({ path: "$.admin.toolCount", node: nodeAdminSummary.toolCount, rust: rustAdminSummary.toolCount });
+    }
+  }
+  // OAuth caller must stay on the public surface even when admin bearer is configured.
+  if (nodeUserSummary && nodeAdminSummary && nodeUserSummary.toolCount >= nodeAdminSummary.toolCount) {
+    differences.push({
+      path: "$.precedence",
+      node: `user=${nodeUserSummary.toolCount},admin=${nodeAdminSummary.toolCount}`,
+      rust: "oauth_must_see_fewer_than_admin",
+    });
+  }
+  return { differences, left: { user: nodeUserSummary, admin: nodeAdminSummary }, right: { user: rustUserSummary, admin: rustAdminSummary } };
 }
 
 async function comparePair(leftBase, rightBase, testCase) {
+  if (testCase.type === "admin-precedence") {
+    return compareAdminPrecedence(leftBase, rightBase, testCase);
+  }
+
   const runOnce = async () => {
+    const captureSide = (base, side) => capture(base, testCase, side);
     const [nodeResult, rustResult] = testCase.sequential
-      ? [await capture(leftBase, testCase), await capture(rightBase, testCase)]
-      : await Promise.all([capture(leftBase, testCase), capture(rightBase, testCase)]);
+      ? [await captureSide(leftBase, "node"), await captureSide(rightBase, "rust")]
+      : await Promise.all([captureSide(leftBase, "node"), captureSide(rightBase, "rust")]);
+    const differences = [];
+    if (testCase.failOnError) {
+      if (responseFailed(nodeResult)) differences.push({ path: "$.node", node: nodeResult.status ?? nodeResult.error, rust: "ok_required" });
+      if (responseFailed(rustResult)) differences.push({ path: "$.rust", node: "ok_required", rust: rustResult.status ?? rustResult.error });
+    }
     const left = redactForCompare(nodeResult, testCase);
     const right = redactForCompare(rustResult, testCase);
-    const differences = [];
-    diffValues(stable(left), stable(right), "$", differences);
+    if (!differences.length || !testCase.failOnError) {
+      diffValues(stable(left), stable(right), "$", differences);
+    } else {
+      // Still record body mismatches when both errored differently.
+      const bodyDiffs = [];
+      diffValues(stable(left), stable(right), "$", bodyDiffs);
+      differences.push(...bodyDiffs.filter((diff) => !differences.some((existing) => existing.path === diff.path)));
+    }
     return { differences, left, right };
   };
 
@@ -169,7 +247,25 @@ async function startMismatchMock() {
   };
 }
 
-function buildCases({ userToken, writeToken, adminToken, writeEnabled, runId, publicMetadata }) {
+function metadataUrlFor(base) {
+  return `${new URL(base).origin}/.well-known/oauth-protected-resource`;
+}
+
+function writeFixtureFor(runId, side) {
+  return {
+    type: "Other",
+    name: `MCP shadow test ${runId} ${side}`,
+    url: `https://example.com/mcp-shadow/${runId}/${side}`,
+    region: "Global",
+    deadline: "",
+    amount: null,
+    currency: "USD",
+    description: `Automated MCP cutover parity fixture (${side}). Reject after comparison.`,
+    email: "",
+  };
+}
+
+function buildCases({ userToken, writeToken, adminToken, writeEnabled, runId, nodeUrl, rustUrl }) {
   const initMsg = {
     jsonrpc: "2.0",
     id: 1,
@@ -187,17 +283,6 @@ function buildCases({ userToken, writeToken, adminToken, writeEnabled, runId, pu
     method: "tools/call",
     params: { name, arguments: args },
   });
-  const writeFixture = {
-    type: "Other",
-    name: `MCP shadow test ${runId}`,
-    url: `https://example.com/mcp-shadow/${runId}`,
-    region: "Global",
-    deadline: "",
-    amount: null,
-    currency: "USD",
-    description: "Automated MCP cutover parity fixture. Reject after comparison.",
-    email: "",
-  };
 
   /** @type {Array<Record<string, unknown>>} */
   const cases = [
@@ -212,7 +297,16 @@ function buildCases({ userToken, writeToken, adminToken, writeEnabled, runId, pu
     { name: "evil-origin", type: "post", message: initMsg, headers: { origin: "https://evil.example" } },
     { name: "protected-resource-metadata", type: "get", path: "/.well-known/oauth-protected-resource" },
     { name: "batch-unauth", type: "post", message: [initMsg, toolsList(9)] },
-    { name: "public-protected-resource-metadata", type: "public-get", path: publicMetadata },
+    {
+      name: "public-protected-resource-metadata",
+      type: "public-get",
+      failOnError: true,
+      // Per-side origins — identical URLs both-erroring is not parity.
+      urls: {
+        node: metadataUrlFor(nodeUrl),
+        rust: metadataUrlFor(rustUrl),
+      },
+    },
   ];
 
   if (userToken) {
@@ -248,7 +342,14 @@ function buildCases({ userToken, writeToken, adminToken, writeEnabled, runId, pu
       { name: "authed-batch", type: "post", message: [initMsg, toolsList(23)], token: userToken },
     );
     if (adminToken) {
-      cases.push({ name: "admin-precedence", type: "post", message: toolsList(24), token: userToken });
+      // Prove admin sees the operator surface while OAuth stays on the public set
+      // even when MCP_ADMIN_TOKEN is configured on the service.
+      cases.push({
+        name: "admin-precedence",
+        type: "admin-precedence",
+        userToken,
+        adminToken,
+      });
     }
   }
 
@@ -256,11 +357,15 @@ function buildCases({ userToken, writeToken, adminToken, writeEnabled, runId, pu
     cases.push({
       name: "authed-write-suggestion",
       type: "post",
-      message: toolCall(30, "suggest_opportunity", writeFixture),
       token: writeToken,
       sequential: true,
       hashBody: true,
       require: "write",
+      // Distinct fixture URLs under the same run_id so Node and Rust do not collide.
+      messages: {
+        node: toolCall(30, "suggest_opportunity", writeFixtureFor(runId, "node")),
+        rust: toolCall(30, "suggest_opportunity", writeFixtureFor(runId, "rust")),
+      },
     });
   }
 
@@ -290,8 +395,6 @@ export async function runShadow(env = process.env) {
     return 2;
   }
 
-  const publicMetadata =
-    env.MCP_PUBLIC_METADATA_URL || "https://startfund.ironvale.llc/.well-known/oauth-protected-resource";
   const runId = env.MCP_SHADOW_RUN_ID || randomUUID();
   const userToken = env.MCP_CONTRACT_TOKEN;
   const writeToken = env.MCP_CONTRACT_WRITE_TOKEN;
@@ -303,15 +406,24 @@ export async function runShadow(env = process.env) {
     return 2;
   }
 
-  const cases = buildCases({ userToken, writeToken, adminToken, writeEnabled, runId, publicMetadata });
   const failures = [];
   const allowed = [];
   const skipped = [];
   let mock;
+  let cases = [];
 
   try {
     const leftUrl = negative ? (mock = await startMismatchMock()).url : nodeUrl;
     const rightUrl = negative ? rustUrl || nodeUrl : rustUrl;
+    cases = buildCases({
+      userToken,
+      writeToken,
+      adminToken,
+      writeEnabled,
+      runId,
+      nodeUrl: leftUrl,
+      rustUrl: rightUrl,
+    });
 
     if (!writeEnabled) skipped.push("authed-write-suggestion (set MCP_SHADOW_WRITE=1 and MCP_CONTRACT_WRITE_TOKEN)");
     if (!userToken) skipped.push("authenticated user matrix (set MCP_CONTRACT_TOKEN)");
@@ -320,6 +432,8 @@ export async function runShadow(env = process.env) {
     console.log(`run_id=${runId}`);
     console.log(`write=${writeEnabled ? "on" : "off"}`);
     console.log(`accept=${ACCEPT}`);
+    console.log(`public_metadata_node=${metadataUrlFor(leftUrl)}`);
+    console.log(`public_metadata_rust=${metadataUrlFor(rightUrl)}`);
 
     for (const testCase of cases) {
       if (testCase.require === "write" && !writeEnabled) continue;
