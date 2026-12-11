@@ -16,7 +16,7 @@ export default async function Login({searchParams}:{searchParams:Promise<{next?:
  if(await readAccount(await headers()))redirect(next);
  const inviteOnly=registrationMode()==="invite";
  return <div className="auth-shell">
-  <header className="auth-nav"><Link href="/" className="brand"><BrandMark size={30}/> Startfund</Link><Link className="auth-access" href="/#waitlist">Request access</Link></header>
+  <header className="auth-nav"><Link href="/" className="brand"><BrandMark size={30}/> Startfund</Link><Link className="auth-access" href="/">Home</Link></header>
   <main className="auth-main">
    <section className="auth-intro">
     <p className="eyebrow"><span className="live"/> STARTFUND</p>

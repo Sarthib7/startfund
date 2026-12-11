@@ -17,6 +17,13 @@ delete process.env.REGISTRATION_MODE;
 
 const successMarkup=renderToStaticMarkup(createElement(LoginSuccess));
 const css=readFileSync(new URL("../app/style.css",import.meta.url),"utf8");
+const loginPage=readFileSync(new URL("../app/login/page.tsx",import.meta.url),"utf8");
+
+test("the login nav no longer asks visitors to request access",()=>{
+ assert.equal(loginPage.includes("Request access"),false,"login must drop Request access");
+ assert.equal(loginPage.includes("PRIVATE BETA"),false,"login must not say PRIVATE BETA");
+ assert.equal(loginPage.includes("/#waitlist"),false,"login must not send people to a waitlist CTA");
+});
 
 test("the success panel confirms in place and never links away",()=>{
  assert.equal(successMarkup.includes('href="/#waitlist"'),false,"no waitlist link in the success state");
