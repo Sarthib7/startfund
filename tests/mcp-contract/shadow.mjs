@@ -228,16 +228,10 @@ async function comparePair(leftBase, rightBase, testCase) {
   return attempt;
 }
 
-async function startMismatchMock() {
+async function startLocalMock(body) {
   const server = createServer((_req, res) => {
     res.writeHead(200, { "content-type": "application/json" });
-    res.end(
-      JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        result: { isError: true, content: [{ type: "text", text: "mismatch-mock" }] },
-      }),
-    );
+    res.end(JSON.stringify(body));
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address();
@@ -245,6 +239,22 @@ async function startMismatchMock() {
     url: `http://127.0.0.1:${port}/mcp`,
     close: () => new Promise((resolve) => server.close(resolve)),
   };
+}
+
+function startMismatchMock() {
+  return startLocalMock({
+    jsonrpc: "2.0",
+    id: 1,
+    result: { isError: true, content: [{ type: "text", text: "mismatch-mock" }] },
+  });
+}
+
+function startOkMock() {
+  return startLocalMock({
+    jsonrpc: "2.0",
+    id: 1,
+    result: { ok: true, tools: [] },
+  });
 }
 
 function metadataUrlFor(base) {
@@ -409,12 +419,30 @@ export async function runShadow(env = process.env) {
   const failures = [];
   const allowed = [];
   const skipped = [];
+  /** @type {{ url: string, close: () => Promise<void> } | undefined} */
   let mock;
+  /** @type {{ url: string, close: () => Promise<void> } | undefined} */
+  let peerMock;
   let cases = [];
 
   try {
-    const leftUrl = negative ? (mock = await startMismatchMock()).url : nodeUrl;
-    const rightUrl = negative ? rustUrl || nodeUrl : rustUrl;
+    let leftUrl;
+    let rightUrl;
+    if (negative) {
+      mock = await startMismatchMock();
+      leftUrl = mock.url;
+      // Prefer a configured peer; otherwise spin an OK mock so metadataUrlFor
+      // and the negative control stay self-contained with no MCP_SHADOW_*_URL.
+      if (rustUrl || nodeUrl) {
+        rightUrl = rustUrl || nodeUrl;
+      } else {
+        peerMock = await startOkMock();
+        rightUrl = peerMock.url;
+      }
+    } else {
+      leftUrl = nodeUrl;
+      rightUrl = rustUrl;
+    }
     cases = buildCases({
       userToken,
       writeToken,
@@ -457,6 +485,7 @@ export async function runShadow(env = process.env) {
     }
   } finally {
     if (mock) await mock.close();
+    if (peerMock) await peerMock.close();
   }
 
   if (skipped.length) {

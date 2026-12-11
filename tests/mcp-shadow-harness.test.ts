@@ -19,11 +19,16 @@ async function listen(handler: (req: import("node:http").IncomingMessage, res: i
  };
 }
 
-function runShadow(env: Record<string, string>) {
+function runShadow(env: Record<string, string | undefined>) {
  return new Promise<{ code: number | null; out: string }>((resolve, reject) => {
+  const childEnv: NodeJS.ProcessEnv = { ...process.env };
+  for (const [key, value] of Object.entries(env)) {
+   if (value === undefined) delete childEnv[key];
+   else childEnv[key] = value;
+  }
   const child = spawn(process.execPath, [shadow], {
    cwd: root,
-   env: { ...process.env, ...env },
+   env: childEnv,
    stdio: ["ignore", "pipe", "pipe"],
   });
   let out = "";
@@ -64,6 +69,17 @@ test("negative control fails when the left endpoint returns a mismatched body", 
   await node.close();
   await rust.close();
  }
+});
+
+test("negative control is self-contained with no MCP_SHADOW_*_URL env set", async () => {
+ const { code, out } = await runShadow({
+  MCP_SHADOW_NEGATIVE: "1",
+  MCP_SHADOW_NODE_URL: undefined,
+  MCP_SHADOW_RUST_URL: undefined,
+ });
+ assert.equal(code, 0, out);
+ assert.match(out, /negative control failed as expected/);
+ assert.doesNotMatch(out, /ERR_INVALID_URL|Invalid URL/);
 });
 
 test("matching local endpoints pass the unauthenticated matrix", async () => {
