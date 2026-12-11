@@ -1,67 +1,29 @@
-// Shadow comparison for the Node and Rust MCP services. Runs the frozen golden
-// corpus against both endpoints and reports field-level differences.
+// Shadow comparison for the Node and Rust MCP services.
 // Usage:
 //   MCP_SHADOW_NODE_URL=https://mcp-production-e2dfd411.up.railway.app/mcp \
 //   MCP_SHADOW_RUST_URL=https://mcp-rust-production.up.railway.app/mcp \
 //   node tests/mcp-contract/shadow.mjs
+//
+// Authenticated matrix (optional env):
+//   MCP_CONTRACT_TOKEN           dedicated non-write Free OAuth token
+//   MCP_CONTRACT_WRITE_TOKEN      dedicated write-account OAuth token
+//   MCP_CUTOVER_WRITE_TOKEN       reserved for post-cutover smoke (not used here)
+//   MCP_CONTRACT_ADMIN_TOKEN      operator bearer (same value as MCP_ADMIN_TOKEN)
+//   MCP_SHADOW_WRITE=1            required to run the successful write case
+//   MCP_SHADOW_RUN_ID             optional; generated when missing
+//   MCP_SHADOW_NEGATIVE=1         run the local mismatch mock (must fail)
+//   MCP_PUBLIC_METADATA_URL       gated public metadata URL (default production)
 
-const nodeUrl = process.env.MCP_SHADOW_NODE_URL;
-const rustUrl = process.env.MCP_SHADOW_RUST_URL;
-if (!nodeUrl || !rustUrl) {
-  console.error("MCP_SHADOW_NODE_URL and MCP_SHADOW_RUST_URL are required");
-  process.exit(2);
-}
+import { createHash, randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { pathToFileURL } from "node:url";
 
-const initMsg = {
-  jsonrpc: "2.0",
-  id: 1,
-  method: "initialize",
-  params: {
-    protocolVersion: "2025-11-25",
-    capabilities: {},
-    clientInfo: { name: "contract", version: "0" },
-  },
-};
+export const ACCEPT = "application/json, text/event-stream";
 
-const cases = [
-  { name: "unauth-initialize", type: "post", message: initMsg },
-  { name: "unauth-tools-list", type: "post", message: { jsonrpc: "2.0", id: 2, method: "tools/list" } },
-  {
-    name: "garbage-token",
-    type: "post",
-    message: { jsonrpc: "2.0", id: 3, method: "tools/list" },
-    token: "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.fake",
-  },
-  { name: "evil-origin", type: "post", message: initMsg, headers: { origin: "https://evil.example" } },
-  { name: "protected-resource-metadata", type: "get", path: "/.well-known/oauth-protected-resource" },
-  {
-    name: "batch-unauth",
-    type: "post",
-    message: [initMsg, { jsonrpc: "2.0", id: 9, method: "tools/list" }],
-  },
-];
-
-if (process.env.MCP_CONTRACT_TOKEN) {
-  cases.push(
-    { name: "authed-initialize", type: "post", message: initMsg, token: process.env.MCP_CONTRACT_TOKEN },
-    { name: "authed-tools-list", type: "post", message: { jsonrpc: "2.0", id: 10, method: "tools/list" }, token: process.env.MCP_CONTRACT_TOKEN },
-  );
-}
-if (process.env.MCP_CONTRACT_ADMIN_TOKEN) {
-  cases.push({ name: "admin-tools-list", type: "post", message: { jsonrpc: "2.0", id: 11, method: "tools/list" }, token: process.env.MCP_CONTRACT_ADMIN_TOKEN });
-}
-
-// Version negotiation is implementation metadata. Tool schemas are not volatile:
-// both services are live at the same time and must expose the same tool surface.
 const VOLATILE = new Set(["protocolVersion", "version"]);
+export const ALLOWED_DIFF_PATHS = new Set(["$.body.dpop_signing_alg_values_supported"]);
 
-// The production app-layer protected-resource endpoint emits DPoP algorithms.
-// The direct Node upstream does not. Rust serves the production-pinned field so
-// the standalone golden harness matches the app-domain contract. This is the
-// only structural allowance; every other field must match exactly.
-const ALLOWED_DIFF_PATHS = new Set(["$.body.dpop_signing_alg_values_supported"]);
-
-function stable(value, path = "") {
+export function stable(value, path = "") {
   if (Array.isArray(value)) return value.map((item, index) => stable(item, `${path}[${index}]`));
   if (value && typeof value === "object") {
     const out = {};
@@ -74,8 +36,53 @@ function stable(value, path = "") {
   return value;
 }
 
+export function hashValue(value) {
+  return createHash("sha256").update(JSON.stringify(stable(value))).digest("hex").slice(0, 16);
+}
+
+export function diffValues(left, right, path, output) {
+  if (Array.isArray(left) && Array.isArray(right)) {
+    if (left.length !== right.length) {
+      output.push({ path: `${path}.length`, node: left.length, rust: right.length });
+      return;
+    }
+    for (let index = 0; index < left.length; index += 1) {
+      diffValues(left[index], right[index], `${path}[${index}]`, output);
+    }
+    return;
+  }
+  if (
+    left &&
+    right &&
+    typeof left === "object" &&
+    typeof right === "object" &&
+    !Array.isArray(left) &&
+    !Array.isArray(right)
+  ) {
+    for (const key of new Set([...Object.keys(left), ...Object.keys(right)].sort())) {
+      diffValues(left[key], right[key], `${path}.${key}`, output);
+    }
+    return;
+  }
+  if (!Object.is(left, right)) output.push({ path, node: left, rust: right });
+}
+
+function redactForCompare(result, { hashBody } = {}) {
+  if (!hashBody) return result;
+  return {
+    status: result.status,
+    headers: result.headers,
+    error: result.error,
+    bodyHash: result.body === undefined ? undefined : hashValue(result.body),
+  };
+}
+
 async function post(base, message, { token, headers: extra = {} } = {}) {
-  const headers = { "content-type": "application/json", ...extra };
+  const headers = {
+    "content-type": "application/json",
+    accept: ACCEPT,
+    ...extra,
+  };
   if (token) headers.authorization = `Bearer ${token}`;
   try {
     const response = await fetch(base, {
@@ -89,9 +96,10 @@ async function post(base, message, { token, headers: extra = {} } = {}) {
   }
 }
 
-async function get(base, path) {
+async function get(urlOrBase, path) {
   try {
-    const response = await fetch(`${new URL(base).origin}${path}`, { redirect: "manual" });
+    const target = path ? `${new URL(urlOrBase).origin}${path}` : urlOrBase;
+    const response = await fetch(target, { redirect: "manual" });
     return captureResponse(response);
   } catch (error) {
     return { error: String(error?.message ?? error) };
@@ -101,7 +109,11 @@ async function get(base, path) {
 async function captureResponse(response) {
   const text = await response.text();
   let body;
-  try { body = JSON.parse(text); } catch { body = text; }
+  try {
+    body = JSON.parse(text);
+  } catch {
+    body = text;
+  }
   const headers = {};
   for (const name of ["www-authenticate", "content-type"]) {
     const value = response.headers.get(name);
@@ -111,49 +123,265 @@ async function captureResponse(response) {
 }
 
 function capture(base, testCase) {
-  return testCase.type === "get"
-    ? get(base, testCase.path)
-    : post(base, testCase.message, testCase);
+  if (testCase.type === "public-get") return get(testCase.path);
+  if (testCase.type === "get") return get(base, testCase.path);
+  return post(base, testCase.message, testCase);
 }
 
-function diffValues(left, right, path, output) {
-  if (Array.isArray(left) && Array.isArray(right)) {
-    if (left.length !== right.length) {
-      output.push({ path: `${path}.length`, node: left.length, rust: right.length });
-      return;
+async function comparePair(leftBase, rightBase, testCase) {
+  const runOnce = async () => {
+    const [nodeResult, rustResult] = testCase.sequential
+      ? [await capture(leftBase, testCase), await capture(rightBase, testCase)]
+      : await Promise.all([capture(leftBase, testCase), capture(rightBase, testCase)]);
+    const left = redactForCompare(nodeResult, testCase);
+    const right = redactForCompare(rustResult, testCase);
+    const differences = [];
+    diffValues(stable(left), stable(right), "$", differences);
+    return { differences, left, right };
+  };
+
+  let attempt = await runOnce();
+  if (testCase.retry) {
+    for (let i = 0; i < 2 && attempt.differences.filter((d) => !ALLOWED_DIFF_PATHS.has(d.path)).length; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      attempt = await runOnce();
     }
-    for (let index = 0; index < left.length; index += 1) diffValues(left[index], right[index], `${path}[${index}]`, output);
-    return;
   }
-  if (left && right && typeof left === "object" && typeof right === "object" && !Array.isArray(left) && !Array.isArray(right)) {
-    for (const key of new Set([...Object.keys(left), ...Object.keys(right)].sort())) {
-      diffValues(left[key], right[key], `${path}.${key}`, output);
+  return attempt;
+}
+
+async function startMismatchMock() {
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        result: { isError: true, content: [{ type: "text", text: "mismatch-mock" }] },
+      }),
+    );
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  return {
+    url: `http://127.0.0.1:${port}/mcp`,
+    close: () => new Promise((resolve) => server.close(resolve)),
+  };
+}
+
+function buildCases({ userToken, writeToken, adminToken, writeEnabled, runId, publicMetadata }) {
+  const initMsg = {
+    jsonrpc: "2.0",
+    id: 1,
+    method: "initialize",
+    params: {
+      protocolVersion: "2025-11-25",
+      capabilities: {},
+      clientInfo: { name: "contract", version: "0" },
+    },
+  };
+  const toolsList = (id) => ({ jsonrpc: "2.0", id, method: "tools/list" });
+  const toolCall = (id, name, args = {}) => ({
+    jsonrpc: "2.0",
+    id,
+    method: "tools/call",
+    params: { name, arguments: args },
+  });
+  const writeFixture = {
+    type: "Other",
+    name: `MCP shadow test ${runId}`,
+    url: `https://example.com/mcp-shadow/${runId}`,
+    region: "Global",
+    deadline: "",
+    amount: null,
+    currency: "USD",
+    description: "Automated MCP cutover parity fixture. Reject after comparison.",
+    email: "",
+  };
+
+  /** @type {Array<Record<string, unknown>>} */
+  const cases = [
+    { name: "unauth-initialize", type: "post", message: initMsg },
+    { name: "unauth-tools-list", type: "post", message: toolsList(2) },
+    {
+      name: "garbage-token",
+      type: "post",
+      message: toolsList(3),
+      token: "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.fake",
+    },
+    { name: "evil-origin", type: "post", message: initMsg, headers: { origin: "https://evil.example" } },
+    { name: "protected-resource-metadata", type: "get", path: "/.well-known/oauth-protected-resource" },
+    { name: "batch-unauth", type: "post", message: [initMsg, toolsList(9)] },
+    { name: "public-protected-resource-metadata", type: "public-get", path: publicMetadata },
+  ];
+
+  if (userToken) {
+    cases.push(
+      { name: "authed-initialize", type: "post", message: initMsg, token: userToken },
+      { name: "authed-tools-list", type: "post", message: toolsList(10), token: userToken },
+      {
+        name: "authed-account-state",
+        type: "post",
+        message: toolCall(20, "get_account_state"),
+        token: userToken,
+        retry: true,
+        hashBody: true,
+      },
+      {
+        name: "user-cannot-see-admin",
+        type: "post",
+        message: toolCall(21, "admin_list_applications"),
+        token: userToken,
+      },
+      {
+        name: "free-write-denied",
+        type: "post",
+        message: toolCall(22, "update_delivery_preferences", {
+          weeklyDigest: false,
+          alertFrequency: "off",
+          topics: [],
+          regions: [],
+        }),
+        token: userToken,
+        hashBody: true,
+      },
+      { name: "authed-batch", type: "post", message: [initMsg, toolsList(23)], token: userToken },
+    );
+    if (adminToken) {
+      cases.push({ name: "admin-precedence", type: "post", message: toolsList(24), token: userToken });
     }
-    return;
   }
-  if (!Object.is(left, right)) output.push({ path, node: left, rust: right });
+
+  if (writeToken && writeEnabled) {
+    cases.push({
+      name: "authed-write-suggestion",
+      type: "post",
+      message: toolCall(30, "suggest_opportunity", writeFixture),
+      token: writeToken,
+      sequential: true,
+      hashBody: true,
+      require: "write",
+    });
+  }
+
+  if (adminToken) {
+    cases.push(
+      { name: "admin-tools-list", type: "post", message: toolsList(11), token: adminToken },
+      {
+        name: "admin-read",
+        type: "post",
+        message: toolCall(31, "admin_list_applications"),
+        token: adminToken,
+        retry: true,
+        hashBody: true,
+      },
+    );
+  }
+
+  return cases;
 }
 
-const failures = [];
-const allowed = [];
-for (const testCase of cases) {
-  const [nodeResult, rustResult] = await Promise.all([capture(nodeUrl, testCase), capture(rustUrl, testCase)]);
-  const differences = [];
-  diffValues(stable(nodeResult), stable(rustResult), "$", differences);
-  const unexpected = differences.filter((difference) => !ALLOWED_DIFF_PATHS.has(difference.path));
-  const expected = differences.filter((difference) => ALLOWED_DIFF_PATHS.has(difference.path));
-  allowed.push(...expected.map((difference) => ({ case: testCase.name, ...difference })));
-  if (unexpected.length) failures.push({ case: testCase.name, differences: unexpected });
-  console.log(`${unexpected.length ? "✖" : "✔"} ${testCase.name}${expected.length ? ` (${expected.length} documented difference)` : ""}`);
+export async function runShadow(env = process.env) {
+  const nodeUrl = env.MCP_SHADOW_NODE_URL;
+  const rustUrl = env.MCP_SHADOW_RUST_URL;
+  const negative = env.MCP_SHADOW_NEGATIVE === "1";
+  if (!negative && (!nodeUrl || !rustUrl)) {
+    console.error("MCP_SHADOW_NODE_URL and MCP_SHADOW_RUST_URL are required");
+    return 2;
+  }
+
+  const publicMetadata =
+    env.MCP_PUBLIC_METADATA_URL || "https://startfund.ironvale.llc/.well-known/oauth-protected-resource";
+  const runId = env.MCP_SHADOW_RUN_ID || randomUUID();
+  const userToken = env.MCP_CONTRACT_TOKEN;
+  const writeToken = env.MCP_CONTRACT_WRITE_TOKEN;
+  const adminToken = env.MCP_CONTRACT_ADMIN_TOKEN;
+  const writeEnabled = env.MCP_SHADOW_WRITE === "1";
+
+  if (writeEnabled && !writeToken) {
+    console.error("MCP_SHADOW_WRITE=1 requires MCP_CONTRACT_WRITE_TOKEN");
+    return 2;
+  }
+
+  const cases = buildCases({ userToken, writeToken, adminToken, writeEnabled, runId, publicMetadata });
+  const failures = [];
+  const allowed = [];
+  const skipped = [];
+  let mock;
+
+  try {
+    const leftUrl = negative ? (mock = await startMismatchMock()).url : nodeUrl;
+    const rightUrl = negative ? rustUrl || nodeUrl : rustUrl;
+
+    if (!writeEnabled) skipped.push("authed-write-suggestion (set MCP_SHADOW_WRITE=1 and MCP_CONTRACT_WRITE_TOKEN)");
+    if (!userToken) skipped.push("authenticated user matrix (set MCP_CONTRACT_TOKEN)");
+    if (!adminToken) skipped.push("admin matrix (set MCP_CONTRACT_ADMIN_TOKEN)");
+
+    console.log(`run_id=${runId}`);
+    console.log(`write=${writeEnabled ? "on" : "off"}`);
+    console.log(`accept=${ACCEPT}`);
+
+    for (const testCase of cases) {
+      if (testCase.require === "write" && !writeEnabled) continue;
+      const { differences } = await comparePair(leftUrl, rightUrl, testCase);
+      const unexpected = differences.filter((difference) => !ALLOWED_DIFF_PATHS.has(difference.path));
+      const expected = differences.filter((difference) => ALLOWED_DIFF_PATHS.has(difference.path));
+      allowed.push(...expected.map((difference) => ({ case: testCase.name, path: difference.path })));
+      if (unexpected.length) {
+        failures.push({
+          case: testCase.name,
+          differences: unexpected.map((difference) => ({
+            path: difference.path,
+            node: typeof difference.node === "string" ? difference.node.slice(0, 80) : difference.node,
+            rust: typeof difference.rust === "string" ? difference.rust.slice(0, 80) : difference.rust,
+          })),
+        });
+      }
+      console.log(
+        `${unexpected.length ? "✖" : "✔"} ${testCase.name}${expected.length ? ` (${expected.length} documented difference)` : ""}`,
+      );
+    }
+  } finally {
+    if (mock) await mock.close();
+  }
+
+  if (skipped.length) {
+    console.log("\nSkipped:");
+    for (const item of skipped) console.log(`- ${item}`);
+  }
+
+  if (allowed.length) {
+    console.log("\nDocumented differences:");
+    console.log(JSON.stringify(allowed, null, 2));
+  }
+
+  if (negative) {
+    if (!failures.length) {
+      console.error("\nNegative control expected mismatches but found none");
+      return 1;
+    }
+    console.log(`\nnegative control failed as expected: ${failures.length} mismatched case(s)`);
+    return 0;
+  }
+
+  if (failures.length) {
+    console.error("\nShadow differences:");
+    console.error(JSON.stringify(failures, null, 2));
+    return 1;
+  }
+
+  const authReady = Boolean(userToken && adminToken && writeEnabled && writeToken);
+  console.log(
+    `\nshadow comparison green: ${cases.length} cases, ${allowed.length} documented difference` +
+      `${authReady ? ", authenticated write gate armed" : ", authenticated write gate incomplete"}`,
+  );
+  if (writeEnabled) {
+    console.log(
+      `cleanup: reject pending suggestions whose url contains run_id=${runId} via admin review API (see docs/mcp-shadow-cleanup.md)`,
+    );
+  }
+  return 0;
 }
 
-if (allowed.length) {
-  console.log("\nDocumented differences:");
-  console.log(JSON.stringify(allowed, null, 2));
-}
-if (failures.length) {
-  console.error("\nShadow differences:");
-  console.error(JSON.stringify(failures, null, 2));
-  process.exit(1);
-}
-console.log(`\nshadow comparison green: ${cases.length} cases, ${allowed.length} documented difference`);
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (isMain) process.exit(await runShadow());
