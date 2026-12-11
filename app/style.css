@@ -235,14 +235,6 @@ footer{color:#6c7c71}
 .waitlist-section{display:grid;grid-template-columns:1fr minmax(360px,520px);gap:70px;align-items:center;padding-bottom:110px}
 .waitlist-section>div>p:not(.eyebrow){max-width:560px;color:#5f6b62;font-size:18px;line-height:1.55}
 .waitlist-card{padding:28px;border:1px solid #ddd8c9;border-radius:14px;background:#fffdf8;box-shadow:0 18px 50px rgb(39 51 43 / .08)}
-.waitlist-form{display:grid;gap:12px}
-.waitlist-form label{display:grid;gap:7px;color:#35443b;font-size:13px;font-weight:650}
-.waitlist-form input{min-height:52px;width:100%;border:1px solid #d4cebf;border-radius:8px;background:#fff;padding:0 13px;font-size:16px}
-.waitlist-form .waitlist-apply{display:flex;gap:9px;align-items:flex-start;color:#4a5a50;font-size:13px;font-weight:450;line-height:1.45;text-transform:none;letter-spacing:0}
-.waitlist-form .waitlist-apply input{width:16px;height:16px;min-height:0;flex:0 0 auto;margin:1px 0 0;accent-color:#10231b}
-.waitlist-form .waitlist-apply span{min-width:0}
-.waitlist-form .landing-button{width:100%;border:0}
-.waitlist-success{color:#245e43;margin:4px 0 0}.waitlist-error{color:#9c392f;margin:4px 0 0}
 .signin-note{margin:18px 0 0;color:#5f6b62}.signin-note a{font-weight:700}
 .landing-footer{width:min(1380px,calc(100% - 48px));margin:auto;display:flex;justify-content:space-between;gap:20px;padding:28px 0 40px;border-top:1px solid #d8d1c1;color:#68736b;font-size:13px}
 @media(max-width:900px){
