@@ -10,7 +10,7 @@ import { resolveRobots, resolveSitemap } from "next/dist/build/webpack/loaders/m
 import { GET as markdownRoute } from "../app/agent-markdown/route";
 import robots from "../app/robots";
 import sitemap from "../app/sitemap";
-import { homepageLinkHeaders } from "../next.config";
+import { contentSecurityPolicy, homepageLinkHeaders, htmlSecurityHeaders, securityHeaders } from "../next.config";
 import proxy, { config } from "../proxy";
 
 process.env.RADAR_DB_PATH=":memory:";
@@ -77,6 +77,29 @@ test("the homepage Link header is well formed and every target exists",async()=>
  const response=await markdownRoute();
  assert.equal(response.status,200);
  assert.match(response.headers.get("content-type")??"",/^text\/markdown/);
+});
+
+test("HTML routes configure standard security headers without unsafe-eval",()=>{
+ assert.equal(htmlSecurityHeaders.length,1);
+ const [rule]=htmlSecurityHeaders;
+ assert.match(rule.source,/api\//,"security headers must skip /api JSON routes");
+ assert.deepEqual(rule.headers,securityHeaders);
+
+ const byKey=Object.fromEntries(securityHeaders.map(header=>[header.key,header.value]));
+ assert.equal(byKey["Content-Security-Policy"],contentSecurityPolicy);
+ assert.equal(byKey["X-Frame-Options"],"DENY");
+ assert.equal(byKey["X-Content-Type-Options"],"nosniff");
+ assert.equal(byKey["Referrer-Policy"],"strict-origin-when-cross-origin");
+ assert.equal(byKey["Permissions-Policy"],"camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=(), browsing-topics=()");
+
+ assert.match(contentSecurityPolicy,/frame-ancestors 'none'/);
+ assert.match(contentSecurityPolicy,/fonts\.googleapis\.com/);
+ assert.match(contentSecurityPolicy,/fonts\.gstatic\.com/);
+ assert.doesNotMatch(contentSecurityPolicy,/unsafe-eval/);
+ assert.doesNotMatch(contentSecurityPolicy,/form-action/,
+  "CSP must not set form-action; OAuth consent 303s to external redirect_uris");
+ assert.ok(homepageLinkHeaders.every(entry=>!entry.headers.some(header=>header.key==="Content-Security-Policy")),
+  "homepage Link rule must stay separate from CSP");
 });
 
 test("the landing page negotiates markdown without changing the HTML path",async()=>{
