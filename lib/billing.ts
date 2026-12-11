@@ -82,24 +82,27 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
     });
     if(action==="restore"){
      if(mode!=="test")return json({error:"This subscription can’t be restored."},401);
-     const proof=typeof input?.key==="string"?{key:input.key.trim()}:{visitor:await legacyOwnerVisitor(request)};
-     const customer=await restorableTestCustomer(id,proof);
-     const rejected=()=>json({error:"This key can’t restore a billing account."},401);
-     if(!customer)return rejected();
-     const existing=(await billingAccount(mode,id))?.customer;
-     if(existing&&existing!==customer){
-      if(await hasBillingSubscription(mode,existing))return rejected();
-      const open=await stripe.checkout.sessions.list({customer:existing,status:"open",limit:100});
-      if(open.has_more||open.data.some(session=>session.client_reference_id!==id))return rejected();
-      const subscribed=async ()=>{
-       const subscriptions=await stripe.subscriptions.list({customer:existing,status:"all",limit:1});
-       return subscriptions.data.length>0||subscriptions.has_more;
-      };
-      if(await subscribed())return rejected();
-      for(const session of open.data)await stripe.checkout.sessions.expire(session.id);
-      if(open.data.length&&await subscribed())return rejected();
-     }
-     return await restoreTestSubscription(id,customer)?json({ok:true}):rejected();
+     return await withUsage(request,"checkout","billing_restore",async identity=>{
+      if(identity.accountId!==id)return invalid();
+      const proof=typeof input?.key==="string"?{key:input.key.trim()}:{visitor:await legacyOwnerVisitor(request)};
+      const customer=await restorableTestCustomer(id,proof);
+      const rejected=()=>json({error:"This key can’t restore a billing account."},401);
+      if(!customer)return rejected();
+      const existing=(await billingAccount(mode,id))?.customer;
+      if(existing&&existing!==customer){
+       if(await hasBillingSubscription(mode,existing))return rejected();
+       const open=await stripe.checkout.sessions.list({customer:existing,status:"open",limit:100});
+       if(open.has_more||open.data.some(session=>session.client_reference_id!==id))return rejected();
+       const subscribed=async ()=>{
+        const subscriptions=await stripe.subscriptions.list({customer:existing,status:"all",limit:1});
+        return subscriptions.data.length>0||subscriptions.has_more;
+       };
+       if(await subscribed())return rejected();
+       for(const session of open.data)await stripe.checkout.sessions.expire(session.id);
+       if(open.data.length&&await subscribed())return rejected();
+      }
+      return await restoreTestSubscription(id,customer)?json({ok:true}):rejected();
+     });
     }
     const account=await billingAccount(mode,id);
     if(!account)return json({error:"No billing account found."},404);

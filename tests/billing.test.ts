@@ -154,6 +154,8 @@ test("signed accounts own Checkout, plan changes, recovery across browsers, and 
  assert.equal(api?.actor,owner.actor);
  assert.equal(api?.plan,"Pro");
  assert.equal(api?.accountId,undefined);
+ let clock=Date.now()+60_000;
+ t.mock.method(Date,"now",()=>clock);
  assert.equal((await call("restore",other.cookie,{key})).status,401);
 
  const sub={id:"sub_mock",customer:"cus_mock"};
@@ -176,8 +178,7 @@ test("signed accounts own Checkout, plan changes, recovery across browsers, and 
  const [count]=await (await db()).all("SELECT count(*) AS n FROM billing_events_v2 WHERE stripe_mode='test'");
  assert.equal(Number(count.n),5);
 
- const checkoutTime=Date.now()+60_000;
- t.mock.method(Date,"now",()=>checkoutTime);
+ clock+=60_000;
  unitAmount=1900;
  latestSession={id:"cs_mock",status:"complete",url:null};
  assert.equal((await call("checkout",second.cookie,{plan:"Premium"})).status,200);
@@ -261,21 +262,27 @@ test("legacy visitor data migrates as test-only and a legacy key can attach it o
   }},
  } as unknown as Stripe;
  const handlers=billingHandlers(config,stripe), liveHandlers=billingHandlers(live,{} as Stripe);
+ let now=Date.UTC(2032,1,1,12);
+ t.mock.method(Date,"now",()=>now);
+ const restore=(cookie:string|undefined,body:object={})=>{
+  now+=60_000;
+  return handlers.browser(request("restore",cookie,body),"restore");
+ };
  assert.equal((await handlers.browser(request("restore",undefined,{key}),"restore")).status,401);
  assert.equal((await liveHandlers.browser(request("restore",first.cookie,{key}),"restore")).status,401);
  await rememberBillingCustomer("test",first.id,"cus_abandoned");
  assert.equal((await (await handlers.status(browser(first.cookie))).json()).legacyRestore,true);
- assert.equal((await handlers.browser(request("restore",first.cookie,{key}),"restore")).status,401);
+ assert.equal((await restore(first.cookie,{key})).status,401);
  assert.deepEqual(expired,[]);
  assert.equal((await billingAccount("test",first.id))?.customer,"cus_abandoned");
  alreadySubscribed=false;
- const recovery=await handlers.browser(request("restore",first.cookie,{key}),"restore");
+ const recovery=await restore(first.cookie,{key});
  assert.equal(recovery.status,200);
  assert.deepEqual(expired,["cs_abandoned"]);
  assert.equal((await billingAccount("test",first.id))?.customer,customer);
  assert.equal(recovery.headers.has("set-cookie"),false);
- assert.equal((await handlers.browser(request("restore",first.cookie,{key}),"restore")).status,200);
- assert.equal((await handlers.browser(request("restore",other.cookie,{key}),"restore")).status,401);
+ assert.equal((await restore(first.cookie,{key})).status,200);
+ assert.equal((await restore(other.cookie,{key})).status,401);
  assert.equal((await billingAccount("test",first.id))?.plan,"Pro");
  assert.equal((await usageIdentity(bearer(key)))?.actor,"account:"+first.id);
  const original=await usageIdentity(browser());
@@ -284,8 +291,8 @@ test("legacy visitor data migrates as test-only and a legacy key can attach it o
  await store.run("INSERT INTO billing_customers VALUES (?,?,NULL)",original.actor.slice("visitor:".length),"cus_original");
  await store.run("INSERT INTO billing_events VALUES (?,?,?,?,?)","evt_original",100,"cus_original","sub_original","past_due");
  await store.batch(billingSchema.map(sql=>({sql})));
- assert.equal((await handlers.browser(request("restore",other.cookie),"restore")).status,401);
- assert.equal((await handlers.browser(request("restore",other.cookie+"; "+legacyCookie),"restore")).status,200);
+ assert.equal((await restore(other.cookie)).status,401);
+ assert.equal((await restore(other.cookie+"; "+legacyCookie)).status,200);
  assert.deepEqual(await billingAccount("test",other.id),{customer:"cus_original",plan:"Free",issued:false});
  process.env.STRIPE_SECRET_KEY=live.secretKey;
  assert.equal(await usageIdentity(bearer(key)),null);
@@ -363,4 +370,23 @@ test("Haiku analyses debit only successful Free runs and Premium alone gets deli
  assert.equal((await analysisBalance(paid.id,"Premium",april)).remaining,1);
  assert.deepEqual(await analysisBalance(paid.id,"Pro",may),{plan:"Pro",remaining:10,limit:10,inviteRemaining:0,resetAt:"2030-06-01T00:00:00.000Z"});
  assert.equal((await analysisBalance(credit.id,"Free",may)).remaining,0);
+});
+
+test("rapid restore attempts share the checkout burst and return 429",async t=>{
+ t.after(configure());
+ const account=await session("restore-burst@example.test");
+ const handlers=billingHandlers(config,{
+  checkout:{sessions:{async list(){return {data:[],has_more:false};}}},
+  subscriptions:{async list(){return {data:[],has_more:false};}},
+ } as unknown as Stripe);
+ let now=Date.UTC(2031,5,15,12);
+ t.mock.method(Date,"now",()=>now);
+ const call=()=>handlers.browser(request("restore",account.cookie,{key:"sf_pro_"+"c".repeat(43)}),"restore");
+ for(let i=0;i<3;i++)assert.equal((await call()).status,401);
+ const blocked=await call();
+ assert.equal(blocked.status,429);
+ assert.equal(blocked.headers.get("Retry-After"),"60");
+ assert.match((await blocked.json()).error,/Too many requests at once/);
+ now+=60_000;
+ assert.equal((await call()).status,401);
 });

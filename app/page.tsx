@@ -10,7 +10,7 @@ import { remoteInstallConfig } from "./.well-known/_lib/skill";
 const productCards=[
  {title:"Source-backed discovery",body:"Scan grants, tenders, investors, corporate programs, and open-source funding paths. Every match keeps a link back to its source."},
  {title:"Fit-ranked shortlists",body:"Enter the company profile once. Startfund ranks deadlines, regions, prerequisites, and funding type before you spend time applying."},
- {title:"Agent-ready monitoring",body:"Track opportunity changes through the API and MCP feed. Weekly digests keep the shortlist current without another manual search."},
+ {title:"Agent-ready monitoring",body:"Track opportunity changes through the API and MCP feed. Premium weekly digests keep the shortlist current without another manual search."},
 ];
 const lanes=["Grants","Tenders","Investors","Open-source funding","Startup credits"];
 // Readable in the page, copied as the compact form handlers expect.
