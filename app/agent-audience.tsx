@@ -10,7 +10,6 @@ export function AgentAudience({ human, agent }: { human: ReactNode; agent: React
  const [audience, setAudience] = useState<Audience>("human");
  return <>
   <div className="agent-access-head">
-   <h2 id="agent-access-title">Use Startfund from your agent.</h2>
    <div className="agent-audience" role="group" aria-label="Choose the audience view">
     {audiences.map(([value, label]) => <button key={value} type="button" aria-pressed={audience === value} onClick={() => setAudience(value)}>{label}</button>)}
    </div>
