@@ -22,8 +22,8 @@ export function LoginSuccess(){
  </section>;
 }
 
-export function LoginForm({next,inviteOnly}:{next:string;inviteOnly:boolean}){
- const [email,setEmail]=useState(""),[code,setCode]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[sent,setSent]=useState(false);
+export function LoginForm({next,inviteOnly,initialEmail=""}:{next:string;inviteOnly:boolean;initialEmail?:string}){
+ const [email,setEmail]=useState(initialEmail),[code,setCode]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[sent,setSent]=useState(false),[codeOpen,setCodeOpen]=useState(false);
  async function submit(event:FormEvent){
   event.preventDefault();setBusy(true);setError("");
   try{
@@ -35,10 +35,13 @@ export function LoginForm({next,inviteOnly}:{next:string;inviteOnly:boolean}){
   finally{setBusy(false);}
  }
  if(sent)return <LoginSuccess/>;
+ const showCode=inviteOnly||codeOpen;
  return <>
   <form className="login-form setup" onSubmit={submit}>
    <label>Email<input type="email" value={email} onChange={event=>setEmail(event.target.value)} autoComplete="email" maxLength={254} required/></label>
-   <label>Invite code (if you have one)<input type="text" value={code} onChange={event=>setCode(formatInviteCode(event.target.value))} autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX" maxLength={19}/></label>
+   {showCode
+    ?<label>Invite code (if you have one)<input type="text" value={code} onChange={event=>setCode(formatInviteCode(event.target.value))} autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} placeholder="XXXX-XXXX-XXXX-XXXX" maxLength={19}/></label>
+    :<button type="button" className="login-code-toggle" onClick={()=>setCodeOpen(true)}>Have an invite code?</button>}
    <button className="primary" disabled={busy||!email.trim()}>{busy?"Sending…":"Email me a sign-in link"}</button>
    <p role="alert">{error}</p>
   </form>
