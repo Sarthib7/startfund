@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 const spec={name:"search_funding",description:"Search startup funding opportunities, evidence, and news/filing signals. Historical awards and filings are not open funding.",inputSchema:{
  type:"object",properties:{q:{type:"string",maxLength:120},source:{type:"string"},limit:{type:"integer",minimum:1,maximum:30}},additionalProperties:false
 }};
@@ -76,6 +77,30 @@ const visibleSpecs=config=>config?.admin?specs:publicSpecs;
 const version="2025-11-25";
 const supported=new Set([version,"2025-06-18","2025-03-26","2024-11-05"]);
 const objectValue=value=>typeof value==="object"&&value!==null&&!Array.isArray(value);
+const depthExceeded=bytes=>{
+ let depth=0,inString=false,escaped=false;
+ for(const byte of bytes){
+  if(inString){
+   if(escaped)escaped=false;
+   else if(byte===0x5c)escaped=true;
+   else if(byte===0x22)inString=false;
+   continue;
+  }
+  if(byte===0x22){inString=true;continue;}
+  if(byte===0x7b||byte===0x5b){
+   depth+=1;
+   if(depth>=128)return true;
+   continue;
+  }
+  if((byte===0x7d||byte===0x5d)&&depth>0)depth-=1;
+ }
+ return false;
+};
+export const parseJsonBytes=bytes=>{
+ if(!isUtf8(bytes)||depthExceeded(bytes))return {ok:false};
+ try{return {ok:true,value:JSON.parse(bytes.toString("utf8"))};}
+ catch{return {ok:false};}
+};
 const typeMatches=(value,type)=>{
  if(type==="string")return typeof value==="string";
  if(type==="number")return typeof value==="number"&&Number.isFinite(value);

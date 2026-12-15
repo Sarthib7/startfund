@@ -226,3 +226,36 @@ test("scripts/mcp.mjs serves initialize and tools/list over stdin and exits on s
  assert.equal(replies[0].result.serverInfo.name,"startfund");
  assert.deepEqual(replies[1].result.tools.map((tool:{name:string})=>tool.name),specs.map(tool=>tool.name),"the local stdio bridge exposes operator tools and leaves authorization upstream");
 });
+
+test("the stdio bridge rejects invalid UTF-8 and excessive nesting before parsing",async()=>{
+ const child=spawn(process.execPath,["scripts/mcp.mjs"],{cwd:root,env:{...process.env,STARTFUND_URL:unreachableUrl,STARTFUND_API_KEY:""}});
+ const lines:string[]=[];
+ createInterface({input:child.stdout}).on("line",line=>lines.push(line));
+ const stderr:string[]=[];
+ createInterface({input:child.stderr}).on("line",line=>stderr.push(line));
+ const closed=new Promise<number|null>((resolve,reject)=>{
+  child.on("error",reject);
+  child.on("close",resolve);
+ });
+ const invalidUtf8=Buffer.concat([
+  Buffer.from('{"jsonrpc":"2.0","id":1,"method":"ping","params":{"note":"'),
+  Buffer.from([0xff]),
+  Buffer.from('"}}'),
+ ]);
+ const deep=Buffer.from("[".repeat(128)+"]".repeat(128));
+ const ping=Buffer.from(JSON.stringify({jsonrpc:"2.0",id:3,method:"ping"}));
+ child.stdin.write(invalidUtf8);
+ child.stdin.write("\n");
+ child.stdin.write(deep);
+ child.stdin.write("\n");
+ child.stdin.write(ping.subarray(0,7));
+ child.stdin.write(ping.subarray(7));
+ child.stdin.end();
+ const code=await closed;
+ assert.equal(code,0,stderr.join("\n"));
+ const replies=lines.map(line=>JSON.parse(line));
+ assert.equal(replies.length,3);
+ assert.deepEqual(replies[0],{jsonrpc:"2.0",id:null,error:{code:-32700,message:"Invalid JSON"}});
+ assert.deepEqual(replies[1],{jsonrpc:"2.0",id:null,error:{code:-32700,message:"Invalid JSON"}});
+ assert.deepEqual(replies[2],{jsonrpc:"2.0",id:3,result:{}});
+});
