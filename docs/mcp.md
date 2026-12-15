@@ -42,7 +42,7 @@ They require the admin bearer from `MCP_ADMIN_TOKEN`, which the remote server fo
 
 ## Connect over stdio
 
-The stdio bridge is a local Node process. It reads one JSON-RPC message per line from stdin and writes one reply per line (`scripts/mcp.mjs:10-12`). It needs Node.js 24 or later (`package.json:6-8`) and an installed checkout (`npm ci`, then `npm test`, `npm run build`, `npm start` in `README.md:5-10`).
+The stdio bridge is a local Node process. It reads one JSON-RPC message per line from stdin and writes one reply per line (`scripts/mcp.mjs:12-30`). Before parsing, it requires valid UTF-8 and rejects object or array nesting at depth 128, the same boundary used by the HTTP transport (`scripts/mcp-protocol.mjs:80-103`). It needs Node.js 24 or later (`package.json:6-8`) and an installed checkout (`npm ci`, then `npm test`, `npm run build`, `npm start` in `README.md:5-10`).
 
 Two environment variables control it:
 
@@ -384,7 +384,7 @@ State plainly, because these gaps decide client compatibility:
 - No session state. Every `POST` is independent, and the server does not issue or read `Mcp-Session-Id`. There is no occurrence of that header in `mcp-server/` or `scripts/` (VERIFIED by search).
 - No methods beyond `initialize`, `ping`, `tools/list`, and `tools/call`. Resources, prompts, logging, and completions return `-32601` (`scripts/mcp-protocol.mjs:28-58`). VERIFIED locally with `resources/list`.
 - No CORS headers. Browser-based MCP clients cannot call this server directly. Responses do carry browser hardening headers: CSP `default-src 'none'; frame-ancestors 'none'; base-uri 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Strict-Transport-Security: max-age=63072000`, and a restrictive permissions policy (`mcp-server/server.mjs`, `crates/startfund-mcp/src/server.rs`).
-- No batch support in the stdio bridge. It handles one JSON-RPC object per line, so a batch array is answered with `-32600 Invalid request` (`scripts/mcp.mjs:10-12`, `scripts/mcp-protocol.mjs:24`). The HTTP adapter does support batches (`mcp-server/server.mjs:64-70`).
+- No batch support in the stdio bridge. It handles one JSON-RPC object per line, so a batch array is answered with `-32600 Invalid request` (`scripts/mcp.mjs:12-30`, `scripts/mcp-protocol.mjs`). The HTTP adapter does support batches (`mcp-server/server.mjs:64-70`).
 - No OAuth end-to-end proof. See [OAuth status](#oauth-status).
 - No shared-secret rotation or revocation beyond changing the environment variable and restarting.
 

@@ -1,8 +1,7 @@
-import { isUtf8 } from "node:buffer";
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
 import { ACCESS_TOKEN, createAuthGate, METADATA_PATH } from "./auth.mjs";
-import { respond, specs } from "./mcp-protocol.mjs";
+import { parseJsonBytes, respond, specs } from "./mcp-protocol.mjs";
 
 const upstream=process.env.STARTFUND_URL;
 const port=Number(process.env.PORT||process.env.MCP_PORT||8080);
@@ -66,25 +65,6 @@ const readBody=req=>new Promise((resolve,reject)=>{
  });
  req.on("error",reject);
 });
-const depthExceeded=bytes=>{
- let depth=0,inString=false,escaped=false;
- for(const byte of bytes){
-  if(inString){
-   if(escaped)escaped=false;
-   else if(byte===0x5c)escaped=true;
-   else if(byte===0x22)inString=false;
-   continue;
-  }
-  if(byte===0x22){inString=true;continue;}
-  if(byte===0x7b||byte===0x5b){
-   depth+=1;
-   if(depth>=128)return true;
-   continue;
-  }
-  if((byte===0x7d||byte===0x5d)&&depth>0)depth-=1;
- }
- return false;
-};
 const invalidJson=res=>send(res,400,{jsonrpc:"2.0",id:null,error:{code:-32700,message:"Invalid JSON"}});
 const handle=async(req,res)=>{
  const {pathname}=new URL(req.url??"/","http://localhost");
@@ -107,10 +87,9 @@ const handle=async(req,res)=>{
  let bytes;
  try{bytes=await readBody(req);}
  catch(e){return send(res,e.status??400,{error:e.message});}
- if(!isUtf8(bytes)||depthExceeded(bytes))return invalidJson(res);
- let message;
- try{message=JSON.parse(bytes.toString("utf8"));}
- catch{return invalidJson(res);}
+ const parsed=parseJsonBytes(bytes);
+ if(!parsed.ok)return invalidJson(res);
+ const message=parsed.value;
  if(Array.isArray(message)){
   const replies=[];
   for(const item of message)replies.push(await respond(item,config));
