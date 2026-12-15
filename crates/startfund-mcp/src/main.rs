@@ -350,6 +350,18 @@ mod tests {
                 "share_report",
                 serde_json::json!({"profile":valid_profile(),"requestId":"not-a-uuid"}),
             ),
+            (
+                "share_report",
+                serde_json::json!({"profile":valid_profile(),"requestId":"00000000-0000-0000-0000-000000000000"}),
+            ),
+            (
+                "share_report",
+                serde_json::json!({"profile":valid_profile(),"requestId":"123e4567-e89b-12d3-8456-426614174000"}),
+            ),
+            (
+                "share_report",
+                serde_json::json!({"profile":valid_profile(),"requestId":"123e4567-e89b-42d3-c456-426614174000"}),
+            ),
         ];
 
         for (index, (name, arguments)) in cases.into_iter().enumerate() {
@@ -367,6 +379,40 @@ mod tests {
             );
             assert!(!reply.to_string().contains("$gt"));
         }
+
+        for (id, params) in [
+            (390, serde_json::json!({"name":"not_a_tool","_meta":"bad"})),
+            (391, serde_json::json!({"_meta":"bad"})),
+            (
+                392,
+                serde_json::json!({"name":"not_a_tool","inputResponses":[]}),
+            ),
+            (
+                393,
+                serde_json::json!({"name":"not_a_tool","requestState":1}),
+            ),
+        ] {
+            let reply = post_mcp(
+                &client,
+                address,
+                &serde_json::json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":params}),
+            )
+            .await;
+            assert_eq!(
+                reply,
+                serde_json::json!({"jsonrpc":"2.0","id":id,"error":{"code":-32602,"message":"Invalid params"}})
+            );
+        }
+        let unknown = post_mcp(
+            &client,
+            address,
+            &serde_json::json!({"jsonrpc":"2.0","id":399,"method":"tools/call","params":{"name":"not_a_tool","_meta":{},"inputResponses":{},"requestState":"state"}}),
+        )
+        .await;
+        assert_eq!(
+            unknown,
+            serde_json::json!({"jsonrpc":"2.0","id":399,"error":{"code":-32602,"message":"Unknown tool"}})
+        );
 
         cancellation.cancel();
         server.await.unwrap();
@@ -389,7 +435,15 @@ mod tests {
             ),
             (
                 "share_report",
-                serde_json::json!({"profile":valid_profile(),"requestId":"00000000-0000-0000-0000-000000000000"}),
+                serde_json::json!({"profile":valid_profile(),"requestId":"123e4567-e89b-42d3-8456-426614174000"}),
+            ),
+            (
+                "get_funding_updates",
+                serde_json::json!({"cursor":"0","limit":1,"type":"funder.new"}),
+            ),
+            (
+                "get_funding_updates",
+                serde_json::json!({"cursor":"0","limit":1,"type":"funder.status_changed"}),
             ),
         ];
 

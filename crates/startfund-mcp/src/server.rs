@@ -350,12 +350,6 @@ fn tool_call_validation_reply(message: &Value, admin: bool) -> Option<Value> {
         }
         Some(value) => value.as_object().expect("object shape checked"),
     };
-    let Some(name) = params.get("name").and_then(Value::as_str) else {
-        return Some(json_rpc_error(&id, -32602, "Unknown tool"));
-    };
-    let Some(tool) = crate::tools::find_visible_tool(admin, name) else {
-        return Some(json_rpc_error(&id, -32602, "Unknown tool"));
-    };
     if params.get("_meta").is_some_and(|value| !value.is_object())
         || params
             .get("inputResponses")
@@ -366,6 +360,12 @@ fn tool_call_validation_reply(message: &Value, admin: bool) -> Option<Value> {
     {
         return Some(json_rpc_error(&id, -32602, "Invalid params"));
     }
+    let Some(name) = params.get("name").and_then(Value::as_str) else {
+        return Some(json_rpc_error(&id, -32602, "Unknown tool"));
+    };
+    let Some(tool) = crate::tools::find_visible_tool(admin, name) else {
+        return Some(json_rpc_error(&id, -32602, "Unknown tool"));
+    };
     let arguments = match params.get("arguments") {
         None => Value::Object(Default::default()),
         Some(Value::Object(arguments)) => Value::Object(arguments.clone()),
