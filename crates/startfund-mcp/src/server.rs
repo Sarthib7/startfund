@@ -213,7 +213,8 @@ async fn mcp(State(state): State<HttpServerState>, request: axum::extract::Reque
                 );
             }
         };
-    let handler = crate::StartfundMcp::new(caller == Caller::Admin, Some(upstream));
+    let admin = caller == Caller::Admin;
+    let handler = crate::StartfundMcp::new(admin, Some(upstream));
     let mut service = crate::streamable_service(handler, state.cancellation.clone());
 
     if let Value::Array(messages) = message {
@@ -226,6 +227,10 @@ async fn mcp(State(state): State<HttpServerState>, request: axum::extract::Reque
                 }
                 Some(DirectReply::Accepted) => continue,
                 None => {}
+            }
+            if let Some(reply) = tool_call_validation_reply(&item, admin) {
+                replies.push(reply);
+                continue;
             }
             let item_bytes = serde_json::to_vec(&item).expect("JSON values serialize");
             let item_request = rebuild_request(&parts, item_bytes);
@@ -259,6 +264,9 @@ async fn mcp(State(state): State<HttpServerState>, request: axum::extract::Reque
         Some(DirectReply::Accepted) => return StatusCode::ACCEPTED.into_response(),
         None => {}
     }
+    if let Some(reply) = tool_call_validation_reply(&message, admin) {
+        return json_response(StatusCode::OK, reply);
+    }
     let request = rebuild_request(&parts, bytes.to_vec());
     match service.call(request).await {
         Ok(response) => response.into_response(),
@@ -291,6 +299,49 @@ fn direct_node_reply(message: &Value) -> Option<DirectReply> {
         return Some(DirectReply::Reply(
             json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"Method not found"}}),
         ));
+    }
+    None
+}
+
+fn json_rpc_error(id: &Value, code: i64, message: &str) -> Value {
+    json!({"jsonrpc":"2.0","id":id.clone(),"error":{"code":code,"message":message}})
+}
+
+fn tool_call_validation_reply(message: &Value, admin: bool) -> Option<Value> {
+    if message.get("method").and_then(Value::as_str) != Some("tools/call") {
+        return None;
+    }
+    let id = message.get("id").cloned().unwrap_or(Value::Null);
+    let params = match message.get("params") {
+        None => return Some(json_rpc_error(&id, -32602, "Unknown tool")),
+        Some(value) if !value.is_object() => {
+            return Some(json_rpc_error(&id, -32602, "Invalid params"));
+        }
+        Some(value) => value.as_object().expect("object shape checked"),
+    };
+    let Some(name) = params.get("name").and_then(Value::as_str) else {
+        return Some(json_rpc_error(&id, -32602, "Unknown tool"));
+    };
+    let Some(tool) = crate::tools::find_visible_tool(admin, name) else {
+        return Some(json_rpc_error(&id, -32602, "Unknown tool"));
+    };
+    if params.get("_meta").is_some_and(|value| !value.is_object())
+        || params
+            .get("inputResponses")
+            .is_some_and(|value| !value.is_object())
+        || params
+            .get("requestState")
+            .is_some_and(|value| !value.is_string())
+    {
+        return Some(json_rpc_error(&id, -32602, "Invalid params"));
+    }
+    let arguments = match params.get("arguments") {
+        None => Value::Object(Default::default()),
+        Some(Value::Object(arguments)) => Value::Object(arguments.clone()),
+        Some(_) => return Some(json_rpc_error(&id, -32602, "Invalid params")),
+    };
+    if !crate::schema::validate(tool.input_schema.as_ref(), &arguments) {
+        return Some(json_rpc_error(&id, -32602, "Invalid params"));
     }
     None
 }
