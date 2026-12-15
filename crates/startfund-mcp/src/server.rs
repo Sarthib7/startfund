@@ -69,11 +69,25 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers.get(name).and_then(|value| value.to_str().ok())
 }
 
+fn joined_header(headers: &HeaderMap, name: &str) -> Option<String> {
+    let mut values = headers
+        .get_all(name)
+        .iter()
+        .filter_map(|value| value.to_str().ok());
+    let first = values.next()?;
+    let mut joined = first.to_owned();
+    for value in values {
+        joined.push(',');
+        joined.push_str(value);
+    }
+    Some(joined)
+}
+
 fn auth_request(headers: &HeaderMap) -> AuthRequest {
     AuthRequest {
         authorization: header(headers, "authorization").map(str::to_owned),
         mcp_token: header(headers, "x-mcp-token").map(str::to_owned),
-        gateway: header(headers, "x-startfund-gateway").map(str::to_owned),
+        gateway: joined_header(headers, "x-startfund-gateway"),
         host: header(headers, "host").map(str::to_owned),
         forwarded_host: header(headers, "x-forwarded-host").map(str::to_owned),
         forwarded_proto: header(headers, "x-forwarded-proto").map(str::to_owned),
@@ -383,6 +397,45 @@ fn rebuild_request(parts: &axum::http::request::Parts, body: Vec<u8>) -> axum::e
         .uri(parts.uri.clone())
         .body(axum::body::Body::from(body))
         .expect("request parts are valid");
-    *request.headers_mut() = parts.headers.clone();
+    let mut headers = parts.headers.clone();
+    headers.remove("content-length");
+    headers.remove("transfer-encoding");
+    *request.headers_mut() = headers;
     request
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn duplicate_gateway_values_do_not_reduce_to_the_first_value() {
+        let mut headers = HeaderMap::new();
+        headers.append("x-startfund-gateway", HeaderValue::from_static("secret"));
+        headers.append("x-startfund-gateway", HeaderValue::from_static("secret"));
+        let request = auth_request(&headers);
+        assert_eq!(request.gateway.as_deref(), Some("secret,secret"));
+        let gate = AuthGate::new(AuthConfig {
+            gateway_secret: Some("secret".to_owned()),
+            ..Default::default()
+        });
+        assert!(!gate.gateway_trusted(&request));
+    }
+
+    #[test]
+    fn rebuilt_requests_drop_body_framing_headers() {
+        let request = axum::extract::Request::builder()
+            .method(Method::POST)
+            .uri("/mcp")
+            .header("content-length", "999")
+            .header("transfer-encoding", "chunked")
+            .header("x-keep", "yes")
+            .body(axum::body::Body::empty())
+            .expect("request builds");
+        let (parts, _) = request.into_parts();
+        let rebuilt = rebuild_request(&parts, b"{}".to_vec());
+        assert!(!rebuilt.headers().contains_key("content-length"));
+        assert!(!rebuilt.headers().contains_key("transfer-encoding"));
+        assert_eq!(rebuilt.headers()["x-keep"], "yes");
+    }
 }
