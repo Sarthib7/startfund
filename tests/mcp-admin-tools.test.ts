@@ -108,7 +108,7 @@ test("admin_create_invites posts once per invite with the caller's bearer",async
  assert.equal(JSON.stringify(reply).includes(ADMIN_TOKEN),false,"a tool response must not echo the bearer");
 });
 
-test("admin_create_invites defaults to one invite and rejects a bad count before any fetch",async()=>{
+test("admin_create_invites defaults to one invite and rejects a bad count at the boundary",async()=>{
  let created=0;
  const defaulted=recorder(()=>json({code:`invite-code-${created+=1}`,expiresAt:"2026-07-01T00:00:00.000Z"}));
  const reply=await call(1,"admin_create_invites",{},adminConfig(defaulted.fetchImpl));
@@ -117,8 +117,7 @@ test("admin_create_invites defaults to one invite and rejects a bad count before
  const rejected=recorder(()=>json({}));
  for(const count of [0,11,"2"]){
   const bad=await call(2,"admin_create_invites",{count},adminConfig(rejected.fetchImpl));
-  assert.equal(bad?.result.isError,true,`count ${JSON.stringify(count)} must be rejected`);
-  assert.match(bad?.result.content[0].text,/count must be an integer from 1 to 10/);
+  assert.deepEqual(bad,{jsonrpc:"2.0",id:2,error:{code:-32602,message:"Invalid params"}},`count ${JSON.stringify(count)} must be rejected`);
  }
  assert.equal(rejected.calls.length,0,"invalid input must not reach the upstream");
 });

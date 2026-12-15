@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
 import { ACCESS_TOKEN, createAuthGate, METADATA_PATH } from "./auth.mjs";
@@ -53,10 +54,30 @@ const readBody=req=>new Promise((resolve,reject)=>{
  });
  req.on("end",()=>{
   if(tooLarge)reject(Object.assign(new Error("Payload too large"),{status:413}));
-  else resolve(Buffer.concat(chunks).toString("utf8"));
+  else resolve(Buffer.concat(chunks));
  });
  req.on("error",reject);
 });
+const depthExceeded=bytes=>{
+ let depth=0,inString=false,escaped=false;
+ for(const byte of bytes){
+  if(inString){
+   if(escaped)escaped=false;
+   else if(byte===0x5c)escaped=true;
+   else if(byte===0x22)inString=false;
+   continue;
+  }
+  if(byte===0x22){inString=true;continue;}
+  if(byte===0x7b||byte===0x5b){
+   depth+=1;
+   if(depth>=128)return true;
+   continue;
+  }
+  if((byte===0x7d||byte===0x5d)&&depth>0)depth-=1;
+ }
+ return false;
+};
+const invalidJson=res=>send(res,400,{jsonrpc:"2.0",id:null,error:{code:-32700,message:"Invalid JSON"}});
 const handle=async(req,res)=>{
  const {pathname}=new URL(req.url??"/","http://localhost");
  if(!validMcpOrigin(req))return send(res,403,{error:"Forbidden origin"});
@@ -74,12 +95,13 @@ const handle=async(req,res)=>{
  const config=protocolConfigFor(auth.caller,auth);
  const type=(req.headers["content-type"]??"").split(";")[0].trim().toLowerCase();
  if(type!=="application/json")return send(res,415,{error:"Content-Type must be application/json"});
- let body;
- try{body=await readBody(req);}
+ let bytes;
+ try{bytes=await readBody(req);}
  catch(e){return send(res,e.status??400,{error:e.message});}
+ if(!isUtf8(bytes)||depthExceeded(bytes))return invalidJson(res);
  let message;
- try{message=JSON.parse(body);}
- catch{return send(res,400,{jsonrpc:"2.0",id:null,error:{code:-32700,message:"Invalid JSON"}});}
+ try{message=JSON.parse(bytes.toString("utf8"));}
+ catch{return invalidJson(res);}
  if(Array.isArray(message)){
   const replies=[];
   for(const item of message)replies.push(await respond(item,config));

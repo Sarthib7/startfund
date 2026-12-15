@@ -35,7 +35,8 @@
         },
         "required": [
           "company"
-        ]
+        ],
+        "additionalProperties": false
       }
     },
     {
@@ -136,7 +137,8 @@
                 "required": [
                   "amount",
                   "currency"
-                ]
+                ],
+                "additionalProperties": false
               },
               "needs": {
                 "type": "array",
@@ -158,12 +160,14 @@
               "sector",
               "stage",
               "needs"
-            ]
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
           "profile"
-        ]
+        ],
+        "additionalProperties": false
       }
     },
     {
@@ -264,7 +268,8 @@
                 "required": [
                   "amount",
                   "currency"
-                ]
+                ],
+                "additionalProperties": false
               },
               "needs": {
                 "type": "array",
@@ -286,9 +291,11 @@
               "sector",
               "stage",
               "needs"
-            ]
+            ],
+            "additionalProperties": false
           }
-        }
+        },
+        "additionalProperties": false
       }
     },
     {
@@ -389,7 +396,8 @@
                 "required": [
                   "amount",
                   "currency"
-                ]
+                ],
+                "additionalProperties": false
               },
               "needs": {
                 "type": "array",
@@ -411,7 +419,8 @@
               "sector",
               "stage",
               "needs"
-            ]
+            ],
+            "additionalProperties": false
           },
           "query": {
             "type": "string",
@@ -577,7 +586,8 @@
                 "required": [
                   "amount",
                   "currency"
-                ]
+                ],
+                "additionalProperties": false
               },
               "needs": {
                 "type": "array",
@@ -599,7 +609,8 @@
               "sector",
               "stage",
               "needs"
-            ]
+            ],
+            "additionalProperties": false
           },
           "id": {
             "type": "string",
@@ -712,7 +723,8 @@
                 "required": [
                   "amount",
                   "currency"
-                ]
+                ],
+                "additionalProperties": false
               },
               "needs": {
                 "type": "array",
@@ -734,7 +746,8 @@
               "sector",
               "stage",
               "needs"
-            ]
+            ],
+            "additionalProperties": false
           },
           "requestId": {
             "type": "string",

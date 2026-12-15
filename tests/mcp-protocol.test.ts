@@ -9,6 +9,10 @@ import { adminSpecs, publicSpecs, respond, specs } from "../scripts/mcp-protocol
 const root=fileURLToPath(new URL("..",import.meta.url));
 const unreachableUrl="http://127.0.0.1:9";
 const initialized={jsonrpc:"2.0",id:1,method:"initialize",params:{protocolVersion:"2025-11-25",capabilities:{},clientInfo:{name:"test",version:"1.0.0"}}};
+const okJson=()=>new Response(JSON.stringify({ok:true}),{status:200,headers:{"content-type":"application/json"}});
+const validProfile={name:"Example Co",description:"Climate software",sector:"Climate",stage:"Seed",needs:["Grant"]};
+const validSuggestion={type:"Grant",name:"Example grant",url:"https://example.com/grant",region:"US",deadline:"2027-01-01",amount:null,currency:"USD",description:"A grant for climate builders."};
+const expectInvalidParams=(reply:unknown,id:number)=>assert.deepEqual(reply,{jsonrpc:"2.0",id,error:{code:-32602,message:"Invalid params"}});
 
 test("respond answers initialize, tools/list and unknown methods without stdin",async()=>{
  const config={url:unreachableUrl,fetchImpl:()=>{throw new Error("network must not be touched");}};
@@ -33,6 +37,98 @@ test("tools/call with an unknown tool name returns JSON-RPC error -32602",async(
  assert.equal(result?.error.code,-32602);
  assert.equal(result?.result,undefined);
  assert.equal(result?.id,7);
+});
+
+test("tools/call rejects non-object params and arguments before fetch",async()=>{
+ let fetches=0;
+ const config={url:"https://startfund.test",fetchImpl:async()=>{fetches+=1;return okJson();}};
+ let id=100;
+ for(const params of [null,[],"text",1,true]){
+  id+=1;
+  expectInvalidParams(await respond({jsonrpc:"2.0",id,method:"tools/call",params},config),id);
+ }
+ for(const args of [null,[],"text",1,true]){
+  id+=1;
+  expectInvalidParams(await respond({jsonrpc:"2.0",id,method:"tools/call",params:{name:"search_funding",arguments:args}},config),id);
+ }
+ assert.equal(fetches,0);
+});
+
+test("input schema validation rejects mass assignment and type confusion before fetch",async()=>{
+ let fetches=0;
+ const config={url:"https://startfund.test",fetchImpl:async()=>{fetches+=1;return okJson();}};
+ const cases:Array<{name:string;arguments:Record<string,unknown>}>=[
+  {name:"search_funding",arguments:{unexpected:true}},
+  {name:"search_funding",arguments:{q:null}},
+  {name:"search_funding",arguments:{q:["climate","grant"]}},
+  {name:"search_funding",arguments:{q:{"$gt":""}}},
+  {name:"search_funding",arguments:{q:1}},
+  {name:"search_funding",arguments:{q:true}},
+  {name:"search_funding",arguments:{limit:"1"}},
+  {name:"recommend",arguments:{profile:validProfile,unexpectedTop:true}},
+  {name:"recommend",arguments:{profile:{...validProfile,isAdmin:true}}},
+  {name:"recommend",arguments:{profile:{...validProfile,raiseTarget:{amount:100000,currency:"USD",isAdmin:true}}}},
+ ];
+ let id=200;
+ for(const entry of cases){
+  id+=1;
+  const reply=await respond({jsonrpc:"2.0",id,method:"tools/call",params:entry},config);
+  expectInvalidParams(reply,id);
+  assert.equal(JSON.stringify(reply).includes("$gt"),false);
+ }
+ assert.equal(fetches,0);
+});
+
+test("input schema validation enforces required fields, patterns, numeric bounds, arrays, and uuid format",async()=>{
+ let fetches=0;
+ const config={url:"https://startfund.test",fetchImpl:async()=>{fetches+=1;return okJson();}};
+ const validDelivery={weeklyDigest:true,alertFrequency:"daily",topics:["climate"],regions:["US"]};
+ const cases:Array<{name:string;arguments:Record<string,unknown>}>=[
+  {name:"analyze_company",arguments:{}},
+  {name:"search_funding",arguments:{q:"x".repeat(121)}},
+  {name:"search_funding",arguments:{limit:1.5}},
+  {name:"search_funding",arguments:{limit:0}},
+  {name:"search_funding",arguments:{limit:31}},
+  {name:"get_funding_updates",arguments:{cursor:"12x"}},
+  {name:"funding_report",arguments:{profile:validProfile,kind:"Other"}},
+  {name:"funding_report",arguments:{profile:validProfile,region:"USA"}},
+  {name:"update_delivery_preferences",arguments:{...validDelivery,topics:[""] }},
+  {name:"update_delivery_preferences",arguments:{...validDelivery,regions:Array(6).fill("US")}},
+  {name:"recommend",arguments:{profile:{...validProfile,developerCountries:["usa"]}}},
+  {name:"recommend",arguments:{profile:{...validProfile,developerCountries:Array(9).fill("US")}}},
+  {name:"recommend",arguments:{profile:{...validProfile,teamSize:1.5}}},
+  {name:"recommend",arguments:{profile:{...validProfile,raiseTarget:{amount:Number.POSITIVE_INFINITY,currency:"USD"}}}},
+  {name:"suggest_opportunity",arguments:{...validSuggestion,amount:0}},
+  {name:"suggest_opportunity",arguments:{...validSuggestion,amount:"100"}},
+  {name:"share_report",arguments:{profile:validProfile,requestId:"not-a-uuid"}},
+ ];
+ let id=300;
+ for(const entry of cases){
+  id+=1;
+  expectInvalidParams(await respond({jsonrpc:"2.0",id,method:"tools/call",params:entry},config),id);
+ }
+ assert.equal(fetches,0);
+});
+
+test("valid arguments including a null union value pass validation and reach fetch",async()=>{
+ const calls:string[]=[];
+ const config={url:"https://startfund.test",fetchImpl:async(url:URL)=>{calls.push(url.href);return okJson();}};
+ const cases:Array<{name:string;arguments:Record<string,unknown>}>=[
+  {name:"search_funding",arguments:{q:"😀".repeat(120),limit:1}},
+  {name:"recommend",arguments:{profile:{...validProfile,teamSize:2,raiseTarget:{amount:1,currency:"USD"},developerCountries:["US"]}}},
+  {name:"suggest_opportunity",arguments:validSuggestion},
+  {name:"share_report",arguments:{profile:validProfile,requestId:"00000000-0000-0000-0000-000000000000"}},
+  {name:"get_account_state",arguments:{}},
+ ];
+ let id=400;
+ for(const entry of cases){
+  id+=1;
+  const reply=await respond({jsonrpc:"2.0",id,method:"tools/call",params:entry},config);
+  assert.equal(reply?.error,undefined,`${entry.name} must pass input validation`);
+  assert.equal(reply?.result.isError,undefined);
+  assert.equal(reply?.result.content[0].text,JSON.stringify({ok:true}));
+ }
+ assert.equal(calls.length,cases.length);
 });
 
 test("upstream 401 maps to the upstream text and never leaks the API key",async()=>{
