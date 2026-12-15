@@ -109,6 +109,41 @@ test("the gateway forwards method, body and auth headers and passes a 401 challe
  }
 });
 
+test("the gateway sends only the configured gateway trust secret", async () => {
+ const secret = "test-gateway-secret-32bytes";
+ process.env.MCP_GATEWAY_SECRET = secret;
+ const captured: Captured[] = [];
+ const restore = recordingFetch(captured, unauthorized);
+ try {
+  await gatewayPost(
+   new Request(`${discovery.origin}/mcp`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-startfund-gateway": "client-supplied" },
+    body: "{}",
+   }),
+  );
+  assert.equal(new Headers(captured[0].init?.headers).get("x-startfund-gateway"), secret);
+ } finally {
+  restore();
+  delete process.env.MCP_GATEWAY_SECRET;
+ }
+
+ const withoutSecret: Captured[] = [];
+ const restoreSecond = recordingFetch(withoutSecret, unauthorized);
+ try {
+  await gatewayPost(
+   new Request(`${discovery.origin}/mcp`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-startfund-gateway": "client-supplied" },
+    body: "{}",
+   }),
+  );
+  assert.equal(new Headers(withoutSecret[0].init?.headers).get("x-startfund-gateway"), null);
+ } finally {
+  restoreSecond();
+ }
+});
+
 test("the gateway forwards GET without a body and returns the upstream method rejection", async () => {
  const captured: Captured[] = [];
  const restore = recordingFetch(captured, () =>

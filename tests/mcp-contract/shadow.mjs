@@ -21,7 +21,7 @@ import { pathToFileURL } from "node:url";
 export const ACCEPT = "application/json, text/event-stream";
 
 const VOLATILE = new Set(["protocolVersion", "version"]);
-export const ALLOWED_DIFF_PATHS = new Set(["$.body.dpop_signing_alg_values_supported"]);
+export const ALLOWED_DIFF_PATHS = new Set();
 
 export function stable(value, path = "") {
   if (Array.isArray(value)) return value.map((item, index) => stable(item, `${path}[${index}]`));

@@ -443,6 +443,70 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn gateway_secret_closes_direct_mcp_access_and_responses_are_hardened() {
+        let cancellation = CancellationToken::new();
+        let secret = "test-gateway-secret-32bytes";
+        let auth_config = crate::auth::AuthConfig {
+            gateway_secret: Some(secret.to_owned()),
+            ..Default::default()
+        };
+        let (address, server) = spawn_test_server(
+            cancellation.clone(),
+            test_app_with_auth(auth_config, cancellation.clone()),
+        )
+        .await;
+        let client = reqwest::Client::new();
+        let url = format!("http://{address}/mcp");
+        let body = serde_json::json!({"jsonrpc":"2.0","id":1,"method":"tools/list"});
+
+        for gateway in [None, Some("wrong-secret")] {
+            let mut request = client
+                .post(&url)
+                .header("content-type", "application/json")
+                .header("accept", "application/json, text/event-stream")
+                .json(&body);
+            if let Some(gateway) = gateway {
+                request = request.header("x-startfund-gateway", gateway);
+            }
+            let response = request.send().await.unwrap();
+            assert_eq!(response.status(), reqwest::StatusCode::UNAUTHORIZED);
+            assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+            assert_eq!(response.headers()["x-frame-options"], "DENY");
+            assert_eq!(response.headers()["referrer-policy"], "no-referrer");
+            assert_eq!(
+                response.headers()["strict-transport-security"],
+                "max-age=63072000"
+            );
+            assert_eq!(
+                response.headers()["content-security-policy"],
+                "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+            );
+            assert_eq!(
+                response.json::<serde_json::Value>().await.unwrap(),
+                serde_json::json!({"jsonrpc":"2.0","id":null,"error":{"code":-32001,"message":"Unauthorized"}})
+            );
+        }
+
+        let accepted = client
+            .post(&url)
+            .header("content-type", "application/json")
+            .header("accept", "application/json, text/event-stream")
+            .header("x-startfund-gateway", secret)
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(accepted.status(), reqwest::StatusCode::OK);
+        assert_eq!(accepted.headers()["x-content-type-options"], "nosniff");
+        let reply = accepted.json::<serde_json::Value>().await.unwrap();
+        assert_eq!(reply["result"]["tools"].as_array().unwrap().len(), 11);
+        assert!(!reply.to_string().contains(secret));
+
+        cancellation.cancel();
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
     async fn auth_origin_and_http_error_surface_match_node() {
         let cancellation = CancellationToken::new();
         let auth_config = crate::auth::AuthConfig {
@@ -559,6 +623,29 @@ mod tests {
         assert_eq!(malformed.status(), reqwest::StatusCode::BAD_REQUEST);
         assert_eq!(
             malformed.json::<serde_json::Value>().await.unwrap(),
+            serde_json::json!({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Invalid JSON"}})
+        );
+
+        let mut invalid_utf8 =
+            br#"{"jsonrpc":"2.0","id":1,"method":"ping","params":{"x":""#.to_vec();
+        invalid_utf8.push(0xff);
+        invalid_utf8.extend_from_slice(br#""}}"#);
+        let invalid_utf8_response = client
+            .post(&url)
+            .header("content-type", "application/json")
+            .body(invalid_utf8)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            invalid_utf8_response.status(),
+            reqwest::StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            invalid_utf8_response
+                .json::<serde_json::Value>()
+                .await
+                .unwrap(),
             serde_json::json!({"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Invalid JSON"}})
         );
 

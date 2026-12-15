@@ -16,7 +16,7 @@ const freePort=()=>new Promise<number>((resolve,reject)=>{
  });
 });
 
-async function startServer(){
+async function startServer(env:Record<string,string>={}){
  const port=await freePort();
  const child=spawn(process.execPath,["mcp-server/server.mjs"],{cwd:root,env:{
   ...process.env,
@@ -26,6 +26,8 @@ async function startServer(){
   OAUTH_ISSUER:"",
   MCP_ADMIN_TOKEN:"",
   MCP_SHARED_SECRET:"",
+  MCP_GATEWAY_SECRET:"",
+  ...env,
  }});
  const stdout=createInterface({input:child.stdout});
  const stderr=createInterface({input:child.stderr});
@@ -87,6 +89,44 @@ test("the depth scanner ignores object and array punctuation inside JSON strings
   assert.equal(response.status,200);
   const listed=await response.json() as {result:{tools:unknown[]}};
   assert.equal(listed.result.tools.length,11);
+ }finally{
+  await stopServer(server);
+ }
+});
+
+test("a configured gateway secret closes the direct upstream MCP path",async()=>{
+ const secret="test-gateway-secret-32bytes";
+ const server=await startServer({MCP_GATEWAY_SECRET:secret});
+ try{
+  const url=`http://127.0.0.1:${server.port}/mcp`;
+  const init={method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list"})};
+  for(const gateway of [undefined,"wrong-secret"]){
+   const response=await fetch(url,{...init,headers:{...init.headers,...(gateway?{"x-startfund-gateway":gateway}:{})}});
+   assert.equal(response.status,401);
+   assert.deepEqual(await response.json(),{jsonrpc:"2.0",id:null,error:{code:-32001,message:"Unauthorized"}});
+  }
+  const accepted=await fetch(url,{...init,headers:{...init.headers,"x-startfund-gateway":secret}});
+  assert.equal(accepted.status,200);
+  assert.equal(JSON.stringify(await accepted.json()).includes(secret),false);
+ }finally{
+  await stopServer(server);
+ }
+});
+
+test("upstream JSON and empty responses carry browser hardening headers",async()=>{
+ const server=await startServer();
+ try{
+  const url=`http://127.0.0.1:${server.port}/mcp`;
+  const response=await fetch(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list"})});
+  assert.equal(response.headers.get("x-content-type-options"),"nosniff");
+  assert.equal(response.headers.get("x-frame-options"),"DENY");
+  assert.equal(response.headers.get("referrer-policy"),"no-referrer");
+  assert.equal(response.headers.get("strict-transport-security"),"max-age=63072000");
+  assert.equal(response.headers.get("content-security-policy"),"default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+  assert.equal(response.headers.get("permissions-policy"),"camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=(), browsing-topics=()");
+  const accepted=await fetch(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"})});
+  assert.equal(accepted.status,202);
+  assert.equal(accepted.headers.get("x-content-type-options"),"nosniff");
  }finally{
   await stopServer(server);
  }
