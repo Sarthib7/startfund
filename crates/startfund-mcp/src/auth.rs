@@ -37,6 +37,7 @@ pub struct AuthConfig {
     pub issuer: Option<String>,
     pub shared_secret: Option<String>,
     pub admin_token: Option<String>,
+    pub gateway_secret: Option<String>,
     pub audience: Option<String>,
     pub resource_url: Option<String>,
     pub scopes: Vec<String>,
@@ -59,6 +60,7 @@ impl AuthConfig {
                 .map(|value| value.trim_end_matches('/').to_owned()),
             shared_secret: nonempty_env("MCP_SHARED_SECRET"),
             admin_token: nonempty_env("MCP_ADMIN_TOKEN"),
+            gateway_secret: nonempty_env("MCP_GATEWAY_SECRET"),
             audience: nonempty_env("OAUTH_AUDIENCE"),
             resource_url: nonempty_env("MCP_RESOURCE_URL"),
             scopes,
@@ -74,6 +76,7 @@ fn nonempty_env(name: &str) -> Option<String> {
 pub struct AuthRequest {
     pub authorization: Option<String>,
     pub mcp_token: Option<String>,
+    pub gateway: Option<String>,
     pub host: Option<String>,
     pub forwarded_host: Option<String>,
     pub forwarded_proto: Option<String>,
@@ -143,6 +146,7 @@ pub struct AuthGate {
     issuer: Option<String>,
     shared_secret: Option<String>,
     admin_token: Option<String>,
+    gateway_secret: Option<String>,
     audience: Option<String>,
     resource_url: Option<String>,
     scopes: Vec<String>,
@@ -167,6 +171,7 @@ impl AuthGate {
             .filter(|value| !value.is_empty());
         let admin_token = config.admin_token.filter(|value| !value.is_empty());
         let shared_secret = config.shared_secret.filter(|value| !value.is_empty());
+        let gateway_secret = config.gateway_secret.filter(|value| !value.is_empty());
         let resource_url = config.resource_url.filter(|value| !value.is_empty());
         let mode = if issuer.is_some() {
             AuthMode::OAuth
@@ -191,6 +196,7 @@ impl AuthGate {
             issuer,
             shared_secret,
             admin_token,
+            gateway_secret,
             audience,
             resource_url,
             scopes,
@@ -206,6 +212,13 @@ impl AuthGate {
 
     pub fn admin_auth(&self) -> bool {
         self.admin_token.is_some()
+    }
+
+    pub fn gateway_trusted(&self, request: &AuthRequest) -> bool {
+        match self.gateway_secret.as_deref() {
+            Some(secret) => safe_equal(request.gateway.as_deref(), Some(secret)),
+            None => true,
+        }
     }
 
     pub async fn authorize(&self, request: &AuthRequest) -> AuthOutcome {
@@ -558,7 +571,7 @@ fn allow(payload: Option<Value>, token: Option<String>, caller: Caller) -> AuthO
     }
 }
 
-fn missing() -> AuthOutcome {
+pub(crate) fn missing() -> AuthOutcome {
     AuthOutcome {
         ok: false,
         caller: None,

@@ -57,6 +57,8 @@ async function gateway(request: Request) {
     const value = request.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
+  const gatewaySecret = process.env.MCP_GATEWAY_SECRET;
+  if (gatewaySecret) headers.set("x-startfund-gateway", gatewaySecret);
   const publicUrl = new URL(request.url);
   const publicOrigin = {
     "x-forwarded-host": publicUrl.host,

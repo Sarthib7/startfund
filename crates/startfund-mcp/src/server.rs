@@ -62,6 +62,7 @@ pub fn app(state: HttpServerState) -> Router {
         .route("/mcp", any(mcp))
         .fallback(any(not_found))
         .with_state(state)
+        .layer(axum::middleware::from_fn(security_headers))
 }
 
 fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
@@ -72,6 +73,7 @@ fn auth_request(headers: &HeaderMap) -> AuthRequest {
     AuthRequest {
         authorization: header(headers, "authorization").map(str::to_owned),
         mcp_token: header(headers, "x-mcp-token").map(str::to_owned),
+        gateway: header(headers, "x-startfund-gateway").map(str::to_owned),
         host: header(headers, "host").map(str::to_owned),
         forwarded_host: header(headers, "x-forwarded-host").map(str::to_owned),
         forwarded_proto: header(headers, "x-forwarded-proto").map(str::to_owned),
@@ -84,6 +86,31 @@ fn valid_origin(state: &HttpServerState, headers: &HeaderMap) -> bool {
         state.allowed_origins.as_deref(),
         state.resource_url.as_deref(),
     )
+}
+
+async fn security_headers(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    for (name, value) in [
+        ("x-content-type-options", "nosniff"),
+        ("x-frame-options", "DENY"),
+        ("referrer-policy", "no-referrer"),
+        ("strict-transport-security", "max-age=63072000"),
+        (
+            "content-security-policy",
+            "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+        ),
+        (
+            "permissions-policy",
+            "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=(), browsing-topics=()",
+        ),
+    ] {
+        headers.insert(name, HeaderValue::from_static(value));
+    }
+    response
 }
 
 fn json_response(status: StatusCode, body: Value) -> Response {
@@ -163,7 +190,11 @@ async fn mcp(State(state): State<HttpServerState>, request: axum::extract::Reque
     if request.method() != Method::POST {
         return method_not_allowed("POST");
     }
-    let auth = state.gate.authorize(&auth_request(&headers)).await;
+    let auth_request = auth_request(&headers);
+    if !state.gate.gateway_trusted(&auth_request) {
+        return auth_error(&state, &headers, &crate::auth::missing());
+    }
+    let auth = state.gate.authorize(&auth_request).await;
     if !auth.ok {
         return auth_error(&state, &headers, &auth);
     }

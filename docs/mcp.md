@@ -174,6 +174,7 @@ Server variables for OAuth mode:
 | `OAUTH_AUDIENCE` | Optional | Overrides the expected audience (`mcp-server/auth.mjs:56`). |
 | `OAUTH_SCOPES` | Optional | Space or comma separated scopes advertised in metadata. Default `mcp:tools` (`mcp-server/auth.mjs:11`, `mcp-server/auth.mjs:58`, `mcp-server/auth.mjs:198`). |
 | `MCP_ALLOWED_ORIGINS` | Optional | Extra space or comma separated browser origins accepted by the MCP edge. `MCP_RESOURCE_URL` is always accepted. |
+| `MCP_GATEWAY_SECRET` | Optional | Shared trust secret for the public app gateway. When set on an upstream, `POST /mcp` also needs the exact `x-startfund-gateway` value. Set the same value in the Vercel app environment. |
 
 Set `MCP_RESOURCE_URL` on a deployed server. Without it the resource URL comes from `x-forwarded-proto` and `x-forwarded-host` or `host`, and the default forwarded protocol is `http` (`mcp-server/auth.mjs:20-23`). A wrong scheme changes both `resource` and the expected audience.
 
@@ -206,7 +207,7 @@ An MCP client does not need to hardcode those URLs. It reads them from discovery
 1. Call `POST /mcp` without a credential. The adapter answers `401` with a `WWW-Authenticate` header (`mcp-server/server.mjs:27`).
 2. Read `resource_metadata` from that header and fetch it. The document names the resource and one or more authorization servers (`mcp-server/auth.mjs:194-199`).
 3. Fetch OIDC discovery at `<authorization_server>/.well-known/openid-configuration`. This is the URL the resource server itself uses (`mcp-server/auth.mjs:8`, `mcp-server/auth.mjs:83`).
-4. Register the client. Client ID Metadata Documents are supported. Dynamic client registration is off by default; `MCP_ALLOW_DCR=1` advertises `registration_endpoint`, and unauthenticated registration also needs `MCP_ALLOW_UNAUTHENTICATED_DCR=1` (`lib/mcp-oauth-options.ts:28-37`, `tests/mcp-dcr.test.ts:119-159`). The deployed flag settings are UNVERIFIED. A client that needs dynamic client registration connects only when the deployment enables it.
+4. Register the client. Client ID Metadata Documents are supported. Dynamic client registration is off by default; `MCP_ALLOW_DCR=1` advertises `registration_endpoint`, and unauthenticated registration also needs `MCP_ALLOW_UNAUTHENTICATED_DCR=1` (`lib/mcp-oauth-options.ts:28-37`, `tests/mcp-dcr.test.ts:119-159`). The deployed flag settings are UNVERIFIED. A client that needs dynamic client registration connects only when the deployment enables it. VERIFIED in the installed provider source: the OAuth provider includes a default `/oauth2/register` rate-limit rule of 5 requests per 60 seconds unless `rateLimit.register` is false (`node_modules/@better-auth/oauth-provider/dist/authorize-BNRNu0Vn.mjs`). Do not treat that rule as a complete mass-registration defense. Its deployed effectiveness depends on client-IP resolution and the runtime's rate-limit storage.
 5. Authorize with `response_type=code` and PKCE `S256`. The user signs in and accepts on `/consent`.
 6. Exchange the code at the token endpoint. The provider signs `ES256` access tokens and binds them to the configured MCP resource (`lib/accounts.ts:161-163`, `tests/oauth-as.test.ts:67-73`). The resource server verifies such a token (`tests/oauth-as.test.ts:100-111`).
 7. Retry `POST /mcp` with `Authorization: Bearer <jwt>`.
@@ -382,7 +383,7 @@ State plainly, because these gaps decide client compatibility:
 - No agent-token rejection by `sub_profile`. The WorkOS guide recommends that check and the gate does not implement it (`mcp-server/README.md:147-149`).
 - No session state. Every `POST` is independent, and the server does not issue or read `Mcp-Session-Id`. There is no occurrence of that header in `mcp-server/` or `scripts/` (VERIFIED by search).
 - No methods beyond `initialize`, `ping`, `tools/list`, and `tools/call`. Resources, prompts, logging, and completions return `-32601` (`scripts/mcp-protocol.mjs:28-58`). VERIFIED locally with `resources/list`.
-- No CORS headers. The response helper sets only `content-type` and per-case headers (`mcp-server/server.mjs:23-26`). Browser-based MCP clients cannot call this server directly.
+- No CORS headers. Browser-based MCP clients cannot call this server directly. Responses do carry browser hardening headers: CSP `default-src 'none'; frame-ancestors 'none'; base-uri 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Strict-Transport-Security: max-age=63072000`, and a restrictive permissions policy (`mcp-server/server.mjs`, `crates/startfund-mcp/src/server.rs`).
 - No batch support in the stdio bridge. It handles one JSON-RPC object per line, so a batch array is answered with `-32600 Invalid request` (`scripts/mcp.mjs:10-12`, `scripts/mcp-protocol.mjs:24`). The HTTP adapter does support batches (`mcp-server/server.mjs:64-70`).
 - No OAuth end-to-end proof. See [OAuth status](#oauth-status).
 - No shared-secret rotation or revocation beyond changing the environment variable and restarting.
@@ -398,3 +399,12 @@ Production facts, kept separate from repo facts:
 - UNVERIFIED: the live commit, the current Railway environment variables, and the deployed tool count. The repo defines eleven public tools and three operator tools (`scripts/mcp-protocol.mjs:62-73`) and the variables the code reads (`mcp-server/server.mjs:6-12`); a deployment can set them differently.
 
 The deployed endpoint is `https://startfund.ironvale.llc/mcp`, published in `app/.well-known/_lib/discovery.ts:8` and in the discovery documents. The same URL is the fallback resource URL at `lib/mcp-oauth-options.ts:8`, and the gateway default upstream is the Railway container (`app/mcp/route.ts:6`). The Railway host still appears as a test fixture at `tests/oauth-as.test.ts:9`.
+
+Direct upstream access needs this rollout order:
+
+1. Generate one random `MCP_GATEWAY_SECRET` with at least 32 bytes of entropy.
+2. Set it in the Vercel production environment first. The gateway then sends `x-startfund-gateway`, while upstreams that do not yet have the variable keep accepting requests.
+3. Set the same value on the Node upstream deployment and on the Rust upstream deployment.
+4. Redeploy or restart each service. Verify `POST /mcp` through `https://startfund.ironvale.llc/mcp` and verify that a direct upstream request without the header answers `401`.
+
+Until those environment changes are deployed, direct upstream access remains available to anyone who has a valid bearer credential. The trust secret is not a replacement for OAuth. It only proves that the request passed through the app gateway.

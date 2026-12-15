@@ -39,8 +39,16 @@ export function validMcpOrigin(req,allowed=process.env.MCP_ALLOWED_ORIGINS,resou
  if(origin!==expected.origin)return false;
  return ["localhost","127.0.0.1","[::1]","::1"].includes(expected.hostname);
 }
+const securityHeaders={
+ "x-content-type-options":"nosniff",
+ "x-frame-options":"DENY",
+ "referrer-policy":"no-referrer",
+ "strict-transport-security":"max-age=63072000",
+ "content-security-policy":"default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+ "permissions-policy":"camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=(), browsing-topics=()",
+};
 const send=(res,status,body,headers={})=>{
- res.writeHead(status,{"content-type":"application/json",...headers});
+ res.writeHead(status,{"content-type":"application/json",...securityHeaders,...headers});
  res.end(JSON.stringify(body));
 };
 const deny=(res,req,result)=>send(res,401,{jsonrpc:"2.0",id:null,error:{code:-32001,message:result.message}},{"www-authenticate":gate.challenge(req,result)});
@@ -90,6 +98,7 @@ const handle=async(req,res)=>{
  }
  if(pathname!=="/mcp")return send(res,404,{error:"Not found"});
  if(req.method!=="POST")return send(res,405,{error:"Method not allowed"},{allow:"POST"});
+ if(!gate.gatewayTrusted(req))return deny(res,req,{message:"Unauthorized"});
  const auth=await gate.authorize(req);
  if(!auth.ok)return deny(res,req,auth);
  const config=protocolConfigFor(auth.caller,auth);
@@ -106,11 +115,11 @@ const handle=async(req,res)=>{
   const replies=[];
   for(const item of message)replies.push(await respond(item,config));
   const results=replies.filter(Boolean);
-  if(!results.length){res.writeHead(202);return res.end();}
+  if(!results.length){res.writeHead(202,securityHeaders);return res.end();}
   return send(res,200,results);
  }
  const reply=await respond(message,config);
- if(!reply){res.writeHead(202);return res.end();}
+ if(!reply){res.writeHead(202,securityHeaders);return res.end();}
  return send(res,200,reply);
 };
 function main(){

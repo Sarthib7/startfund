@@ -205,6 +205,7 @@ Create a service from this repository, then:
 | `MCP_RESOURCE_URL` | no | Exact public MCP endpoint registered as a Resource Indicator. |
 | `OAUTH_SCOPES` | no | Advertised scopes. Default `mcp:tools`. |
 | `MCP_SHARED_SECRET` | no | Shared-secret gate. Store it as a secret. Used only when `OAUTH_ISSUER` is unset. |
+| `MCP_GATEWAY_SECRET` | no | Gateway trust secret. When set, `POST /mcp` needs the exact `x-startfund-gateway` value. Set the same secret on the public app gateway. Store it as a secret. |
 
 Railway supplies the public domain. The MCP endpoint is `https://<domain>/mcp`
 and the health check is `https://<domain>/health`. Railway terminates TLS and
@@ -239,7 +240,9 @@ behind your own gateway.
 
 - `POST /mcp`: one JSON-RPC message or a batch array. Returns `application/json`
   (never SSE). Notifications return `202` with no body. Requires the active auth
-  credential when a mode is configured.
+  credential when a mode is configured. When `MCP_GATEWAY_SECRET` is set, it also
+  requires the exact `x-startfund-gateway` value. `/health` and the metadata
+  document stay public so deployment checks and OAuth discovery keep working.
 - `GET /health`: `{ok, tools, upstream, hasKey, auth, upstreamAuth}`. `upstreamAuth`
   is `"user-token"` in OAuth mode and `"service-key"` in the other modes.
 - `GET /.well-known/oauth-protected-resource`: RFC 9728 protected-resource

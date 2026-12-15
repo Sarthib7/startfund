@@ -53,6 +53,7 @@ export function createAuthGate(env=process.env,options={}){
  const rawIssuer=typeof env.OAUTH_ISSUER==="string"?env.OAUTH_ISSUER.trim():"";
  const issuer=rawIssuer?rawIssuer.replace(/\/+$/,""):undefined;
  const sharedSecret=typeof env.MCP_SHARED_SECRET==="string"&&env.MCP_SHARED_SECRET?env.MCP_SHARED_SECRET:undefined;
+ const gatewaySecret=typeof env.MCP_GATEWAY_SECRET==="string"&&env.MCP_GATEWAY_SECRET?env.MCP_GATEWAY_SECRET:undefined;
  // The admin bearer is the second credential: the same RADAR_ADMIN_TOKEN the
  // app's admin routes check. It stays inside this closure.
  const adminToken=typeof env.MCP_ADMIN_TOKEN==="string"&&env.MCP_ADMIN_TOKEN?env.MCP_ADMIN_TOKEN:undefined;
@@ -199,6 +200,7 @@ export function createAuthGate(env=process.env,options={}){
    return invalid(shortReason(error));
   }
  };
+ const gatewayTrusted=req=>!gatewaySecret||safeEqual(header(req,"x-startfund-gateway"),gatewaySecret);
  const challenge=(req,result)=>{
   const metadataUrl=metadataUrlOf(req);
   const params=[];
@@ -212,7 +214,8 @@ export function createAuthGate(env=process.env,options={}){
   resource:resourceUrl(req),
   authorization_servers:issuer?[issuer]:[],
   bearer_methods_supported:["header"],
+  dpop_signing_alg_values_supported:["EdDSA","ES256","ES512","PS256","RS256"],
   scopes_supported:scopes,
  });
- return {mode,adminAuth:adminToken!==undefined,authorize,metadata,challenge};
+ return {mode,adminAuth:adminToken!==undefined,authorize,metadata,challenge,gatewayTrusted};
 }
