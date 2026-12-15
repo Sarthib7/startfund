@@ -211,7 +211,7 @@ test("MCP bridge documents and routes get_funding_updates",async()=>{
   assert.match(tool.description,/Pro-only/);
   assert.match(tool.description,/cursor/);
   assert.match(tool.description,/500 requests per UTC day/);
-  assert.deepEqual(tool.inputSchema.properties?.type?.enum,["opportunity.new","opportunity.deadline_changed","market.signal","market.regulatory_filing","signal.unknown"]);
+  assert.deepEqual(tool.inputSchema.properties?.type?.enum,["opportunity.new","opportunity.deadline_changed","market.signal","market.regulatory_filing","funder.new","funder.status_changed","signal.unknown"]);
 
   const call=await rpc({jsonrpc:"2.0",id:3,method:"tools/call",params:{name:"get_funding_updates",arguments:{cursor:"7",limit:3,type:"market.signal"}}});
   assert.equal(call.error,undefined);

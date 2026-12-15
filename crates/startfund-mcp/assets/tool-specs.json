@@ -481,6 +481,8 @@
               "opportunity.deadline_changed",
               "market.signal",
               "market.regulatory_filing",
+              "funder.new",
+              "funder.status_changed",
               "signal.unknown"
             ]
           }

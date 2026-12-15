@@ -2,7 +2,7 @@ const spec={name:"search_funding",description:"Search startup funding opportunit
  type:"object",properties:{q:{type:"string",maxLength:120},source:{type:"string"},limit:{type:"integer",minimum:1,maximum:30}},additionalProperties:false
 }};
 const updateSpec={name:"get_funding_updates",description:"Read the Pro-only funding update journal. Requires a Pro bearer credential: in OAuth mode the adapter forwards the caller's own token, and in shared-secret and open modes it sends STARTFUND_API_KEY. limit caps journal rows scanned, not returned events. cursor is the sequence of the last scanned row. Rows skipped by the type filter and rows excluded as invalid or non-HTTPS still advance cursor. Keep paging while hasMore is true, even when events is empty. opportunity.deadline_changed events include newDeadline when recorded. Pro keys get 500 requests per UTC day with an 8-per-minute burst limit.",inputSchema:{
- type:"object",properties:{cursor:{type:"string",pattern:"^\\d+$"},limit:{type:"integer",minimum:1,maximum:100},type:{type:"string",enum:["opportunity.new","opportunity.deadline_changed","market.signal","market.regulatory_filing","signal.unknown"]}},additionalProperties:false
+ type:"object",properties:{cursor:{type:"string",pattern:"^\\d+$"},limit:{type:"integer",minimum:1,maximum:100},type:{type:"string",enum:["opportunity.new","opportunity.deadline_changed","market.signal","market.regulatory_filing","funder.new","funder.status_changed","signal.unknown"]}},additionalProperties:false
 }};
 const country={type:"string",pattern:"^[A-Za-z]{2}$"};
 const subdivision={type:"string",pattern:"^[A-Za-z]{2}-[A-Za-z0-9]{1,3}$"};
@@ -86,7 +86,7 @@ const typeMatches=(value,type)=>{
  if(type==="null")return value===null;
  return false;
 };
-const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const validSchema=(value,schema)=>{
  const types=schema.type===undefined?[]:Array.isArray(schema.type)?schema.type:[schema.type];
  if(types.length&&!types.some(type=>typeMatches(value,type)))return false;

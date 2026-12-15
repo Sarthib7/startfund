@@ -163,7 +163,7 @@ fn schema_pattern(pattern: &str) -> Option<Regex> {
 fn uuid_regex() -> &'static Regex {
     static UUID_REGEX: OnceLock<Regex> = OnceLock::new();
     UUID_REGEX.get_or_init(|| {
-        Regex::new(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
+        Regex::new(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$")
             .expect("the UUID regex is valid")
     })
 }
@@ -269,21 +269,25 @@ mod tests {
     }
 
     #[test]
-    fn uuid_format_uses_the_lenient_hyphenated_hex_shape() {
+    fn uuid_format_uses_the_uuid_v4_shape() {
         let schema = object_schema(json!({"type":"string","format":"uuid"}));
         assert!(validate(
             &schema,
-            &json!("00000000-0000-0000-0000-000000000000")
+            &json!("123e4567-e89b-42d3-8456-426614174000")
         ));
         assert!(validate(
             &schema,
-            &json!("123e4567-e89b-02d3-0456-426614174000")
+            &json!("123E4567-E89B-42D3-8456-426614174000")
         ));
-        assert!(!validate(
-            &schema,
-            &json!("123e4567e89b12d3a456426614174000")
-        ));
-        assert!(!validate(&schema, &json!("not-a-uuid")));
+        for invalid in [
+            "00000000-0000-0000-0000-000000000000",
+            "123e4567-e89b-12d3-8456-426614174000",
+            "123e4567-e89b-42d3-c456-426614174000",
+            "123e4567e89b42d38456426614174000",
+            "not-a-uuid",
+        ] {
+            assert!(!validate(&schema, &json!(invalid)), "{invalid}");
+        }
     }
 
     #[test]

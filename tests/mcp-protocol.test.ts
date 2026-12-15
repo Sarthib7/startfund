@@ -101,6 +101,9 @@ test("input schema validation enforces required fields, patterns, numeric bounds
   {name:"suggest_opportunity",arguments:{...validSuggestion,amount:0}},
   {name:"suggest_opportunity",arguments:{...validSuggestion,amount:"100"}},
   {name:"share_report",arguments:{profile:validProfile,requestId:"not-a-uuid"}},
+  {name:"share_report",arguments:{profile:validProfile,requestId:"00000000-0000-0000-0000-000000000000"}},
+  {name:"share_report",arguments:{profile:validProfile,requestId:"123e4567-e89b-12d3-8456-426614174000"}},
+  {name:"share_report",arguments:{profile:validProfile,requestId:"123e4567-e89b-42d3-c456-426614174000"}},
  ];
  let id=300;
  for(const entry of cases){
@@ -117,7 +120,9 @@ test("valid arguments including a null union value pass validation and reach fet
   {name:"search_funding",arguments:{q:"😀".repeat(120),limit:1}},
   {name:"recommend",arguments:{profile:{...validProfile,teamSize:2,raiseTarget:{amount:1,currency:"USD"},developerCountries:["US"]}}},
   {name:"suggest_opportunity",arguments:validSuggestion},
-  {name:"share_report",arguments:{profile:validProfile,requestId:"00000000-0000-0000-0000-000000000000"}},
+  {name:"share_report",arguments:{profile:validProfile,requestId:"123e4567-e89b-42d3-8456-426614174000"}},
+  {name:"get_funding_updates",arguments:{cursor:"0",limit:1,type:"funder.new"}},
+  {name:"get_funding_updates",arguments:{cursor:"0",limit:1,type:"funder.status_changed"}},
   {name:"get_account_state",arguments:{}},
  ];
  let id=400;
@@ -129,6 +134,30 @@ test("valid arguments including a null union value pass validation and reach fet
   assert.equal(reply?.result.content[0].text,JSON.stringify({ok:true}));
  }
  assert.equal(calls.length,cases.length);
+});
+
+test("tools/call validates metadata field shapes before tool lookup",async()=>{
+ const config={url:"https://startfund.test",fetchImpl:()=>{throw new Error("network must not be touched");}};
+ let id=500;
+ for(const params of [
+  {name:"not_a_tool",_meta:"bad"},
+  {_meta:"bad"},
+  {name:"not_a_tool",inputResponses:[]},
+  {name:"not_a_tool",requestState:1},
+ ]){
+  id+=1;
+  expectInvalidParams(await respond({jsonrpc:"2.0",id,method:"tools/call",params},config),id);
+ }
+ const unknown=await respond({jsonrpc:"2.0",id:599,method:"tools/call",params:{name:"not_a_tool",_meta:{},inputResponses:{},requestState:"state"}},config);
+ assert.deepEqual(unknown,{jsonrpc:"2.0",id:599,error:{code:-32602,message:"Unknown tool"}});
+});
+
+test("a valid tools/call notification returns no reply and does not fetch",async()=>{
+ let fetches=0;
+ const config={url:"https://startfund.test",fetchImpl:async()=>{fetches+=1;return okJson();}};
+ const reply=await respond({jsonrpc:"2.0",method:"tools/call",params:{name:"search_funding",arguments:{q:"climate"}}},config);
+ assert.equal(reply,undefined);
+ assert.equal(fetches,0);
 });
 
 test("upstream 401 maps to the upstream text and never leaks the API key",async()=>{

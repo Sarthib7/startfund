@@ -74,8 +74,14 @@ test("the HTTP transport rejects nesting at the serde_json boundary before parsi
   for(const [depth,expected] of [[127,200],[128,400],[300,400]] as const){
    const body="[".repeat(depth)+"]".repeat(depth);
    const response=await fetch(url,{method:"POST",headers:{"content-type":"application/json"},body});
-   assert.equal(response.status,expected,`depth ${depth}`);
+   assert.equal(response.status,expected,`array depth ${depth}`);
    if(expected===400)assert.deepEqual(await response.json(),{jsonrpc:"2.0",id:null,error:{code:-32700,message:"Invalid JSON"}});
+  }
+  for(const [depth,expected] of [[127,200],[128,400]] as const){
+   let body="null";
+   for(let index=0;index<depth;index+=1)body=`{"a":${body}}`;
+   const response=await fetch(url,{method:"POST",headers:{"content-type":"application/json"},body});
+   assert.equal(response.status,expected,`object depth ${depth}`);
   }
  }finally{
   await stopServer(server);
