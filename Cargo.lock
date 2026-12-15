@@ -3612,6 +3612,7 @@ dependencies = [
  "http-body-util",
  "jsonwebtoken",
  "p256",
+ "regex",
  "reqwest 0.13.5",
  "rmcp",
  "rsa",

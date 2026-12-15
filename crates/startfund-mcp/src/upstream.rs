@@ -78,13 +78,13 @@ impl UpstreamClient {
         if name == SEARCH_TOOL {
             let keys = ["q", "source", "limit"];
             return self
-                .send_read("/api/catalog", &query_pairs(args, &keys))
+                .send_read("/api/catalog", &query_pairs(args, &keys)?)
                 .await;
         }
         if name == UPDATES_TOOL {
             let keys = ["cursor", "limit", "type"];
             return self
-                .send_read("/api/agent/updates", &query_pairs(args, &keys))
+                .send_read("/api/agent/updates", &query_pairs(args, &keys)?)
                 .await;
         }
         if name == ACCOUNT_TOOL {
@@ -283,24 +283,27 @@ fn invite_count(args: &Value) -> Result<i64, String> {
     Ok(number as i64)
 }
 
-fn query_pairs(args: &Value, keys: &[&str]) -> Vec<(String, String)> {
-    keys.iter()
-        .filter_map(|key| {
-            args.get(*key)
-                .map(|value| ((*key).to_owned(), js_string(value)))
-        })
-        .collect()
-}
-
-fn js_string(value: &Value) -> String {
-    match value {
-        Value::Null => "null".to_owned(),
-        Value::Bool(value) => value.to_string(),
-        Value::Number(value) => value.to_string(),
-        Value::String(value) => value.clone(),
-        Value::Array(values) => values.iter().map(js_string).collect::<Vec<_>>().join(","),
-        Value::Object(_) => "[object Object]".to_owned(),
+fn query_pairs(args: &Value, keys: &[&str]) -> Result<Vec<(String, String)>, String> {
+    let mut pairs = Vec::new();
+    for key in keys {
+        let Some(value) = args.get(*key) else {
+            continue;
+        };
+        let encoded = match value {
+            Value::Number(value) => match value.as_f64() {
+                Some(number) if number.is_finite() && number.fract() == 0.0 => {
+                    format!("{number:.0}")
+                }
+                _ => value.to_string(),
+            },
+            Value::String(value) => value.clone(),
+            Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_) => {
+                return Err("Invalid tool arguments".to_owned());
+            }
+        };
+        pairs.push(((*key).to_owned(), encoded));
     }
+    Ok(pairs)
 }
 
 #[cfg(test)]
@@ -403,6 +406,25 @@ mod tests {
         assert_eq!(
             upstream_api_key(&Caller::Open, &auth, &service),
             Some("service-key")
+        );
+    }
+
+    #[test]
+    fn non_scalar_query_values_fail_locally_instead_of_coercing() {
+        for value in [
+            Value::Null,
+            json!(true),
+            json!(["climate", "grant"]),
+            json!({"$gt":""}),
+        ] {
+            assert!(query_pairs(&json!({"q":value}), &["q"]).is_err());
+        }
+        assert_eq!(
+            query_pairs(&json!({"q":"climate","limit":5.0}), &["q", "limit"]).unwrap(),
+            vec![
+                ("q".to_owned(), "climate".to_owned()),
+                ("limit".to_owned(), "5".to_owned())
+            ]
         );
     }
 

@@ -4,6 +4,7 @@
 
 pub mod auth;
 pub mod origin;
+pub mod schema;
 pub mod server;
 pub mod tools;
 pub mod upstream;
@@ -61,16 +62,15 @@ impl ServerHandler for StartfundMcp {
         _context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, McpError> {
         let name = request.name.as_ref();
-        if self.get_tool(name).is_none() {
+        let Some(tool) = self.get_tool(name) else {
             return Err(McpError::invalid_params("Unknown tool", None));
+        };
+        let arguments = serde_json::Value::Object(request.arguments.unwrap_or_default());
+        if !crate::schema::validate(tool.input_schema.as_ref(), &arguments) {
+            return Err(McpError::invalid_params("Invalid params", None));
         }
         let output = if let Some(upstream) = &self.upstream {
-            upstream
-                .call_tool(
-                    name,
-                    &serde_json::Value::Object(request.arguments.unwrap_or_default()),
-                )
-                .await
+            upstream.call_tool(name, &arguments).await
         } else {
             crate::upstream::ToolText {
                 is_error: true,
@@ -219,6 +219,227 @@ mod tests {
             }
         });
         (address, server)
+    }
+
+    async fn post_mcp(
+        client: &reqwest::Client,
+        address: std::net::SocketAddr,
+        body: &serde_json::Value,
+    ) -> serde_json::Value {
+        let response = client
+            .post(format!("http://{address}/mcp"))
+            .header("content-type", "application/json")
+            .header("accept", "application/json, text/event-stream")
+            .json(body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), reqwest::StatusCode::OK);
+        response.json().await.unwrap()
+    }
+
+    fn valid_profile() -> serde_json::Value {
+        serde_json::json!({
+            "name":"Acme",
+            "description":"Grid software",
+            "sector":"climate",
+            "stage":"Seed",
+            "needs":["Grant"]
+        })
+    }
+
+    #[tokio::test]
+    async fn malformed_tool_call_envelopes_fail_closed_before_rmcp() {
+        let cancellation = CancellationToken::new();
+        let (address, server) =
+            spawn_test_server(cancellation.clone(), test_app(cancellation.clone())).await;
+        let client = reqwest::Client::new();
+        let mut id = 100;
+
+        for arguments in [
+            serde_json::Value::Null,
+            serde_json::json!([]),
+            serde_json::json!("text"),
+            serde_json::json!(1),
+            serde_json::json!(true),
+        ] {
+            id += 1;
+            let reply = post_mcp(
+                &client,
+                address,
+                &serde_json::json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":"search_funding","arguments":arguments}}),
+            )
+            .await;
+            assert_eq!(
+                reply,
+                serde_json::json!({"jsonrpc":"2.0","id":id,"error":{"code":-32602,"message":"Invalid params"}})
+            );
+        }
+
+        for params in [serde_json::Value::Null, serde_json::json!([])] {
+            id += 1;
+            let reply = post_mcp(
+                &client,
+                address,
+                &serde_json::json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":params}),
+            )
+            .await;
+            assert_eq!(
+                reply["error"],
+                serde_json::json!({"code":-32602,"message":"Invalid params"})
+            );
+        }
+
+        for body in [
+            serde_json::json!({"jsonrpc":"2.0","id":201,"method":"tools/call"}),
+            serde_json::json!({"jsonrpc":"2.0","id":202,"method":"tools/call","params":{}}),
+            serde_json::json!({"jsonrpc":"2.0","id":203,"method":"tools/call","params":{"name":7}}),
+            serde_json::json!({"jsonrpc":"2.0","id":204,"method":"tools/call","params":{"name":"not_a_tool","arguments":{}}}),
+        ] {
+            let reply = post_mcp(&client, address, &body).await;
+            assert_eq!(
+                reply["error"],
+                serde_json::json!({"code":-32602,"message":"Unknown tool"})
+            );
+        }
+
+        cancellation.cancel();
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn input_schema_validation_rejects_mass_assignment_and_type_confusion() {
+        let cancellation = CancellationToken::new();
+        let (address, server) =
+            spawn_test_server(cancellation.clone(), test_app(cancellation.clone())).await;
+        let client = reqwest::Client::new();
+        let mut nested_profile = valid_profile();
+        nested_profile
+            .as_object_mut()
+            .unwrap()
+            .insert("isAdmin".to_owned(), serde_json::json!(true));
+        let mut raise_profile = valid_profile();
+        raise_profile.as_object_mut().unwrap().insert(
+            "raiseTarget".to_owned(),
+            serde_json::json!({"amount":100000,"currency":"USD","isAdmin":true}),
+        );
+        let long_q = "x".repeat(121);
+        let cases = vec![
+            ("search_funding", serde_json::json!({"unexpected":true})),
+            ("search_funding", serde_json::json!({"q":null})),
+            (
+                "search_funding",
+                serde_json::json!({"q":["climate","grant"]}),
+            ),
+            ("search_funding", serde_json::json!({"q":{"$gt":""}})),
+            ("search_funding", serde_json::json!({"q":1})),
+            ("search_funding", serde_json::json!({"limit":"1"})),
+            ("search_funding", serde_json::json!({"q":long_q})),
+            ("get_funding_updates", serde_json::json!({"cursor":"١٢٣"})),
+            (
+                "recommend",
+                serde_json::json!({"profile":valid_profile(),"unexpectedTop":true}),
+            ),
+            ("recommend", serde_json::json!({"profile":nested_profile})),
+            ("recommend", serde_json::json!({"profile":raise_profile})),
+            (
+                "suggest_opportunity",
+                serde_json::json!({"type":"Grant","name":"Example grant","url":"https://example.com/grant","region":"US","deadline":"2027-01-01","amount":"100","currency":"USD","description":"A grant for climate builders."}),
+            ),
+            (
+                "share_report",
+                serde_json::json!({"profile":valid_profile(),"requestId":"not-a-uuid"}),
+            ),
+        ];
+
+        for (index, (name, arguments)) in cases.into_iter().enumerate() {
+            let id = 300 + index;
+            let reply = post_mcp(
+                &client,
+                address,
+                &serde_json::json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":name,"arguments":arguments}}),
+            )
+            .await;
+            assert_eq!(
+                reply,
+                serde_json::json!({"jsonrpc":"2.0","id":id,"error":{"code":-32602,"message":"Invalid params"}}),
+                "{name}"
+            );
+            assert!(!reply.to_string().contains("$gt"));
+        }
+
+        cancellation.cancel();
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn valid_arguments_pass_schema_validation_and_reach_upstream_dispatch() {
+        let cancellation = CancellationToken::new();
+        let (address, server) =
+            spawn_test_server(cancellation.clone(), test_app(cancellation.clone())).await;
+        let client = reqwest::Client::new();
+        let emoji_q = "😀".repeat(120);
+        let cases = vec![
+            ("search_funding", serde_json::json!({"q":emoji_q,"limit":1})),
+            ("search_funding", serde_json::json!({"limit":5.0})),
+            ("recommend", serde_json::json!({"profile":valid_profile()})),
+            (
+                "suggest_opportunity",
+                serde_json::json!({"type":"Grant","name":"Example grant","url":"https://example.com/grant","region":"US","deadline":"2027-01-01","amount":null,"currency":"USD","description":"A grant for climate builders."}),
+            ),
+            (
+                "share_report",
+                serde_json::json!({"profile":valid_profile(),"requestId":"00000000-0000-0000-0000-000000000000"}),
+            ),
+        ];
+
+        for (index, (name, arguments)) in cases.into_iter().enumerate() {
+            let id = 400 + index;
+            let reply = post_mcp(
+                &client,
+                address,
+                &serde_json::json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":name,"arguments":arguments}}),
+            )
+            .await;
+            assert!(reply.get("error").is_none(), "{name}: {reply}");
+            assert_eq!(reply["result"]["isError"], true, "{name}: {reply}");
+        }
+
+        cancellation.cancel();
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn batch_tool_validation_keeps_sibling_replies_and_ids() {
+        let cancellation = CancellationToken::new();
+        let (address, server) =
+            spawn_test_server(cancellation.clone(), test_app(cancellation.clone())).await;
+        let client = reqwest::Client::new();
+        let reply = post_mcp(
+            &client,
+            address,
+            &serde_json::json!([
+                {"jsonrpc":"2.0","id":"bad","method":"tools/call","params":{"name":"search_funding","arguments":[]}},
+                {"jsonrpc":"2.0","id":"ping","method":"ping"},
+                {"jsonrpc":"2.0","id":"valid","method":"tools/call","params":{"name":"search_funding","arguments":{"q":"energy"}}}
+            ]),
+        )
+        .await;
+        let replies = reply.as_array().unwrap();
+        assert_eq!(replies.len(), 3, "{reply}");
+        assert_eq!(replies[0]["id"], "bad");
+        assert_eq!(replies[0]["error"]["code"], -32602);
+        assert_eq!(replies[0]["error"]["message"], "Invalid params");
+        assert_eq!(replies[1]["id"], "ping");
+        assert!(replies[1]["result"].is_object());
+        assert_eq!(replies[2]["id"], "valid");
+        assert_eq!(replies[2]["result"]["isError"], true);
+        let encoded = reply.to_string();
+        assert!(!encoded.contains("-32601"));
+        assert!(!encoded.contains(r#""message":"tools/call""#));
+
+        cancellation.cancel();
+        server.await.unwrap();
     }
 
     #[tokio::test]
