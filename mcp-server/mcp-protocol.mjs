@@ -6,7 +6,7 @@ const updateSpec={name:"get_funding_updates",description:"Read the Pro-only fund
 }};
 const country={type:"string",pattern:"^[A-Za-z]{2}$"};
 const subdivision={type:"string",pattern:"^[A-Za-z]{2}-[A-Za-z0-9]{1,3}$"};
-const profile={type:"object",properties:{name:{type:"string"},description:{type:"string"},sector:{type:"string"},stage:{enum:["Idea","Pre-seed","Seed","Growth","Not sure"]},region:{enum:["US","DE","UK","EU","Other"]},regionExplicit:{type:"boolean"},companyCountry:country,developerCountries:{type:"array",items:country,maxItems:8},companySubdivision:subdivision,developerSubdivisions:{type:"array",items:subdivision,maxItems:8},traction:{enum:["Prototype","Pilot or users","Revenue"]},teamSize:{type:"integer",minimum:1,maximum:100000},raiseTarget:{type:"object",properties:{amount:{type:"number",exclusiveMinimum:0,maximum:1000000000},currency:{enum:["USD","EUR","GBP","INR","AUD","SGD","HKD"]}},required:["amount","currency"]},needs:{type:"array",items:{enum:["Grant","Tender","Accelerator","VC","Perks","Growth"]}}},required:["name","description","sector","stage","needs"]};
+const profile={type:"object",properties:{name:{type:"string"},description:{type:"string"},sector:{type:"string"},stage:{enum:["Idea","Pre-seed","Seed","Growth","Not sure"]},region:{enum:["US","DE","UK","EU","Other"]},regionExplicit:{type:"boolean"},companyCountry:country,developerCountries:{type:"array",items:country,maxItems:8},companySubdivision:subdivision,developerSubdivisions:{type:"array",items:subdivision,maxItems:8},traction:{enum:["Prototype","Pilot or users","Revenue"]},teamSize:{type:"integer",minimum:1,maximum:100000},raiseTarget:{type:"object",properties:{amount:{type:"number",exclusiveMinimum:0,maximum:1000000000},currency:{enum:["USD","EUR","GBP","INR","AUD","SGD","HKD"]}},required:["amount","currency"],additionalProperties:false},needs:{type:"array",items:{enum:["Grant","Tender","Accelerator","VC","Perks","Growth"]}}},required:["name","description","sector","stage","needs"],additionalProperties:false};
 const reportSpec={name:"funding_report",description:"Return a funding report for a confirmed profile: shortlisted grants, accelerators and investors, the published amount for each, per-currency ranges with their basis, totals and source citations. Amounts are estimates from public data, not financial advice, and a missing amount stays null.",inputSchema:{
  type:"object",properties:{profile,query:{type:"string",maxLength:160},kind:{type:"string",enum:["Grant","Tender","Accelerator","VC","Perks","Growth"]},region:{type:"string",minLength:2,maxLength:2,pattern:"^[A-Za-z]{2}$"}},required:["profile"],additionalProperties:false
 }};
@@ -60,9 +60,9 @@ const adminWhitelistSpec={name:"admin_whitelist_candidate",description:"Whitelis
 }};
 export const adminSpecs=[adminInviteSpec,adminWaitlistSpec,adminWhitelistSpec];
 export const publicSpecs=[spec,
- {name:"analyze_company",description:"Infer a draft profile from a public company website.",inputSchema:{type:"object",properties:{company:{type:"string",maxLength:240}},required:["company"]}},
- {name:"recommend",description:"Rank funding opportunities and return a project funding check. Ranges are estimates from public data, not financial advice.",inputSchema:{type:"object",properties:{profile},required:["profile"]}},
- {name:"builder_bundle",description:"Find official free tiers and startup credits.",inputSchema:{type:"object",properties:{profile}}},
+ {name:"analyze_company",description:"Infer a draft profile from a public company website.",inputSchema:{type:"object",properties:{company:{type:"string",maxLength:240}},required:["company"],additionalProperties:false}},
+ {name:"recommend",description:"Rank funding opportunities and return a project funding check. Ranges are estimates from public data, not financial advice.",inputSchema:{type:"object",properties:{profile},required:["profile"],additionalProperties:false}},
+ {name:"builder_bundle",description:"Find official free tiers and startup credits.",inputSchema:{type:"object",properties:{profile},additionalProperties:false}},
  reportSpec,
  accountStateSpec,
  updateSpec,
@@ -75,6 +75,46 @@ export const specs=[...publicSpecs,...adminSpecs];
 const visibleSpecs=config=>config?.admin?specs:publicSpecs;
 const version="2025-11-25";
 const supported=new Set([version,"2025-06-18","2025-03-26","2024-11-05"]);
+const objectValue=value=>typeof value==="object"&&value!==null&&!Array.isArray(value);
+const typeMatches=(value,type)=>{
+ if(type==="string")return typeof value==="string";
+ if(type==="number")return typeof value==="number"&&Number.isFinite(value);
+ if(type==="integer")return Number.isInteger(value);
+ if(type==="boolean")return typeof value==="boolean";
+ if(type==="array")return Array.isArray(value);
+ if(type==="object")return objectValue(value);
+ if(type==="null")return value===null;
+ return false;
+};
+const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const validSchema=(value,schema)=>{
+ const types=schema.type===undefined?[]:Array.isArray(schema.type)?schema.type:[schema.type];
+ if(types.length&&!types.some(type=>typeMatches(value,type)))return false;
+ if(Array.isArray(schema.enum)&&!schema.enum.includes(value))return false;
+ if(typeof value==="string"){
+  const length=[...value].length;
+  if(schema.minLength!==undefined&&length<schema.minLength)return false;
+  if(schema.maxLength!==undefined&&length>schema.maxLength)return false;
+  if(schema.pattern!==undefined&&!new RegExp(schema.pattern).test(value))return false;
+  if(schema.format==="uuid"&&!uuidPattern.test(value))return false;
+ }
+ if(typeof value==="number"){
+  if(schema.minimum!==undefined&&value<schema.minimum)return false;
+  if(schema.maximum!==undefined&&value>schema.maximum)return false;
+  if(schema.exclusiveMinimum!==undefined&&value<=schema.exclusiveMinimum)return false;
+ }
+ if(objectValue(value)){
+  const properties=schema.properties??{};
+  for(const key of schema.required??[])if(!Object.hasOwn(value,key))return false;
+  if(schema.additionalProperties===false)for(const key of Object.keys(value))if(!Object.hasOwn(properties,key))return false;
+  for(const [key,child] of Object.entries(properties))if(Object.hasOwn(value,key)&&!validSchema(value[key],child))return false;
+ }
+ if(Array.isArray(value)){
+  if(schema.maxItems!==undefined&&value.length>schema.maxItems)return false;
+  if(schema.items!==undefined)for(const item of value)if(!validSchema(item,schema.items))return false;
+ }
+ return true;
+};
 const response=(id,value)=>({jsonrpc:"2.0",id,...value});
 const adminHeaders=config=>({
  "x-startfund-client":"mcp",
@@ -120,9 +160,16 @@ export async function respond(message,config){
   case "ping":return result({});
   case "tools/list":return result({tools:visibleSpecs(config)});
   case "tools/call":{
-   const name=message.params?.name;
-   if(!visibleSpecs(config).some(tool=>tool.name===name))return error(-32602,"Unknown tool");
-   const args=message.params.arguments??{};
+   const params=message.params;
+   if(params!==undefined&&!objectValue(params))return error(-32602,"Invalid params");
+   if(params&&(params._meta!==undefined&&!objectValue(params._meta)||params.inputResponses!==undefined&&!objectValue(params.inputResponses)||params.requestState!==undefined&&typeof params.requestState!=="string"))return error(-32602,"Invalid params");
+   const name=params?.name;
+   const tool=visibleSpecs(config).find(candidate=>candidate.name===name);
+   if(!tool)return error(-32602,"Unknown tool");
+   const given=params?.arguments;
+   if(given!==undefined&&!objectValue(given))return error(-32602,"Invalid params");
+   const args=given??{};
+   if(!validSchema(args,tool.inputSchema))return error(-32602,"Invalid params");
    if(adminSpecs.some(tool=>tool.name===name))return result(await adminCall(name,args,config));
    const catalog=name===spec.name, updates=name===updateSpec.name, report=name===reportSpec.name, account=name===accountStateSpec.name;
    const override=postOverrides[name];

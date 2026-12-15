@@ -140,7 +140,7 @@ test("assistant draft_outreach and share_report run offline against fixture cata
  assert.ok(legacyPath);
  assert.notEqual(legacyPath,path,"the explicit ID creates a distinct share");
  frozen+=30_000;
- const legacyRetry={...legacyCall,params:{name:"share_report",arguments:{profile:{...profile,companyCountry:" uk "}}}};
+ const legacyRetry={...legacyCall,params:{name:"share_report",arguments:{profile}}};
  const legacyResult=await respond(legacyRetry,config);
  assert.equal(legacyResult.result.isError,undefined);
  assert.equal(JSON.parse(legacyResult.result.content[0].text).path,legacyPath,"a retry can cross the window boundary");
