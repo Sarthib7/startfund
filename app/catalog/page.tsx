@@ -5,7 +5,7 @@ import { BrandMark } from "../brand-mark";
 import { FundingLogo } from "../funding-logo";
 import { catalog } from "../../lib/store";
 import { rights, type Fact } from "../../lib/facts";
-import { kinds, listingStatus,opportunityLocation,regions } from "../../lib/domain";
+import { deadlineSummary, kinds, listingStatus,opportunityLocation,regions } from "../../lib/domain";
 import { catalogOverview, openSourceProgramGroups } from "../../lib/catalog-overview";
 import { Overview } from "./overview";
 import { ExploreDate,ExploreEmpty } from "./results-ui";
@@ -64,7 +64,7 @@ export default async function FundingCatalog({searchParams}:{searchParams:Promis
   const date=status==="Forthcoming"&&o.opensAt?o.opensAt:o.deadline;
   return <article key={o.id} className="panel explore-card"><div className="explore-card-top"><span className="rowtag">{o.kind==="VC"?"Investor":o.kind} · {o.source}</span><span className="badge">{status}</span></div>
    <div className="funding-card-identity"><FundingLogo id={o.programId??o.id} url={o.url} name={o.title}/><h3>{o.title}</h3></div>{(o.eligibility||o.description)&&<p className="explore-description">{o.eligibility||o.description}</p>}
-   <dl><div><dt>Region</dt><dd>{opportunityLocation(o)??(o.region==="Global"?"Global":regions[o.region])}</dd></div><div><dt>{o.amount?"Stated amount":"Amount"}</dt><dd>{o.amount?new Intl.NumberFormat("en",{style:"currency",currency:o.currency,maximumFractionDigits:0}).format(o.amount):"Not stated"}</dd></div><div><dt>{status==="Forthcoming"&&o.opensAt?"Opens":o.noticeExpires?"Next due":status==="Late applications"?"On-time deadline":"Deadline"}</dt><dd>{date?<ExploreDate value={date}/>:o.deadlineNote??"Not listed"}</dd></div></dl>
+   <dl><div><dt>Region</dt><dd>{opportunityLocation(o)??(o.region==="Global"?"Global":regions[o.region])}</dd></div><div><dt>{o.amount?"Stated amount":"Amount"}</dt><dd>{o.amount?new Intl.NumberFormat("en",{style:"currency",currency:o.currency,maximumFractionDigits:0}).format(o.amount):"Not stated"}</dd></div><div><dt>{status==="Forthcoming"&&o.opensAt?"Opens":o.noticeExpires?"Next due":status==="Late applications"?"On-time deadline":"Deadline"}</dt><dd>{date?<ExploreDate value={date}/>:deadlineSummary(o,status)}</dd></div></dl>
    <div className="explore-card-foot"><a href={o.url} target="_blank" rel="noreferrer">View source ↗</a><small>{o.verifiedAt?`Checked ${o.verifiedAt.slice(0,10)}`:`Fetched ${o.fetchedAt.slice(0,10)}`}</small></div>
    <TrackRecordCard record={o.trackRecord}/>
   </article>;

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link";
 import { BrandMark } from "./brand-mark";
 import { FundingLogo } from "./funding-logo";
-import { kinds, listingStatus, opportunityLocation, regions, selectProfileRegion, type Profile, type Radar, type Match, type Opportunity } from "../lib/domain";
+import { deadlineSummary, kinds, listingStatus, opportunityLocation, regions, selectProfileRegion, type Profile, type Radar, type Match, type Opportunity } from "../lib/domain";
 import { digestHtml } from "../lib/digest";
 import { ShareControls } from "./share-controls";
 import { SuggestOpportunity } from "./suggest-opportunity";
@@ -26,7 +26,6 @@ function requestError(res:Response,data:{error?:string;pricing?:string},fallback
 const names={Grant:"Grants",Tender:"Tenders",Accelerator:"Accelerators",VC:"Investors",Perks:"Free builder bundle",Growth:"Growth"} as const;
 const formatDate=(value:string)=>new Intl.DateTimeFormat("en",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"}).format(new Date(value));
 const money=(value:number,m:Match)=>new Intl.NumberFormat("en",{style:"currency",currency:m.currency,maximumFractionDigits:0}).format(value);
-const dueLabel=(m:Match)=>m.noticeExpires?"Next due":listingStatus(m)==="Late applications"?"On-time deadline":"Due";
 const initialClean=(p:Profile)=>selectProfileRegion({...p,name:"",description:"",sector:"",email:"",companyCountry:undefined,developerCountries:undefined,companySubdivision:undefined,developerSubdivisions:undefined,priorNihAward:undefined,plansClinicalTrial:undefined,traction:undefined,teamSize:undefined,raiseTarget:undefined});
 
 export default function Dashboard({initialProfile,initialRadar,initialSample,initialNow,signedIn,initialBalance,plan}:{initialProfile:Profile;initialRadar:Radar;initialSample:boolean;initialNow:string;signedIn:boolean;initialBalance:AnalysisBalance|null;plan:Plan}){
@@ -195,16 +194,20 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
      <ul className="rows">{shownBundle ? shownBundle.map(item=><li key={item.id}><FundingLogo id={item.programId??item.id} url={item.url}/><div className="rowmain">
       <div className="rowtag">{item.source}</div><a className="rowtitle" href={item.url} target="_blank" rel="noreferrer">{item.title} ↗</a>
       <p className="rowmeta">{item.eligibility}</p>
-     </div></li>) : shown.map(m=><li key={m.id}><FundingLogo id={m.programId??m.id} url={m.url}/><div className="rowmain">
-      <div className="rowtag">{m.kind} · {m.source} · {listingStatus(m)}</div>
+     </div></li>) : shown.map(m=>{
+     const status=listingStatus(m);
+     const cadence=deadlineSummary(m,status);
+     return <li key={m.id}><FundingLogo id={m.programId??m.id} url={m.url}/><div className="rowmain">
+      <div className="rowtag">{m.kind} · {m.source} · {status}</div>
       <button className="rowtitle" onClick={()=>choose(m)}>{m.title} <span aria-hidden>›</span></button>
-      <div className="rowmeta">{m.opensAt&&listingStatus(m)==="Forthcoming"&&<span>Opens {formatDate(m.opensAt)}</span>}
-       {m.deadline&&<span>{dueLabel(m)} {formatDate(m.deadline)}</span>}{m.noticeExpires&&<span>Notice expires {formatDate(m.noticeExpires)}</span>}
+      <div className="rowmeta">{m.opensAt&&status==="Forthcoming"&&<span>Opens {formatDate(m.opensAt)}</span>}
+       {m.deadline?<span>{m.noticeExpires?"Next due":status==="Late applications"?"On-time deadline":"Due"} {formatDate(m.deadline)}</span>:cadence&&<span>{cadence}</span>}{m.noticeExpires&&<span>Notice expires {formatDate(m.noticeExpires)}</span>}
        {m.amount&&<span>Award ceiling {money(m.amount,m)}</span>}{opportunityLocation(m)&&<span>{opportunityLocation(m)}</span>}<a href={m.url} target="_blank" rel="noreferrer">Source ↗</a>
       </div>{m.regionNote&&<small className="warning">{m.regionNote}</small>}{m.prerequisites?.length?<small className="warning"> {m.prerequisites.join(" · ")}</small>:null}
       {m.kind==="Perks"&&<p className="rowmeta">{m.eligibility}</p>}
       {m.trackRecord&&<TrackRecordCard record={m.trackRecord}/>}
-     </div><div className="score"><b>{m.score}%</b><span>FIT</span></div></li>)}</ul>
+     </div><div className="score"><b>{m.score}%</b><span>FIT</span></div></li>;
+    })}</ul>
      {!resultCount&&<p className="empty">{filter==="VC"?"No investor matches for this profile. Product launches aren’t investor opportunities.":"No matches in this view. Try another category or edit your profile."}</p>}
      {!shownBundle&&!!radar.lockedCount&&<div className="explore-unlock"><div><strong>{radar.lockedCount} more {radar.lockedCount===1?"match":"matches"} in this scan</strong><p>Upgrade to see every match, its source, and why it fits.</p></div><Link className="secondary" href="/pricing">Compare plans</Link></div>}
      {!!radar.evidence?.length&&<details><summary>Related past funding ({radar.evidence.length})</summary><ul className="fact-list">{radar.evidence.map(f=><li key={f.id}><a href={f.url} target="_blank" rel="noreferrer">{f.title} ↗</a><small>{f.source} · {f.kind} · Not open for applications</small></li>)}</ul></details>}

@@ -394,9 +394,9 @@ export const sources = {
     return [...new Map(outputs.flat().map(o=>[o.id,o])).values()];
   },
   "Accelerator directory":async(at:string):Promise<Opportunity[]>=> [
-    {id:"yc",title:"Y Combinator — Winter 2027",url:"https://www.ycombinator.com/apply", eligibility:"On-time applications closed November 2 at 8 p.m. Pacific; late applications are accepted. Early-stage founders.",
-      deadline:"2026-11-02",status:"Late applications" as const,verifiedAt:"2026-11-25"},
-    {id:"ts",title:"Techstars Accelerators",url:"https://www.techstars.com/accelerators",eligibility:"Official program directory; confirm each program’s dates and eligibility. Early-stage founders."},
+    {id:"yc",title:"Y Combinator — Spring 2027",url:"https://www.ycombinator.com/apply", eligibility:"Spring 2027 batch runs March to June in San Francisco. On-time deadline Feb 15, 2027 at 8 p.m. PT; late applications accepted. Early-stage founders.",
+      deadline:"2027-02-15",status:"Open" as const,deadlineNote:"On-time deadline Feb 15, 2027 at 8 p.m. PT; late applications accepted.",verifiedAt:"2026-12-16"},
+    {id:"ts",title:"Techstars Accelerators",url:"https://www.techstars.com/accelerators",eligibility:"Official program directory; confirm each program’s dates and eligibility. Early-stage founders.",deadlineNote:"Varies by accelerator cohort; check official directory.",verifiedAt:"2026-12-16"},
   ].map((o):Opportunity=>({deadline:null,...o,kind:"Accelerator",region:"Global",source:"Accelerator directory",amount:null,currency:"USD",fetchedAt:at,programId:o.id})).concat(corporateProgramRows(at)),
   "Official program links":async(at:string)=>curatedProgramRows(at),
 };
