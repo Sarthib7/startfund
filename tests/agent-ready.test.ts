@@ -10,8 +10,10 @@ import { resolveRobots, resolveSitemap } from "next/dist/build/webpack/loaders/m
 import { GET as markdownRoute } from "../app/agent-markdown/route";
 import robots from "../app/robots";
 import sitemap from "../app/sitemap";
-import { contentSecurityPolicy, homepageLinkHeaders, htmlSecurityHeaders, securityHeaders } from "../next.config";
+import * as nextConfig from "../next.config";
 import proxy, { config } from "../proxy";
+
+const { contentSecurityPolicy, homepageLinkHeaders, htmlSecurityHeaders, securityHeaders }=nextConfig;
 
 process.env.RADAR_DB_PATH=":memory:";
 process.env.BETTER_AUTH_SECRET="test-only-agent-ready-secret-with-32-bytes";
@@ -100,6 +102,13 @@ test("HTML routes configure standard security headers without unsafe-eval",()=>{
   "CSP must not set form-action; OAuth consent 303s to external redirect_uris");
  assert.ok(homepageLinkHeaders.every(entry=>!entry.headers.some(header=>header.key==="Content-Security-Policy")),
   "homepage Link rule must stay separate from CSP");
+});
+
+test("API routes configure nosniff without HTML security headers",()=>{
+ assert.ok("apiSecurityHeaders" in nextConfig);
+ assert.deepEqual(nextConfig.apiSecurityHeaders,[
+  {source:"/api/(.*)",headers:[{key:"X-Content-Type-Options",value:"nosniff"}]},
+ ]);
 });
 
 test("the landing page negotiates markdown without changing the HTML path",async()=>{

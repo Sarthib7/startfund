@@ -128,7 +128,10 @@ async function initAuth(config:NonNullable<ReturnType<typeof authConfig>>){
   trustedOrigins:accountOrigins(),
   secret:config.secret,
   database:{db:new Kysely({dialect}),type:"sqlite"},
-  advanced:{cookiePrefix},
+  advanced:{
+   cookiePrefix,
+   ...(process.env.VERCEL==="1"?{ipAddress:{ipAddressHeaders:["x-vercel-forwarded-for"]}}:{}),
+  },
   // Rate limiting uses memory storage: zero schema risk, and Vercel warm
   // instances still absorb the common script-hammering pattern. Distributed
   // abuse across cold instances is the documented residual; the database-backed
