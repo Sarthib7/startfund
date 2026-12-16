@@ -45,7 +45,11 @@ export default async function proxy(request:NextRequest){
  if(api&&request.headers.has("authorization"))return NextResponse.next();
  if(readBetaSession(request.headers))return NextResponse.next();
  if(await readAccount(request.headers))return NextResponse.next();
- if(api)return NextResponse.json({error:"Authentication required."},{status:401,headers:{"Cache-Control":"no-store"}});
+ if(api){
+  const headers=new Headers({"Cache-Control":"no-store"});
+  if(path.startsWith("/api/v1/"))headers.set("WWW-Authenticate","Bearer");
+  return NextResponse.json({error:"Authentication required."},{status:401,headers});
+ }
  return loginRedirect(request);
 }
 

@@ -240,3 +240,14 @@ test("proxy lets /mcp and both skill paths through and still gates /app", async 
  assert.equal(login.pathname, "/login");
  assert.equal(login.searchParams.get("next"), "/app");
 });
+
+test("proxy challenges unauthenticated v1 API callers with Bearer", async () => {
+ const v1 = await proxy(new NextRequest(`${discovery.origin}/api/v1/search`));
+ assert.equal(v1.status, 401);
+ assert.equal(v1.headers.get("cache-control"), "no-store");
+ assert.equal(v1.headers.get("www-authenticate"), "Bearer");
+
+ const other = await proxy(new NextRequest(`${discovery.origin}/api/radar`));
+ assert.equal(other.status, 401);
+ assert.equal(other.headers.get("www-authenticate"), null);
+});

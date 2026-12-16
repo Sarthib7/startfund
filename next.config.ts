@@ -35,6 +35,10 @@ export const htmlSecurityHeaders = [
  },
 ];
 
+export const apiSecurityHeaders = [
+ { source: "/api/(.*)", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }] },
+];
+
 // RFC 8288 link to the markdown representation of the public landing page.
 // The API catalog is NOT advertised here: Next applies same-source header rules
 // with setHeader, so a second `Link` value would overwrite this one. The
@@ -45,7 +49,7 @@ export const homepageLinkHeaders = [
 
 const config: NextConfig = {
  headers() {
-  return [...homepageLinkHeaders, ...htmlSecurityHeaders];
+  return [...homepageLinkHeaders, ...htmlSecurityHeaders, ...apiSecurityHeaders];
  },
 };
 
