@@ -195,6 +195,10 @@ export function listingStatus(o:Opportunity,asOf=new Date().toISOString()):Listi
   if (o.opensAt && o.opensAt>day) return "Forthcoming";
   return o.status ?? "Program link";
 }
+export function deadlineSummary(o:Pick<Opportunity,"deadline"|"opensAt"|"deadlineNote">,status:ListingStatus):string|null {
+  if(o.deadline||(status==="Forthcoming"&&o.opensAt))return null;
+  return o.deadlineNote||(status==="Rolling"?"Rolling (open)":status==="Closed"?"Closed":"Check source for dates");
+}
 const statusOrder:Record<ListingStatus,number>={Open:0,Rolling:0,"Late applications":0,Forthcoming:1,"Program link":2,Unknown:2,Closed:3};
 export const byListingStatus=(a:Opportunity,b:Opportunity)=>statusOrder[listingStatus(a)]-statusOrder[listingStatus(b)];
 export const catalogWords=(text:string)=>(text.toLowerCase().match(/[\p{L}\p{N}]+/gu)??[]).map(stem);

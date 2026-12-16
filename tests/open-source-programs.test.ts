@@ -7,7 +7,7 @@ import { corporateProgramRows } from "../lib/facts";
 import { builderBundle, catalog } from "../lib/store";
 
 process.env.RADAR_DB_PATH=":memory:";
-const at="2026-11-27T12:00:00Z";
+const at="2026-12-16T12:00:00Z";
 const rows=[...curatedProgramRows(at),...corporateProgramRows(at)];
 const byId=new Map(rows.map(row=>[row.id,row]));
 const directIds=["nlnet-restack","nlnet-codesupply","sovereign-tech-fund","aws-open-source-credits","openai-codex-oss"];
@@ -31,20 +31,23 @@ test("curated startup and open-source programs exist with truthful types and amo
 test("open-source opportunities are counted separately from startup-dependent programs",()=>{
  const [direct,startup]=openSourceProgramGroups(rows,at);
  assert.equal(direct.applyNow,5);
- assert.equal(startup.applyNow,15);
+ assert.equal(startup.applyNow,14);
  assert.deepEqual(new Set(direct.listings.map(row=>row.id)),new Set(directIds));
- assert.deepEqual(new Set(startup.listings.map(row=>row.id)),new Set(startupIds));
+ assert.deepEqual(new Set(startup.listings.map(row=>row.id)),new Set(startupIds.filter(id=>id!=="vercel-x")));
 });
 
 test("closed deadlines are not counted and Vercel X closes after November 29",()=>{
  const vercel=byId.get("vercel-x")!;
+ const openVercel={...vercel,status:"Open" as const};
+ const rowsBeforeClose=rows.map(row=>row.id===vercel.id?openVercel:row);
  const before="2026-11-30T07:59:58Z";
  const after="2026-11-30T08:00:00Z";
- assert.equal(listingStatus(vercel,before),"Open");
- assert.equal(openSourceProgramGroups(rows,before)[1].applyNow,15);
- assert.equal(listingStatus(vercel,after),"Closed");
- assert.equal(openSourceProgramGroups(rows,after)[1].applyNow,14);
- assert.ok(!openSourceProgramGroups(rows,after)[1].listings.some(row=>row.id==="vercel-x"));
+ assert.equal(listingStatus(openVercel,before),"Open");
+ assert.equal(openSourceProgramGroups(rowsBeforeClose,before)[1].applyNow,15);
+ assert.equal(listingStatus(openVercel,after),"Closed");
+ assert.equal(openSourceProgramGroups(rowsBeforeClose,after)[1].applyNow,14);
+ assert.equal(vercel.status,"Closed");
+ assert.ok(!openSourceProgramGroups(rows,at)[1].listings.some(row=>row.id==="vercel-x"));
 });
 
 test("only open, rolling, and late-application rows count as apply-now possibilities",()=>{
