@@ -32,7 +32,7 @@ ${remoteInstallConfig}
 The first call answers \`401\`. Read \`resource_metadata\` from the \`WWW-Authenticate\` challenge and fetch that document. It names the MCP resource and the authorization server. Then:
 
 1. Fetch OIDC discovery at \`<issuer>/.well-known/openid-configuration\`.
-2. Register the client with a Client ID Metadata Document. Dynamic client registration is not advertised.
+2. Register the client: use dynamic client registration (\`registration_endpoint\` in discovery) or a Client ID Metadata Document if your client supports CIMD.
 3. Request an authorization code with PKCE \`S256\`.
 4. Sign in at \`https://startfund.ironvale.llc/login\` and accept the OAuth consent screen.
 5. Exchange the code for an audience-bound token for \`${mcpEndpoint}\`.
