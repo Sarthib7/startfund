@@ -461,7 +461,7 @@
     },
     {
       "name": "get_funding_updates",
-      "description": "Read the Pro-only funding update journal. Requires a Pro bearer credential: in OAuth mode the adapter forwards the caller's own token, and in shared-secret and open modes it sends STARTFUND_API_KEY. limit caps journal rows scanned, not returned events. cursor is the sequence of the last scanned row. Rows skipped by the type filter and rows excluded as invalid or non-HTTPS still advance cursor. Keep paging while hasMore is true, even when events is empty. opportunity.deadline_changed events include newDeadline when recorded. Pro keys get 500 requests per UTC day with an 8-per-minute burst limit.",
+      "description": "Read the funding update journal. In OAuth mode the adapter forwards the caller's own token and the account plan quota applies (Free: 10 per UTC day, Pro: 500); in shared-secret and open modes it sends STARTFUND_API_KEY, a Pro agency credential. limit caps journal rows scanned, not returned events. cursor is the sequence of the last scanned row. Rows skipped by the type filter and rows excluded as invalid or non-HTTPS still advance cursor. Keep paging while hasMore is true, even when events is empty. opportunity.deadline_changed events include newDeadline when recorded. The burst limit is 8 per minute.",
       "inputSchema": {
         "type": "object",
         "properties": {
