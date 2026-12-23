@@ -81,6 +81,7 @@ The same session authorizes the MCP consent screen. After sign-in, the login pag
 | \`draft_outreach\` | You have a ranked listing id and need an outreach draft for it. |
 | \`share_report\` | You need a public read-only snapshot URL. Retry promptly with the same profile and credentials or visitor cookie. For a distinct snapshot, a later retry, or recovery without a visitor cookie, pass an optional UUID v4 requestId on creation and reuse it on retry. |
 | \`suggest_opportunity\` | You found an official funding page the catalog lacks. |
+| \`submit_feedback\` | You have user-consented feedback, a listing dispute, or a bug ticket to report; pass userConsent:true only after the user agrees. |
 | \`update_delivery_preferences\` | You manage digest and alert settings for a Premium account. |
 
 For a funding question, use this order:

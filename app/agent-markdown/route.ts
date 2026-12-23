@@ -19,7 +19,7 @@ Remote Streamable HTTP endpoint at \`${mcpEndpoint}\`. Add this config to Claude
 ${remoteInstallConfig}
 \`\`\`
 
-Public tools: \`search_funding\`, \`analyze_company\`, \`recommend\`, \`builder_bundle\`, \`funding_report\`, \`get_funding_updates\`, \`get_account_state\`, \`draft_outreach\`, \`share_report\`, \`suggest_opportunity\`, \`update_delivery_preferences\`.
+Public tools: \`search_funding\`, \`analyze_company\`, \`recommend\`, \`builder_bundle\`, \`funding_report\`, \`get_funding_updates\`, \`get_account_state\`, \`draft_outreach\`, \`share_report\`, \`suggest_opportunity\`, \`submit_feedback\`, \`update_delivery_preferences\`.
 
 Read the install and use guide at [${origin}/SKILL.md](${origin}/SKILL.md).
 
