@@ -12,3 +12,8 @@ next-env.d.ts
 
 # Local agent tooling state (worktrees, plugins)
 .agents/
+
+# local tooling artifacts
+.superstack/
+research/seed-skill.md
+skills-lock.json
