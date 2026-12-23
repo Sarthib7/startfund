@@ -6,9 +6,11 @@ Supersedes the earlier 2026-12-23 handoff (which described pre-merge state: "no 
 
 ## Headline state
 
-- *Everything through PR #145 is merged and deployed* (free-updates quota #144, landing connect-strip #145; head moves — check `git log`). Full local suite *410/410*, `tsc --noEmit` 0, `next build` 0. GitHub Actions remains billing-blocked, so the local suite is the merge gate (carried rule).
+- *Everything through PR #150 is merged and deployed.* Full local suite *422/422* at the #148 gate, `tsc --noEmit` 0, `next build` 0. GitHub Actions remains billing-blocked, so the local suite is the merge gate (carried rule).
 - *Prod:* `https://startfund.ironvale.llc` (Vercel project `teleshops-projects/startfund`, **Hobby plan → max 2 cron jobs**, both slots used). Home/catalog/MCP endpoints healthy; DCR **on** since 2026-12-23 evening (owner decision for the MVP agent flow: any MCP client can self-register; hardened by #135 uniform errors + #139 authorize rate limit; `POST /api/auth/oauth2/register` → 201, drift check expects on).
 - *Scope A LIVE — model features run on the owner's OpenAI key.* `OPENAI_API_KEY` (sensitive) + `RADAR_MODEL_PROVIDER=openai` set on Vercel production; model defaults to `gpt-4.1-mini` (`RADAR_MODEL_NAME` unset). Verified end-to-end: local `generateStructured` call `{"ok":true}`, and a live in-browser analysis on a Stripe scan returned real model output. **DeepSeek swap later is env-only:** set `RADAR_MODEL_BASE_URL=https://api.deepseek.com/v1` + swap the key + `RADAR_MODEL_NAME=deepseek-chat`; `safeModelBaseURL` (https-only, private-host-blocked) and the `.chat()` routing for compatible endpoints shipped in #132.
+- *Feedback toolkit LIVE (#148):* 12th public MCP tool `submit_feedback` (kind feedback/dispute/ticket, `userConsent:true` required, account-bound, SF-prefixed ids, Free 5/day). Live E2E: consent-false 400, consent-true 201 `SF-546566fb`, row stored account-bound, admin queue at /admin. **Ping email did NOT land — #151 open** (pingTeam swallows failures by design; Resend log shows no send).
+- *README restructured for open source (#149):* logo header, hero/catalog/dashboard screenshots (`docs/assets/readme/`), dated data table (259 listings, 85 funders, 10 sources), named-node mermaid flow, 4-step agent connect with exact config bytes, roadmap linking open issues, benchmark preserved in a details block. AI-tell detector 2/100. Skill tool lists fixed in #150.
 - *Correction to prior handoff:* "Model drafts are off in prod" is no longer true (see above). `ANTHROPIC_API_KEY` remains set but unused.
 - ⚠ *Free analysis quota is currently 0* on the owner account (`analysis.remaining:0` — trial consumed by E2E verification). Knobs: `FREE_ANALYSIS_TRIAL`, `PRO_MONTHLY_ANALYSES`, or grant the account a paid plan. Outreach drafts for Free stay template-only by design (`lib/outreach.ts` gate).
 
@@ -36,7 +38,7 @@ Supersedes the earlier 2026-12-23 handoff (which described pre-merge state: "no 
 ## Blocked / parked (all need owner input)
 
 - ***#118 DONE (2026-12-23):*** cleanup executed via owner-approved `turso auth login` — 6 of the 7 listed audit clients found (one already absent; count corrected in the issue), deleted with both `shared_scans` rows; post-check 0 remaining, 13→7 total clients, legitimate rows untouched. Turso CLI stays authed as `sarthib7` for future ops (delete path: `turso db shell startfund "<SQL>"`; always verify-then-delete).
-- *#136* (catalog enumeration accept-vs-meter) — owner decision. (#122 merged 2026-12-23.)
+- *#136* (catalog enumeration accept-vs-meter) — owner decision. (#122 merged 2026-12-23.) *#151* (feedback ping silent failure), *#152* (cargo untestable on host: libllhttp dylib; Rust tools.rs list hand-synced).
 - *Phase B — Hermes funding agent:* planned, not built. `docs/superpowers/plans/2026-12-23-hermes-funding-agent.md` (architecture, harvested 10-tool inventory, milestones). Owner wants a full-fledged funding agent later; the briefs job is its first autonomous slice.
 - *Phase 3 — proactive next-open prediction:* not built; reopen detection (#115) is reactive. Needs cadence data the curated catalog lacks.
 - *Audit gaps (older, unchanged):* curated accelerator deadlines are hand-edited constants; list growth is human-gated (admin review queue); no cron-failure alerting.
