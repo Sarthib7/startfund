@@ -5,8 +5,9 @@ process.env.RADAR_DB_LOCAL="1";
 process.env.RADAR_DB_PATH=":memory:";
 
 import {db} from "../lib/database";
-import {runFundingBriefs,selectBriefTargets,type BriefGenerate} from "../lib/briefs";
+import {runFundingBriefs,selectBriefTargets,shapeBriefs,type BriefGenerate,type BriefRow} from "../lib/briefs";
 import {type Opportunity} from "../lib/domain";
+import {NextRequest} from "next/server";
 
 function opp(id:string,source:string,deadline:string,status:Opportunity["status"]="Open"):Opportunity{
  return {id,title:`Opp ${id}`,kind:"Grant",region:"US",source,url:`https://example.test/${id}`,deadline,amount:null,currency:"USD",eligibility:null,fetchedAt:"2026-01-01T00:00:00.000Z",status};
@@ -63,4 +64,29 @@ test("runFundingBriefs is graceful (skipped, no throw) when the model is not con
  const store=await db();
  const count=await store.all("SELECT count(*) AS n FROM funding_briefs");
  assert.equal(Number(count[0]?.n),0,"nothing written when unconfigured");
+});
+
+test("shapeBriefs parses the stored brief JSON and tolerates malformed or missing data",()=>{
+ const rows:BriefRow[]=[
+  {id:"b1",source:"srcA",programId:null,title:"T1",brief:JSON.stringify({summary:"S",whyRelevant:"W",nextAction:"N",deadlineNote:"D"}),model:"gpt-4.1-mini",createdAt:"2026-12-23T00:00:00.000Z",opportunity:JSON.stringify({url:"https://x.test",deadline:"2027-01-01",region:"US",kind:"Grant"})},
+  {id:"b2",source:"srcB",programId:"p",title:"T2",brief:"not json",model:null,createdAt:"2026-12-23T00:00:00.000Z",opportunity:null},
+  {id:"b3",source:"srcC",programId:null,title:"T3",brief:JSON.stringify({summary:"S3"}),model:"m",createdAt:"2026-12-23T00:00:00.000Z",opportunity:"{bad"},
+ ];
+ const shaped=shapeBriefs(rows);
+ assert.equal(shaped[0].summary,"S","a valid brief JSON is parsed into fields");
+ assert.equal(shaped[0].nextAction,"N");
+ assert.equal(shaped[0].opportunity?.url,"https://x.test","the joined opportunity metadata is exposed");
+ assert.equal(shaped[1].summary,"","malformed brief JSON falls back to empty fields, not a throw");
+ assert.equal(shaped[1].opportunity,null,"a missing opportunity stays null");
+ assert.equal(shaped[2].summary,"S3","partial brief JSON keeps the fields present");
+ assert.equal(shaped[2].whyRelevant,"","absent brief fields default to empty strings");
+ assert.equal(shaped[2].opportunity,null,"an unparseable opportunity blob stays null");
+});
+
+test("GET /api/briefs is account-gated: 401 without a session",async()=>{
+ // Dynamic import is intentional: the route module must load after the test DB env
+ // (RADAR_DB_LOCAL) is set, and this exercises the route's module-load + auth boundary.
+ const {GET}=await import("../app/api/briefs/route");
+ const response=await GET(new NextRequest(new URL("https://test.local/api/briefs")));
+ assert.equal(response.status,401,"reading briefs requires a signed-in account");
 });
