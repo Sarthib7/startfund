@@ -1,0 +1,35 @@
+import {z} from "zod";
+import {db} from "./database";
+
+export type PipelineGroup={name:string;ok:boolean;ms:number;error?:string};
+export type PipelineRun={startedAt:string;finishedAt:string;groups:PipelineGroup[]};
+export type PipelineRunView=PipelineRun&{runId:number};
+type Store={all(sql:string,...args:(string|number|null)[]):Promise<Record<string,unknown>[]>;run(sql:string,...args:(string|number|null)[]):Promise<number>};
+export type PipelineRunsDeps={db?:()=>Promise<Store>};
+const groupSchema=z.object({name:z.string(),ok:z.boolean(),ms:z.number().finite().nonnegative(),error:z.string().optional()});
+
+// One journal row per pipeline run. Journaling must never break the pipeline it
+// observes, so every failure is logged and swallowed; callers never see a throw.
+export async function recordRun(run:PipelineRun,deps:PipelineRunsDeps={}):Promise<void>{
+ try{
+  const store=await (deps.db??db)();
+  await store.run("INSERT INTO pipeline_runs (startedAt,finishedAt,groups) VALUES (?,?,?)",run.startedAt,run.finishedAt,JSON.stringify(run.groups));
+ }catch(error){console.error("Pipeline run journal write failed",error instanceof Error?error.message:String(error));}
+}
+
+// The last N runs, newest first. Rows with unparseable groups JSON are skipped and
+// malformed entries inside a valid array are dropped, so a corrupt journal degrades
+// to fewer results instead of throwing.
+export async function recentRuns(limit=10,deps:PipelineRunsDeps={}):Promise<PipelineRunView[]>{
+ const store=await (deps.db??db)();
+ const rows=await store.all("SELECT runId,startedAt,finishedAt,groups FROM pipeline_runs ORDER BY runId DESC LIMIT ?",limit);
+ const runs:PipelineRunView[]=[];
+ for(const row of rows){
+  let parsed:unknown;
+  try{parsed=JSON.parse(String(row.groups));}catch{continue;}
+  if(!Array.isArray(parsed))continue;
+  const groups=parsed.flatMap(entry=>{const result=groupSchema.safeParse(entry);return result.success?[result.data]:[];});
+  runs.push({runId:Number(row.runId),startedAt:String(row.startedAt),finishedAt:String(row.finishedAt),groups});
+ }
+ return runs;
+}
