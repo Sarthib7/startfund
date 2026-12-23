@@ -6,12 +6,14 @@
 //   node scripts/mcp-cutover-smoke.mjs --url <url> --baseline-out .radar/mcp-node-baseline.json
 //   node scripts/mcp-cutover-smoke.mjs --url <url> --write   # requires MCP_SHADOW_WRITE=1
 //   node scripts/mcp-cutover-smoke.mjs --negative
+//   node scripts/mcp-cutover-smoke.mjs --url <url> --require-all   # strict: skipped required checks fail the run
 //
 // Exit codes: 0 ok, 1 hard failure / bad --baseline-in, 3 latency breach (needs 2 consecutive in watch loop)
 //
 // Env (never printed):
 //   MCP_CONTRACT_TOKEN, MCP_CONTRACT_WRITE_TOKEN / MCP_CUTOVER_WRITE_TOKEN,
-//   MCP_CONTRACT_ADMIN_TOKEN, MCP_SHADOW_RUN_ID, MCP_SHADOW_WRITE=1
+//   MCP_CONTRACT_ADMIN_TOKEN, MCP_SHADOW_RUN_ID, MCP_SHADOW_WRITE=1,
+//   MCP_CUTOVER_STRICT=1 (same as --require-all: checks skipped for missing credentials fail the run)
 
 import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
@@ -79,6 +81,40 @@ function rpcFailed(result) {
     if (result.body.result?.isError) return "tool_isError";
   }
   return null;
+}
+
+/**
+ * Validate the WWW-Authenticate challenge on a 401 initialize response.
+ * Well-formed = `Bearer` scheme carrying resource_metadata="<expectedOrigin>/.well-known/oauth-protected-resource".
+ * Returns null when well-formed, else a short failure reason.
+ */
+function challengeFailureReason(wwwAuthenticate, expectedOrigin) {
+  const value = typeof wwwAuthenticate === "string" ? wwwAuthenticate.trim() : "";
+  if (!value) return "missing_www_authenticate";
+  if (!/^Bearer([ \t]|$)/i.test(value)) return "scheme_not_bearer";
+  const match = value.match(/resource_metadata="([^"]*)"/i);
+  if (!match) return "missing_resource_metadata";
+  let metadata;
+  try {
+    metadata = new URL(match[1]);
+  } catch {
+    return "invalid_resource_metadata_url";
+  }
+  if (metadata.origin !== expectedOrigin || metadata.pathname !== "/.well-known/oauth-protected-resource") {
+    return "resource_metadata_not_target_origin";
+  }
+  return null;
+}
+
+/**
+ * In strict mode (--require-all / MCP_CUTOVER_STRICT=1) a check that would be
+ * skipped for missing credentials becomes a hard failure instead of a silent pass.
+ */
+function skipRequiredCheck(results, strict, name, reason) {
+  if (!strict) return;
+  const failure = `skipped required check: ${name} (${reason})`;
+  console.log(`✖ ${failure}`);
+  results.push({ name, ok: false, failure });
 }
 
 async function check(name, fn) {
@@ -162,7 +198,8 @@ async function saveBaseline(path, initLatency) {
 /** Exit 3 = latency breach for this round (watch loop requires two consecutive). */
 export const EXIT_LATENCY_BREACH = 3;
 
-async function run(url, { probe = false, allowWrite = false, baselineOut, baselineIn } = {}) {
+async function run(url, { probe = false, allowWrite = false, requireAll = false, baselineOut, baselineIn } = {}) {
+  const strict = requireAll || process.env.MCP_CUTOVER_STRICT === "1";
   const userToken = process.env.MCP_CONTRACT_TOKEN;
   const writeToken = process.env.MCP_CUTOVER_WRITE_TOKEN || process.env.MCP_CONTRACT_WRITE_TOKEN;
   const adminToken = process.env.MCP_CONTRACT_ADMIN_TOKEN;
@@ -189,6 +226,7 @@ async function run(url, { probe = false, allowWrite = false, baselineOut, baseli
   console.log(`git=${gitSha}`);
   console.log(`started=${startedAt}`);
   console.log(`probe=${probe ? "on" : "off"}`);
+  console.log(`strict=${strict ? "on" : "off"}`);
   console.log(`run_id=${runId}`);
   if (baseline) console.log(`baseline_in=${baseline.path} initialize_p95=${baseline.initializeP95.toFixed(1)}`);
 
@@ -208,7 +246,10 @@ async function run(url, { probe = false, allowWrite = false, baselineOut, baseli
     await check("unauth-initialize-challenge", async () => {
       const result = await rpc(url, initMsg);
       if (result.status !== 401) return { failure: `expected_401_got_${result.status}`, ms: result.ms };
-      return { hash: hash({ status: result.status, www: result.headers["www-authenticate"] }), ms: result.ms };
+      const www = result.headers["www-authenticate"];
+      const challengeFailure = challengeFailureReason(www, new URL(url).origin);
+      if (challengeFailure) return { failure: `challenge_${challengeFailure}`, ms: result.ms };
+      return { hash: hash({ status: result.status, www }), ms: result.ms };
     }),
   );
 
@@ -254,6 +295,7 @@ async function run(url, { probe = false, allowWrite = false, baselineOut, baseli
     );
   } else {
     console.log("· oauth user checks skipped (MCP_CONTRACT_TOKEN unset)");
+    skipRequiredCheck(results, strict, "oauth-user-checks", "MCP_CONTRACT_TOKEN unset");
   }
 
   if (allowWrite && writeToken && process.env.MCP_SHADOW_WRITE === "1") {
@@ -289,8 +331,10 @@ async function run(url, { probe = false, allowWrite = false, baselineOut, baseli
     console.log(`cleanup: reject pending suggestions for run_id=${runId} (docs/mcp-shadow-cleanup.md)`);
   } else if (allowWrite) {
     console.log("· write check skipped (needs MCP_SHADOW_WRITE=1 and a write token)");
+    skipRequiredCheck(results, strict, "write-suggest-opportunity", "needs MCP_SHADOW_WRITE=1 and a write token");
   } else {
     console.log("· write check skipped (pass --write with MCP_SHADOW_WRITE=1 for the optional write gate)");
+    skipRequiredCheck(results, strict, "write-suggest-opportunity", "pass --write with MCP_SHADOW_WRITE=1");
   }
 
   if (adminToken) {
@@ -316,6 +360,7 @@ async function run(url, { probe = false, allowWrite = false, baselineOut, baseli
     );
   } else {
     console.log("· admin checks skipped (MCP_CONTRACT_ADMIN_TOKEN unset)");
+    skipRequiredCheck(results, strict, "admin-checks", "MCP_CONTRACT_ADMIN_TOKEN unset");
   }
 
   // Probe and full capture both use ≥20 samples so p95 is not just max-of-5.
@@ -387,6 +432,7 @@ async function main() {
   return run(url, {
     probe: flag("--probe"),
     allowWrite: flag("--write"),
+    requireAll: flag("--require-all"),
     baselineOut: arg("--baseline-out"),
     baselineIn: arg("--baseline-in"),
   });
@@ -395,4 +441,4 @@ async function main() {
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) process.exit(await main());
 
-export { run, rpcFailed, hash, loadBaseline };
+export { run, rpcFailed, hash, loadBaseline, challengeFailureReason, skipRequiredCheck };
