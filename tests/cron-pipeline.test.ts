@@ -8,16 +8,18 @@ process.env.CRON_SECRET="test-cron-secret";
 import {runFullPipeline} from "../lib/scheduled-crawlers";
 import {GET} from "../app/api/cron/crawl-funding/route";
 
-test("runFullPipeline runs all three groups and isolates a failure via allSettled",async()=>{
+test("runFullPipeline runs all four groups and isolates a failure via allSettled",async()=>{
  const calls:string[]=[];
  const result=await runFullPipeline({
   crawl:async()=>{calls.push("crawl");return {crawl:"ok"};},
   funderScan:async()=>{calls.push("funders");throw new Error("funder boom");},
   discoveryScan:async()=>{calls.push("discovery");return {discovery:"ok"};},
+  briefs:async()=>{calls.push("briefs");return {briefed:0};},
  });
- assert.deepEqual(calls.sort(),["crawl","discovery","funders"],"all three groups run");
+ assert.deepEqual(calls.sort(),["briefs","crawl","discovery","funders"],"all four groups run");
  assert.deepEqual(result.crawl,{crawl:"ok"});
  assert.deepEqual(result.discovery,{discovery:"ok"});
+ assert.deepEqual(result.briefs,{briefed:0});
  const funders=result.funders;
  assert.ok(funders&&typeof funders==="object"&&"error" in funders,"a throwing group is captured, not fatal to the others");
  assert.match(String(funders.error),/funder boom/);
