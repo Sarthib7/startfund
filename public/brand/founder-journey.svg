@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 320" shape-rendering="crispEdges">
+ <title>Last light across the harbour</title>
+ <defs>
+  <linearGradient id="dusk" x2="0" y2="1">
+   <stop stop-color="#344074"/><stop offset=".26" stop-color="#756fa3"/><stop offset=".48" stop-color="#d18998"/><stop offset=".67" stop-color="#ffbc8a"/><stop offset="1" stop-color="#ffe7a8"/>
+  </linearGradient>
+  <linearGradient id="bay" x2="0" y2="1"><stop stop-color="#ac83a0"/><stop offset="1" stop-color="#364b76"/></linearGradient>
+  <pattern id="stars" width="121" height="81" patternUnits="userSpaceOnUse">
+   <path fill="#ffedbe" d="M7 13h1v1H7zM28 48h2v2h-2zM60 21h1v1h-1zM88 66h1v1h-1zM101 36h1v1h-1zM42 74h1v1h-1zM74 43h1v1h-1zM92 9h3v1h-3zM93 8h1v3h-1z"/>
+  </pattern>
+  <pattern id="lights" width="17" height="22" patternUnits="userSpaceOnUse">
+   <path fill="#9483ad" d="M2 1h4v5H2zM10 1h4v5h-4zM2 12h4v5H2zM10 12h4v5h-4z"/>
+   <path fill="#ffce8d" d="M2 1h4v5H2zM10 12h4v5h-4z"/>
+  </pattern>
+  <pattern id="horizon" width="176" height="108" patternUnits="userSpaceOnUse" y="120">
+   <path fill="#8e7192" d="M0 108V57h13V38h5V26h3v12h8v38h14V48h9V11h10v6h5v49h21V55h9v-9h18v17h8V32h15v-7h3v7h4v25h19V46h12v62z"/>
+   <path fill="#665e87" d="M0 108V81h21V62h16V48h11v37h17V32h6v-4h8v4h6v42h16V62h28v17h20V51h5v-7h12v7h7v40h3v17z"/>
+   <path fill="#ffcf99" d="M25 68h6v2h-6zM40 54h2v5h-2zM70 40h10v2H70zM70 44h10v2H70zM70 59h10v2H70zM113 73h8v3h-8zM155 59h11v2h-11zM155 68h11v2h-11z"/>
+  </pattern>
+  <g id="tower">
+   <path fill="#28345a" d="M-22 0v-99h7v-8h9v-12h5v-23h2v23h5v12h11v8h5V0z"/>
+   <path fill="#495278" d="M-17-97H7V0h-24zM-9-104H6v4H-9z"/>
+   <path fill="url(#lights)" d="M-16-94H4v85h-20zM11-94h6v83h-6z"/>
+   <path fill="#e77d69" d="M-2-143h4v3h-4z"/>
+  </g>
+  <g id="bank">
+   <use href="#tower" x="38" y="229"/><use href="#tower" transform="translate(159 230) scale(.72)"/>
+   <path fill="#32395e" d="M0 230v-56h23v17h32v-29h14v-7h8v7h20v50h18v-21h35v16h30v-33h14v-16h6v16h17v44h20v-29h33v41z"/>
+   <path fill="url(#lights)" d="M0 181h19v34H0zM62 170h23v44H62zM120 197h23v20h-23zM183 180h20v34h-20zM241 193h18v20h-18z"/>
+   <path fill="#ffd28f" d="M2 225h31v2H2zM46 225h8v2h-8zM60 225h13v2H60zM96 225h22v2H96zM124 225h35v2h-35zM172 225h16v2h-16zM193 225h49v2h-49z"/>
+  </g>
+  <pattern id="ripples" width="147" height="40" patternUnits="userSpaceOnUse">
+   <path fill="#fdb2a2" opacity=".62" d="M11 5h22v2H11zM20 12h7v2h-7zM5 18h12v1H5zM21 26h21v1H21zM70 15h15v2H70zM96 28h42v1H96zM102 33h9v2h-9zM126 9h16v1h-16z"/>
+   <path fill="#50517f" d="M37 8h63v1H37zM41 31h18v2H41zM4 36h12v2H4zM90 19h40v2H90z"/>
+  </pattern>
+  <g id="cloud">
+   <path fill="#daa1b3" d="M0 0h12v-4h10v-5h17v-6h9v-4h24v5h8v6h17v4h12v4zM-6 4h54v2H-6zM100 6h32v1h-32z"/>
+   <path fill="#ffc299" d="M9-2h83v2H9zM18-6h17v2H18zM70-10h9v2h-9z"/>
+  </g>
+ </defs>
+ <path fill="url(#dusk)" d="M0 0h800v234H0z"/><path fill="url(#stars)" d="M0 0h800v119H0z"/>
+ <circle fill="#ffeaa7" opacity=".15" cx="108" cy="72" r="34"/><circle fill="#ffeaa7" opacity=".24" cx="108" cy="72" r="27"/>
+ <path fill="#fff2bf" d="M101 50h14v2h6v4h4v5h3v6h2v11h-2v6h-4v5h-5v3h-6v2h-11v-2h-6v-4h-5v-5h-3V62h3v-5h4v-4h6z"/>
+ <g opacity=".72"><use href="#cloud" x="-8" y="89"/><use href="#cloud" x="145" y="125"/><use href="#cloud" x="600" y="115"/><use href="#cloud" x="718" y="69"/></g>
+ <path fill="url(#horizon)" d="M0 120h800v108H0z"/><path fill="#50496e" d="M0 220h800v13H0z"/>
+ <use href="#bank"/><use href="#bank" transform="translate(827 0) scale(-1 1)"/>
+ <path fill="url(#bay)" d="M0 230h800v90H0z"/><path fill="url(#ripples)" d="M0 230h800v90H0z"/>
+</svg>

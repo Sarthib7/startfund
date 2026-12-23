@@ -1,3 +1,4 @@
+import { FounderJourney } from "./founder-journey";
 import Link from "next/link";
 import { BrandMark } from "./brand-mark";
 import { FundingLogo } from "./funding-logo";
@@ -113,6 +114,7 @@ export default function Landing() {
      <AgentAudience endpoint={mcpEndpoint} config={remoteInstallConfig} prompt={agentPrompt}/>
     </div>
    </section>
+   <FounderJourney guideUrl={guideUrl}/>
    <LandingRadarPreview rows={rows}/>
    <section className="landing-coverage" aria-label="Funding coverage">
     <p className="landing-label">In the Startfund catalog</p>

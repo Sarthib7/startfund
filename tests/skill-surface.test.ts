@@ -7,6 +7,7 @@ import { GET as skillDoc } from "../app/.well-known/agent-skills/startfund-fundi
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Landing from "../app/page";
+import { journeyFrame } from "../app/founder-journey";
 import { LandingRadarPreview } from "../app/landing-radar-preview";
 import { GET as agentPage } from "../app/agent-markdown/route";
 import { guideUrl, mcpEndpoint, origin, skillUrl } from "../app/.well-known/_lib/discovery";
@@ -103,6 +104,44 @@ test("the hero offers MCP setup and agent handoff before the sample results", ()
  assert.match(html, /Create account/);
  assert.match(html, /Sample response/);
  assert.ok(html.includes('href="https://nlnet.nl/restack/"'));
+});
+
+test("the journey sits between setup and results without adding a game gate", () => {
+ const html = renderToStaticMarkup(createElement(Landing));
+ const start = html.indexOf('class="founder-journey"');
+ const end = html.indexOf('id="examples"');
+ assert.ok(start > html.indexOf("Copy agent prompt") && start < end, "setup must precede the journey");
+ const scene = html.slice(start, end);
+ assert.match(scene, /aria-hidden="true"/);
+ assert.match(scene, /src="\/brand\/founder-journey.svg"/);
+ assert.doesNotMatch(scene, /<canvas|<iframe/);
+ assert.match(scene, /href="#examples"/);
+ assert.doesNotMatch(scene, /data-animated/, "the initial page must not require scrolling through the animation");
+ assert.ok(scene.includes(`curl -fsS ${guideUrl}`));
+});
+
+test("the office grows from one founder to a company and rewinds without keeping hires", () => {
+ const milestones = ["Idea", "Team", "MVP", "Funding", "Office", "Growth"];
+ const frames = milestones.map((_, i) => journeyFrame(i / 5));
+ assert.deepEqual(frames.map(f => f.name), milestones);
+ assert.deepEqual(journeyFrame(-0.2), frames[0]);
+ assert.deepEqual(journeyFrame(1.2), frames[5]);
+ assert.equal(frames[0].team, 1);
+ assert.equal(frames[1].team, 3);
+ assert.ok(frames[5].team > frames[4].team);
+ assert.equal(frames[3].funded, true);
+ assert.equal(frames[2].funded, false);
+ assert.equal(frames[4].terrace, 0);
+ const rising = journeyFrame(0.88);
+ assert.ok(rising.terrace > 0 && rising.terrace < frames[5].terrace, "the rooftop should rise before the final chapter");
+ let previous = frames[0];
+ for (let step = 1; step <= 100; step++) {
+  const frame = journeyFrame(step / 100);
+  assert.ok(frame.width >= previous.width && frame.height >= previous.height);
+  assert.ok(frame.team >= previous.team);
+  previous = frame;
+ }
+ for (let i = 5; i >= 0; i--) assert.deepEqual(journeyFrame(i / 5), frames[i]);
 });
 
 test("a missing example offers the catalog instead of inventing a match", () => {
