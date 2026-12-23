@@ -4,7 +4,12 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { GET as skillsIndex } from "../app/.well-known/agent-skills/index.json/route";
 import { GET as skillDoc } from "../app/.well-known/agent-skills/startfund-funding-report/SKILL.md/route";
-import { mcpEndpoint, origin, skillUrl } from "../app/.well-known/_lib/discovery";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import Landing from "../app/page";
+import { LandingRadarPreview } from "../app/landing-radar-preview";
+import { GET as agentPage } from "../app/agent-markdown/route";
+import { guideUrl, mcpEndpoint, origin, skillUrl } from "../app/.well-known/_lib/discovery";
 import { remoteInstallConfig } from "../app/.well-known/_lib/skill";
 
 const source = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -82,56 +87,42 @@ test("the index digest still matches the sha256 of the served SKILL.md bytes", a
  assert.equal(skill.url, `${origin}/.well-known/agent-skills/${skill.name}/SKILL.md`);
 });
 
-test("the landing page leads with MCP install, endpoint, and public tools", () => {
- const page = source("app/page.tsx");
- const copy = source("app/skill-copy.tsx");
- const login = source("app/login/page.tsx");
- const markdown = source("app/agent-markdown/route.ts");
+test("the hero offers MCP setup and agent handoff before the sample results", () => {
+ const html = renderToStaticMarkup(createElement(Landing));
+ const hero = html.slice(html.indexOf("<h1"), html.indexOf('id="examples"'));
+ assert.match(hero, /Install MCP/);
+ assert.match(hero, /Copy agent prompt/);
+ assert.match(hero, /<dialog[^>]+aria-labelledby=/);
+ assert.ok(hero.includes(mcpEndpoint));
+ assert.ok(hero.includes(remoteInstallConfig.replaceAll('"', "&quot;")));
+ assert.ok(hero.includes(guideUrl), "the prompt must link to the published guide");
+ assert.match(hero, /role="status" aria-live="polite"/);
+ assert.doesNotMatch(hero, /STARTFUND_API_KEY|localhost|Request access|Apply for the beta/);
+ assert.ok(html.includes('href="/SKILL.md"'));
+ assert.ok(html.includes('href="/login?next=%2Fapp"'));
+ assert.match(html, /Create account/);
+ assert.match(html, /Sample response/);
+ assert.ok(html.includes('href="https://nlnet.nl/restack/"'));
+});
 
- assert.match(page, /from "\.\/\.well-known\/_lib\/discovery"/, "page must read the published URLs");
- assert.match(page, /from "\.\/\.well-known\/_lib\/skill"/, "page must reuse the shared install config");
- assert.ok(page.includes("mcpEndpoint"), "page must reference the MCP endpoint");
- assert.ok(page.includes("remoteInstallConfig"), "page must show the Claude/Cursor install snippet");
- assert.ok(page.includes("skillCurlCommand"), "page must show the one-line skill command");
- assert.ok(page.includes("href=\"/SKILL.md\""), "the human view must link the published guide");
- assert.ok(page.includes("{label:\"Copy command\",value:skillCurlCommand"), "Copy command must copy the command");
- assert.ok(page.includes("{label:\"Copy config\",value:remoteInstallConfig"), "Copy config must copy the shared install block");
- assert.ok(page.includes("<SkillCopy actions={["), "page must hand the copy action to the client component");
- assert.ok(page.includes("mcp-public-tools"), "page must list the public MCP tools");
- for (const tool of [
-  "search_funding",
-  "analyze_company",
-  "recommend",
-  "builder_bundle",
-  "funding_report",
-  "get_funding_updates",
-  "get_account_state",
-  "draft_outreach",
-  "share_report",
-  "suggest_opportunity",
-  "update_delivery_preferences",
- ])
-  assert.ok(page.includes(tool), `landing must name public tool ${tool}`);
- // Keep the agent block on existing CSS; do not revive the old private layout ids.
- for (const removed of ["agent-flow", "agent-tool-list", "mcp-session", "prettyInstallConfig"]) {
-  assert.ok(!page.includes(removed), `the agent section must not render ${removed} again`);
- }
- // Open signup: no private-beta / request-access CTA copy on the public surfaces.
- for (const [label, body] of [
-  ["landing", page],
-  ["login", login],
-  ["agent markdown", markdown],
- ] as const) {
-  assert.equal(body.includes("PRIVATE BETA"), false, `${label} must not say PRIVATE BETA`);
-  assert.equal(body.includes("Request access"), false, `${label} must not say Request access`);
-  assert.equal(body.includes("Apply for the beta"), false, `${label} must not say Apply for the beta`);
- }
- assert.ok(page.includes("Create account"), "landing CTAs must offer Create account");
- assert.ok(page.includes("Create your account."), "waitlist section must use open-signup messaging");
- assert.equal(markdown.includes("Invites are released in small batches"), false, "markdown must drop invite-batch copy");
+test("a missing example offers the catalog instead of inventing a match", () => {
+ const html = renderToStaticMarkup(createElement(LandingRadarPreview, {rows: []}));
+ assert.match(html, /href="\/catalog"/);
+ assert.doesNotMatch(html, /<article|€5,000|\$2M/);
+});
 
- assert.ok(copy.includes("navigator.clipboard.writeText"), "copy actions must write to the clipboard");
- assert.match(copy, /role="status" aria-live="polite"/, "copy confirmation must be announced politely");
+test("HTML and agent markdown agree on remote setup, open signup and public tools", async () => {
+ const html = renderToStaticMarkup(createElement(Landing));
+ const markdown = await agentPage().text();
+ assert.ok(markdown.includes(remoteInstallConfig));
+ for (const body of [html, markdown]) {
+  assert.ok(body.includes(mcpEndpoint) && body.includes(guideUrl));
+  assert.doesNotMatch(body, /PRIVATE BETA|Request access|Apply for the beta|Invites are released in small batches/);
+  for (const name of [...tools, "get_account_state", "draft_outreach", "share_report",
+   "suggest_opportunity", "submit_feedback", "update_delivery_preferences"]) {
+   assert.ok(body.includes(name), `missing public tool ${name}`);
+  }
+ }
 });
 
 test("docs/mcp.md publishes the remote endpoint and no longer claims it is private", () => {

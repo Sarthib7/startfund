@@ -9,9 +9,13 @@ import { guideUrl, mcpEndpoint } from "./.well-known/_lib/discovery";
 import { remoteInstallConfig } from "./.well-known/_lib/skill";
 import { curatedProgramRows } from "../lib/programs";
 
-const lanes=["Grants","Tenders","Investors","Open-source funding","Startup credits"];
-const skillCurlCommand=`curl -s ${guideUrl}`;
-const featuredBrands=["sequoia","a16z","accel","yc","techstars","nlnet","sovereign-tech","nsf","vercel","github","aws","cognition"] as const;
+export const metadata = {
+ title: "Startfund | Funding radar for your AI agent",
+ description: "Connect your agent to Startfund via MCP. Find grants, investors and startup credits with eligibility rules, deadlines and official links.",
+};
+
+const agentPrompt = `Read ${guideUrl} and connect to ${mcpEndpoint} if Startfund MCP isn’t set up yet. Ask me before changing any settings. Review my project and confirm my company profile with me. Then find funding that fits. Include eligibility rules, amounts, deadlines and official links. List credits separately from cash grants.`;
+const featuredBrands = ["nlnet", "nsf", "yc", "sequoia", "aws", "github"] as const;
 const toolGroups=[
  {title:"Discover & rank",tools:[
   {name:"search_funding",does:"Find listings and funding signals."},
@@ -32,38 +36,25 @@ const toolGroups=[
   {name:"update_delivery_preferences",does:"Set Premium digest and alert preferences."},
  ]},
 ] as const;
-const steps=[
- {n:"01",title:"Scan",body:"Search public programs and funding signals. Follow the official link to check the terms."},
- {n:"02",title:"Rank",body:"Confirm your company profile. See which deadlines, regions, and requirements fit your project."},
- {n:"03",title:"Monitor",body:"Follow funding changes through the API or MCP. Premium members can opt into weekly digests."},
+
+const steps = [
+ ["Connect Startfund", "Paste the setup prompt into your agent or add the server URL in its MCP settings. Sign in by email and approve access."],
+ ["Describe your project", "Share your website or explain what you’re building. Confirm your location, stage and company details before your agent ranks matches."],
+ ["Check the shortlist", "Compare deadlines and eligibility rules against the official sources. Pick a match and ask your agent to draft an introduction."],
 ];
-const sourceNotes=[
- {title:"Open source has its own lane",body:"Direct open-source grants sit beside programs that require a startup."},
- {title:"Credits stay separate",body:"Cloud and software credits are not cash. The catalog labels them separately."},
- {title:"Open means open",body:"Closed programs do not count toward the apply-now total."},
- {title:"A source for every listing",body:"Official program links stay separate from live calls, so you can check what is open before you apply."},
+
+const catalog = curatedProgramRows(new Date().toISOString());
+const samples = [
+ ["nlnet-restack", "€5,000 to €50,000", "Open internet projects must release their work under a free and open-source license."],
+ ["nsf-seed", "Up to $2M across phases", "US small businesses start with a Project Pitch. Full proposals need an invitation."],
+ ["aws-open-source-credits", "Cloud credits", "For active, community-led projects. Venture-backed projects do not qualify."],
+ ["github-startups", "$10,000 in credits", "Requires outside funding, a participating partner and a company at Series B or earlier."],
 ];
-const samplePrograms=[
- {id:"nsf-seed",title:"America's Seed Fund (NSF SBIR/STTR)",summary:"Up to $2M · 0% equity"},
- {id:"nlnet-restack",summary:"€5,000 to €50,000"},
- {id:"devin-startups",summary:"$15k credits + matching"},
- {id:"aws-open-source-credits",summary:"Promotional cloud credits"},
-] as const;
-const catalog=curatedProgramRows(new Date().toISOString());
-const sampleMonth=new Intl.DateTimeFormat("en-US",{month:"short",year:"numeric",timeZone:"UTC"});
-const sampleRows=samplePrograms.flatMap<RadarPreviewRow>(sample=>{
- const item=catalog.find(program=>program.id===sample.id);
- if(!item)return [];
- return [{
-  id:item.id,
-  title:"title" in sample?sample.title:item.title,
-  category:item.kind==="Grant"?"Grants":"Credits",
-  region:item.region,
-  summary:sample.summary,
-  status:item.deadline?`${item.status} · ${sampleMonth.format(new Date(item.deadline))}`:item.status??"",
-  url:item.url,
-  source:new URL(item.url).hostname,
- }];
+const rows = samples.flatMap<RadarPreviewRow>(([id, amount, note]) => {
+ const item = catalog.find(program => program.id === id);
+ if (!item) return [];
+ return [{ id, title: item.title, url: item.url, amount, note,
+  category: item.kind === "Grant" ? "Grants" : "Credits", deadline: item.deadline }];
 });
 
 function McpTools(){
@@ -75,85 +66,85 @@ function McpTools(){
  </div>;
 }
 
-export default function Landing(){
+// Contours are decorative. Each group interpolates between two hand-drawn ridges.
+function SurveyMap() {
+ const ridges = [
+  [[-10,97, 90,97, 116,219, 224,218, 316,383, 419,404, 421,576, 648,652],
+   [-10,499, 47,508, 67,566, 70,593, 85,618, 102,631, 111,650, 127,652]],
+  [[825,652, 1024,553, 884,405, 1053,374, 1061,166, 1216,185, 1322,37, 1450,42],
+   [1340,652, 1378,622, 1350,586, 1400,581, 1417,524, 1443,520, 1451,518, 1455,511]],
+ ];
+ return <svg className="survey-map" aria-hidden="true" viewBox="0 0 1440 640" preserveAspectRatio="none" fill="none">
+  {ridges.map(([outer, inner]) => <g key={outer[0]} stroke="currentColor">
+   {Array.from({length:36}, (_,i) => {
+    const points = outer.map((n,j) => Math.round(n + (inner[j] - n) * i / 35));
+    const d = `M${points.slice(0,2)} C${points.slice(2,8)} S${points.slice(8)}`;
+    return <path key={i} d={d} opacity={i%5 === 0 ? .55 : .29} strokeWidth={i%5 === 0 ? 1.2 : .85}/>;
+   })}
+  </g>)}
+  <path d="M-5 560 130 445 288 491 380 341 295 182 360 -5 M1110 652 1064 529 1234 387 1320 460 1450 324 M1234 387 1190 232 1346 108 1450 157" stroke="currentColor" strokeDasharray="4 6" opacity=".75"/>
+  {[[130,445],[288,491],[380,341],[295,182],[1064,529],[1234,387],[1320,460],[1190,232],[1346,108]].map(([x,y],i) =>
+   <g key={x} transform={`translate(${x} ${y})`} className="survey-point">
+    {i%3 === 0 && <><circle r="21" stroke="currentColor" opacity=".3"/><circle r="13" fill="currentColor" opacity=".13"/></>}
+    <circle r={i%3 === 0 ? 6 : 4} fill="currentColor" stroke="var(--paper)" strokeWidth="2"/>
+   </g>)}
+ </svg>;
+}
+
+export default function Landing() {
  return <div className="landing-shell">
   <header className="landing-nav">
-   <Link href="/" className="brand"><BrandMark/> Startfund</Link>
-   <nav aria-label="Primary"><a href="#tools">Tools</a><a href="#product">Product</a><Link href="/catalog">Explore funding</Link><Link href="/pricing">Pricing</Link></nav>
-   <div className="landing-nav-actions"><Link className="landing-login" href="/login?next=%2Fapp">Sign in</Link><Link className="landing-button dark small" href="/login?next=%2Fapp">Create account</Link></div>
+   <Link href="/" className="brand"><BrandMark size={32}/>Startfund</Link>
+   <nav aria-label="Primary">
+    <a href="#product">How it works</a><Link href="/catalog">Catalog</Link><Link href="/pricing">Pricing</Link><a href="#tools">Developers</a>
+   </nav>
+   <Link className="landing-login" href="/login?next=%2Fapp">Sign in <span aria-hidden="true">↗</span></Link>
   </header>
   <main>
    <section className="landing-hero">
-    <div className="landing-copy">
-     <p className="landing-eyebrow">SOURCE-BACKED FUNDING RADAR · MCP LIVE</p>
-     <h1>Find the funding your startup is missing.</h1>
-     <p className="landing-sub">Find grants, tenders, accelerators, investors, and credits that fit your company. Check the source for each match.</p>
-     <div className="landing-install">
-      <AgentAudience
-       skill={<div className="agent-command">
-        <div className="term">
-         <div className="term-head"><span className="term-title">Give your agent the skill</span></div>
-         <div className="term-body">
-          <pre><code>{skillCurlCommand}</code></pre>
-          <SkillCopy actions={[{label:"Copy command",value:skillCurlCommand,confirmation:"Command copied."}]}/>
-          <pre><code>{guideUrl}</code></pre>
-          <SkillCopy actions={[{label:"Copy skill URL",value:guideUrl,confirmation:"Skill URL copied."}]}/>
-         </div>
-        </div>
-        <p className="agent-note">Paste the skill URL into any agent, or curl it directly. <a href="/SKILL.md">Open SKILL.md</a>.</p>
-       </div>}
-       config={<div className="agent-command">
-        <div className="term">
-         <div className="term-head"><span className="term-title">Manual MCP config</span></div>
-         <div className="term-body">
-          <pre><code>{remoteInstallConfig}</code></pre>
-          <SkillCopy actions={[{label:"Copy config",value:remoteInstallConfig,confirmation:"Config copied."}]}/>
-         </div>
-        </div>
-        <p className="agent-note">For clients that take a JSON block. Endpoint <code className="inline-code">{mcpEndpoint}</code>.</p>
-       </div>}
-      />
-      <ol className="agent-connect" aria-label="Connect your agent">
-       <li>Copy the MCP config (or skill URL) into your agent.</li>
-       <li>Your agent opens an authorization link.</li>
-       <li>Create your account and approve.</li>
-       <li>Free access: live opportunities, monitoring, funder fit.</li>
-      </ol>
-      <p className="agent-note">Funder matches cite source evidence (focus, stage, market, registration); portfolio history is not claimed.</p>
-     </div>
-     <div className="landing-cta"><Link className="landing-button dark" href="/login?next=%2Fapp">Create account</Link><Link className="landing-button light" href="/catalog">Explore catalog</Link></div>
-    </div>
-    <div className="radar-stage">
-     <LandingRadarPreview rows={sampleRows}/>
+    <SurveyMap/>
+    <div className="landing-intro">
+     <p className="landing-label">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 12 19 5"/><path d="M12 12V2a10 10 0 0 1 7 3Z" fill="currentColor" opacity=".3"/></svg>
+      Startfund MCP
+     </p>
+     <h1>Give your agent<br/>a <em>funding radar.</em></h1>
+     <p className="landing-sub">Find grants, investors and startup credits that fit your project. Get deadlines, amounts and official links right in your chat.</p>
+     <AgentAudience endpoint={mcpEndpoint} config={remoteInstallConfig} prompt={agentPrompt}/>
     </div>
    </section>
-   <ul className="lane-strip" aria-label="Funding lanes">{lanes.map(lane=><li key={lane}>{lane}</li>)}</ul>
-   <section className="landing-band tools-section" id="tools">
-    <div className="landing-section">
-     <div className="section-head"><h2>Twelve public tools, one endpoint.</h2><p>Use MCP to find funding, prepare outreach, or follow changes from your own agent.</p></div>
-     <McpTools/>
-    </div>
+   <LandingRadarPreview rows={rows}/>
+   <section className="landing-coverage" aria-label="Funding coverage">
+    <p className="landing-label">In the Startfund catalog</p>
+    <ul>{featuredBrands.map(key => {
+     const brand = fundingBrands[key];
+     return <li key={key}><a href={brand.url} target="_blank" rel="noreferrer"><FundingLogo url={brand.url} size={34}/>{brand.name}</a></li>;
+    })}</ul>
+    <p>Grants, tenders, accelerators, investors and credits. Listings do not imply an endorsement.</p>
    </section>
-   <section className="landing-section landing-work" id="product">
-    <div className="section-head"><h2>Search less. Apply with better evidence.</h2></div>
-    <ol className="step-list">{steps.map(step=><li key={step.n}><span className="step-n">{step.n}</span><div><h3>{step.title}</h3><p>{step.body}</p></div></li>)}</ol>
+   <section className="landing-section" id="product">
+    <h2>How it works</h2>
+    <ol className="landing-steps">{steps.map(([title, body],i) => <li key={title}>
+     <span className="landing-label">0{i+1}</span><h3>{title}</h3><p>{body}</p>
+    </li>)}</ol>
    </section>
-   <section className="landing-section funding-coverage" aria-labelledby="coverage-title">
-    <div className="section-head"><h2 id="coverage-title">Who and what we track.</h2><Link className="coverage-link" href="/catalog">Explore the catalog</Link></div>
-    <ul className="funding-brand-grid">{featuredBrands.map(key=>{const brand=fundingBrands[key];return <li key={key}><a href={brand.url} target="_blank" rel="noreferrer"><FundingLogo url={brand.url}/><span><strong>{brand.name}</strong><small>{brand.group}</small></span></a></li>;})}</ul>
-    <p className="coverage-note">A selection of tracked organizations and program providers. Independent directory, not a partnership or endorsement.</p>
-   </section>
-   <section className="landing-band landing-split">
-    <div className="landing-section">
-     <div className="section-head"><h2>Know what you can apply for.</h2><p>Startfund keeps open-source funding, startup credits, and official application links distinct.</p></div>
-     <ul className="source-notes">{sourceNotes.map(note=><li key={note.title}><h3>{note.title}</h3><p>{note.body}</p></li>)}</ul>
-    </div>
-   </section>
-   <section className="landing-section waitlist-section" id="waitlist">
-    <div><h2>Create your account.</h2><p>Sign in with your email and your account is created on first sign-in. No invite needed.</p></div>
-    <div className="landing-cta" id="access"><Link className="landing-button dark" href="/login?next=%2Fapp">Create account</Link><Link className="landing-button light" href="/login?next=%2Fapp">Sign in</Link></div>
+   <section className="landing-section" id="tools">
+    <h2>Developer reference</h2>
+    <details><summary>Remote MCP configuration</summary>
+     <p>Add this HTTP server to your MCP client. Sign in with Startfund when prompted.</p>
+     <pre><code>{remoteInstallConfig}</code></pre><SkillCopy label="Copy config" value={remoteInstallConfig}/>
+    </details>
+    <details><summary>Agent skill</summary>
+     <p><a href="/SKILL.md">Open SKILL.md</a> for setup instructions, tool selection and troubleshooting.</p>
+     <pre><code>curl -s {guideUrl}</code></pre>
+     <div className="skill-actions"><SkillCopy label="Copy skill URL" value={guideUrl}/><SkillCopy label="Copy command" value={`curl -s ${guideUrl}`}/></div>
+    </details>
+    <details><summary>12 public tools</summary><McpTools/></details>
    </section>
   </main>
-  <footer className="landing-footer"><span>Startfund</span><span>Source-backed funding intelligence for builders.</span></footer>
+  <footer className="landing-footer">
+   <a className="brand" href="#"><BrandMark/>Startfund</a>
+   <Link href="/catalog">Explore catalog</Link><Link href="/pricing">Pricing</Link><Link href="/login?next=%2Fapp">Create account</Link>
+  </footer>
  </div>;
 }

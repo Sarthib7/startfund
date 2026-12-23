@@ -1,30 +1,35 @@
 "use client";
+
 import { useEffect, useState } from "react";
 
-type CopyAction={label:string;value:string;confirmation:string};
+export function SkillCopy({label, value, iconOnly = false}: {label: string; value: string; iconOnly?: boolean}) {
+ const [state, setState] = useState<"idle" | "copied" | "manual">("idle");
+ useEffect(() => {
+  if (state !== "copied") return;
+  const timer = setTimeout(() => setState("idle"), 2400);
+  return () => clearTimeout(timer);
+ }, [state]);
 
-// The copy buttons need client state; the section around them is server rendered.
-// The confirmation is announced politely but drawn inside the button, so it never
-// reserves a line of empty space under the control.
-export function SkillCopy({actions}:{actions:CopyAction[]}){
- const [status,setStatus]=useState("");
- const [copied,setCopied]=useState("");
- useEffect(()=>{
-  if(!copied)return;
-  const timer=setTimeout(()=>setCopied(""),1800);
-  return ()=>clearTimeout(timer);
- },[copied]);
- async function copy(action:CopyAction){
-  try{
-   await navigator.clipboard.writeText(action.value);
-   setCopied(action.label);
-   setStatus(action.confirmation);
-  }catch{
-   setStatus(`Copy failed for ${action.label.toLowerCase()}. Select the text and copy it.`);
+ async function copy() {
+  try {
+   await navigator.clipboard.writeText(value);
+   setState("copied");
+  } catch {
+   setState("manual");
   }
  }
- return <div className="agent-copy">
-  <div className="landing-cta">{actions.map((action,index)=><button key={action.label} type="button" className={index===0?"landing-button dark":"landing-button light"} onClick={()=>copy(action)} aria-label={action.label}>{copied===action.label?"Copied":action.label}</button>)}</div>
-  <p className="agent-copy-status" role="status" aria-live="polite">{status}</p>
+
+ return <div className="skill-copy">
+  <button className={iconOnly ? "copy-icon" : "landing-button"} type="button" aria-label={label} title={label} onClick={copy}>
+   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    {state === "copied" ? <path d="m4 12 5 5L20 6"/> : <><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v9a1 1 0 0 0 1 1h1"/></>}
+   </svg>
+   {!iconOnly && (state === "copied" ? "Copied" : label)}
+  </button>
+  <span className="copy-status" role="status" aria-live="polite">
+   {state === "copied" && `${label.replace(/^Copy /, "")} copied.`}
+   {state === "manual" && "Copy unavailable. Select the text below to copy it manually."}
+  </span>
+  {state === "manual" && <textarea aria-label={label} readOnly rows={value.length > 100 ? 6 : 2} value={value} onFocus={event => event.currentTarget.select()}/>}
  </div>;
 }

@@ -2,7 +2,7 @@
 
 Living architecture file. Records implemented architecture only, with `path:line` citations. Proposed/unbuilt designs live in `docs/superpowers/plans/`, not here.
 
-Last updated: 2026-12-23 (autonomy fold, funding briefs, report paywall gate; main @ 5b36aa6).
+Last updated: 2026-12-23 (MCP setup on the public landing page, based on 7c974f2).
 
 ## Overview
 
@@ -57,6 +57,14 @@ Callers (both fall back gracefully when unconfigured):
 Async/trust boundaries: model calls are 25s-aborted; the model payload excludes user email; analysis `handleAnalysis` rejects authorized/cross-site requests. No model call sends email addresses.
 
 ## App plane (MCP + API)
+
+### Public landing page
+
+- `Landing` renders `/` with the published server URL, guide URL and remote JSON configuration (`app/page.tsx:17`, `app/page.tsx:94-116`, `app/.well-known/_lib/discovery.ts:8-15`, `app/.well-known/_lib/skill.ts:9`). Requests for Markdown go to `GET /agent-markdown` instead (`proxy.ts:41`, `app/agent-markdown/route.ts:6-36`).
+- `AgentAudience` opens a setup dialog (`app/agent-audience.tsx:6-39`). `SkillCopy` waits for the browser to write the selected text to the clipboard. On failure, it shows the text for manual copying (`app/skill-copy.tsx:5-34`). The page does not configure the client or start OAuth. The user adds the server in their client and approves access there.
+- `LandingRadarPreview` filters samples from the curated catalog by topic in browser memory (`app/page.tsx:46-58`, `app/landing-radar-preview.tsx:17-39`). The examples do not call an agent, read an account or save a profile.
+
+### Services
 
 - **MCP gateway** `app/mcp/route.ts` — transparent POST-only proxy to the upstream (`MCP_UPSTREAM_URL`, default the Node service); forwards only MCP headers, injects `MCP_GATEWAY_SECRET` as `x-startfund-gateway`, strips hop-by-hop headers. Upstreams: Node `mcp-server/` and Rust `crates/startfund-mcp/` (lockstep tool specs). 11 public + 3 admin tools.
 - **OAuth** — Better Auth authorization server (`lib/accounts.ts`, `lib/mcp-oauth-options.ts`); CIMD by default; DCR is fail-closed behind `MCP_ALLOW_DCR==="1"` (`lib/mcp-oauth-options.ts:28`). Discovery `/.well-known/oauth-authorization-server/api/auth`. Production state since 2026-12-23: `MCP_ALLOW_DCR=1` and `MCP_ALLOW_UNAUTHENTICATED_DCR=1` are set (owner decision for the MVP agent flow, so any MCP client can self-register); `scripts/mcp-dcr-deploy-check.mjs` defaults to expecting on. Hardened by #135 (uniform synthetic metadata-fetch errors) and #139 (authorize rate limit 10 per 600s per IP, live-verified).
