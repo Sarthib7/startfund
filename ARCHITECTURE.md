@@ -2,7 +2,7 @@
 
 Living architecture file. Records implemented architecture only, with `path:line` citations. Proposed/unbuilt designs live in `docs/superpowers/plans/`, not here.
 
-Last updated: 2026-12-23 (Phase A — Eve-free pipeline; commit pending on `feat/eve-free-pipeline`).
+Last updated: 2026-12-23 (autonomy fold, funding briefs, report paywall gate; main @ 5b36aa6).
 
 ## Overview
 
@@ -27,6 +27,7 @@ Schema is created inline (no migration files), `CREATE TABLE IF NOT EXISTS`. Con
 | `raw_snapshots` | fetched bodies, 14-day retention | `lib/store.ts:24-27` |
 | `crawler_state`, `crawler_hosts` | watermark scheduler + per-origin leases/429 backoff | `lib/scheduled-crawlers.ts:23-27` |
 | `opportunity_suggestions` | discovery review queue (pending/approved/rejected) | `lib/database.ts:64`, `lib/suggestions.ts` |
+| `funding_briefs (id, source, programId, title, brief, model, createdAt)` | per-opportunity generated briefs, draft-only; PK `(id,source)` | `lib/database.ts`, `lib/briefs.ts` |
 
 ### Refresh path (`lib/store.ts:54-92`, `sourceRows`)
 On a catalog/radar read past the 20-min TTL (`lib/store.ts:17`), or on schedule: fetch+parse the source (`observeSource`), read `priorRows`, then in ONE atomic `store.batch(writes)`:
@@ -40,17 +41,18 @@ A returning item is re-signalled by the existing per-item logic; the archive row
 ### Jobs (`lib/scheduled-crawlers.ts`, `lib/funders.ts`, `lib/store.ts`)
 Pure TypeScript data jobs (no LLM): `runScheduledCrawlers` (`:123`), `runKnownFundingCrawlers` (`:107`), `runFundingOutcomes` (`:144`), `runFundingDiscovery` (`:148`), `syncFunders` (`lib/funders.ts:740`), `catalog` (`lib/store.ts:212`). Each source is gated by `crawler_state.next_run` (daily cadence), so repeat/concurrent runs are idempotent and cheap.
 
-### Scheduling (two triggers, no Eve)
-- **Vercel cron** `vercel.json`: `GET /api/cron/crawl-funding` @ 03:00 UTC → `runScheduledCrawlers()`; trust boundary `Authorization: Bearer <CRON_SECRET>` via `timingSafeEqual`, 401 otherwise (`app/api/cron/crawl-funding/route.ts:7-13`). Also `/api/cron/premium-delivery` @ 14:00 UTC.
-- **Standalone runner** `scripts/agent-runner.ts` (replaces the former Eve schedules): `--job funder-scan|discovery|outcomes|crawl|all`, dispatched by `resolveJob` (pure) → `runJob` (sequential), exit 0/1/2, `import.meta.main`-guarded. DB is env-driven, so it runs anywhere with `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN`. Containerized by `Dockerfile.agent` (one-shot; Railway cron / restart policy drives recurrence). `funder-scan` = `syncFunders` + (`runKnownFundingCrawlers` ∥ `runFundingOutcomes`); `discovery` = `catalog({limit:1})` + `runFundingDiscovery`.
+### Scheduling (one Vercel cron; no Eve)
+- **Vercel cron** `vercel.json`: `GET /api/cron/crawl-funding` @ 03:00 UTC → `runFullPipeline()`, which runs four job groups concurrently via `Promise.allSettled` so one failure never aborts the rest (`lib/scheduled-crawlers.ts`): **crawl** (`runScheduledCrawlers`), **funder-scan** (`syncFunders` + `runKnownFundingCrawlers` + `runFundingOutcomes`), **discovery** (`catalog({limit:1})` + `runFundingDiscovery`), **briefs** (`runFundingBriefs`, model-backed). Trust boundary: `Authorization: Bearer <CRON_SECRET>` compared via `sameSecret` (constant-time, length-safe), 401 otherwise. The Vercel Hobby plan allows 2 crons, so all pipeline jobs fold into this one route (`/api/cron/premium-delivery` @ 14:00 UTC is the second).
+- **Standalone runner** `scripts/agent-runner.ts` (`--job funder-scan|discovery|outcomes|crawl|all`, containerized by `Dockerfile.agent`) is kept as an ad-hoc/ops tool; it is not deployed — the fold above supersedes it.
 
 ## Agent plane (model path)
 
-`lib/model.ts` — provider-agnostic model client on the `ai` SDK v7. `resolveModel()` / `isModelConfigured()` select a provider from `RADAR_MODEL_PROVIDER` ∈ {openai, anthropic, groq, google} + the matching `*_API_KEY` (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`), model id from `RADAR_MODEL_NAME` else a per-provider default; returns `null` when unconfigured. `generateStructured<T>({schema, prompt, system?, model?, signal?})` wraps `generateText({output: Output.object({schema})})` (the v7 sanctioned structured-output path; `generateObject` is runtime-deprecated in `ai@7.0.181`) and throws when unresolved.
+`lib/model.ts` — provider-agnostic model client on the `ai` SDK v7. `resolveModel()` / `isModelConfigured()` select a provider from `RADAR_MODEL_PROVIDER` ∈ {openai, anthropic, groq, google} + the matching `*_API_KEY` (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`), model id from `RADAR_MODEL_NAME` else a per-provider default; returns `null` when unconfigured. `generateStructured<T>({schema, prompt, system?, model?, signal?})` wraps `generateText({output: Output.object({schema})})` (the v7 sanctioned structured-output path; `generateObject` is runtime-deprecated in `ai@7.0.181`) and throws when unresolved. `RADAR_MODEL_BASE_URL` (optional) routes the openai provider through `.chat()` to any OpenAI-compatible endpoint, so an OpenAI→DeepSeek swap is env-only; `safeModelBaseURL` requires https and rejects private/loopback hosts unless `RADAR_MODEL_ALLOW_PRIVATE_BASE_URL=1`.
 
 Callers (both fall back gracefully when unconfigured):
 - `lib/outreach.ts:generateOutreach` — draft generation; preserves the `template()` fallback, memo cache, concurrency caps (`active>=2`/`runs>=10`/`used>=2`), email-stripped payload, zod schema, 25s timeout, `RADAR_AGENT_SECRET` gate; injectable `generate` seam for tests.
 - `lib/analysis.ts:generate` / `handleAnalysis` — scan analysis; `{summary, priorities}` schema, trust checks, allowance/refund + `withUsage`; 503 gate keyed off `isModelConfigured()`.
+- `lib/briefs.ts:runFundingBriefs` — nightly brief generation (the **briefs** cron group): selects up to `BRIEFS_PER_RUN` (default 5) applying-status opportunities without a brief, generates `{summary, whyRelevant, nextAction, deadlineNote}` with a length-bounded zod schema; crawled text enters the prompt clipped and wrapped in `<listing>` delimiters with an untrusted-data system rule (pen-test hardening); per-item failures never abort the group; results stored draft-only in `funding_briefs`. Read surface: `GET /api/briefs` (`accountOnly`) → `shapeBriefs`; rendered by `app/briefs-panel.tsx` as escaped JSX text with https-guarded server-side links and an "auto-generated — verify at source" label.
 
 Async/trust boundaries: model calls are 25s-aborted; the model payload excludes user email; analysis `handleAnalysis` rejects authorized/cross-site requests. No model call sends email addresses.
 
@@ -58,8 +60,8 @@ Async/trust boundaries: model calls are 25s-aborted; the model payload excludes 
 
 - **MCP gateway** `app/mcp/route.ts` — transparent POST-only proxy to the upstream (`MCP_UPSTREAM_URL`, default the Node service); forwards only MCP headers, injects `MCP_GATEWAY_SECRET` as `x-startfund-gateway`, strips hop-by-hop headers. Upstreams: Node `mcp-server/` and Rust `crates/startfund-mcp/` (lockstep tool specs). 11 public + 3 admin tools.
 - **OAuth** — Better Auth authorization server (`lib/accounts.ts`, `lib/mcp-oauth-options.ts`); CIMD by default; DCR is fail-closed behind `MCP_ALLOW_DCR==="1"` (`lib/mcp-oauth-options.ts:28`). Discovery `/.well-known/oauth-authorization-server/api/auth`.
-- **Funding REST API v1** — `/api/v1/{search,details,recommend,report,updates}`, scoped agency keys; `/api/agent/updates` journal.
+- **Funding REST API v1** — `/api/v1/{search,details,recommend,report,updates}`, scoped agency keys; `/api/agent/updates` journal. `/api/report` is plan-gated via `visibleReport` (`lib/visibility.ts`): Free gets round-robin top-3 matches per route capped at `FREE_VISIBLE_OPPORTUNITIES`, `totals.locked` set, ranges/highs recomputed from visible matches only — mirroring `/api/radar`; agency/service keys resolve to plan Pro (`lib/usage.ts:85`) so MCP consumers are unaffected.
 
 ## Removed: Eve
 
-Eve (the `eve` dep, `withEve`, `agent/`) previously supplied cron scheduling and an Anthropic-only model wrapper. Phase A replaced both (runner + `lib/model.ts`) and removed Eve; its tool wrappers were thin `defineTool` shims over `lib/` functions, harvested into the Hermes plan before deletion. The Rust crawler (`crates/startfund-crawler/`) is built in CI but not deployed.
+Eve (the `eve` dep, `withEve`, `agent/`) previously supplied cron scheduling and an Anthropic-only model wrapper. Phase A replaced both (runner + `lib/model.ts`) and removed Eve; its tool wrappers were thin `defineTool` shims over `lib/` functions, harvested into the Hermes plan before deletion. Correction (2026-12-23): an earlier revision said the Rust crawler was not deployed; the Railway audit showed it is — Railway project `startfund-mcp` runs `mcp` (Node gateway), `mcp-rust`, and `crawler` (Rust, one-shot + cron) Online, behind the Vercel `/api/mcp` proxy.
