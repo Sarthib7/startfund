@@ -10,11 +10,16 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const smoke = join(root, "scripts/mcp-cutover-smoke.mjs");
 
-function run(args: string[]) {
+function run(args: string[], env: Record<string, string | undefined> = {}) {
  return new Promise<{ code: number | null; out: string }>((resolve, reject) => {
+  const childEnv = { ...process.env } as Record<string, string | undefined>;
+  for (const [key, value] of Object.entries(env)) {
+   if (value === undefined) delete childEnv[key];
+   else childEnv[key] = value;
+  }
   const child = spawn(process.execPath, [smoke, ...args], {
    cwd: root,
-   env: { ...process.env },
+   env: childEnv as NodeJS.ProcessEnv,
    stdio: ["ignore", "pipe", "pipe"],
   });
   let out = "";
@@ -156,4 +161,90 @@ test("runbook keeps env rm non-fatal and consecutive latency watch loop", async 
  assert.match(text, /consecutive_latency/);
  assert.match(text, /code" -eq 3/);
  assert.doesNotMatch(text, /vercel env rm MCP_UPSTREAM_URL production --yes \\\n&&/);
+});
+
+const NO_CREDS = {
+ MCP_CONTRACT_TOKEN: undefined,
+ MCP_CUTOVER_WRITE_TOKEN: undefined,
+ MCP_CONTRACT_WRITE_TOKEN: undefined,
+ MCP_CONTRACT_ADMIN_TOKEN: undefined,
+ MCP_SHADOW_WRITE: undefined,
+ MCP_CUTOVER_STRICT: undefined,
+};
+
+async function listenChallenge(www: (origin: string) => string | null) {
+ let origin = "";
+ const server = await listen((req, res) => {
+  if (req.url?.includes("oauth-protected-resource")) {
+   res.writeHead(200, { "content-type": "application/json" });
+   res.end(JSON.stringify({ resource: `${origin}/mcp` }));
+   return;
+  }
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  const challenge = www(origin);
+  if (challenge !== null) headers["www-authenticate"] = challenge;
+  res.writeHead(401, headers);
+  res.end(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Unauthorized" } }));
+ });
+ origin = server.origin;
+ return server;
+}
+
+const GOOD_CHALLENGE = (origin: string) => `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource"`;
+
+test("401 without resource_metadata in WWW-Authenticate fails the challenge check", async () => {
+ const server = await listenChallenge(() => "Bearer");
+ try {
+  const { code, out } = await run(["--url", `${server.origin}/mcp`], NO_CREDS);
+  assert.equal(code, 1, out);
+  assert.match(out, /✖ unauth-initialize-challenge \(challenge_missing_resource_metadata\)/);
+ } finally {
+  await server.close();
+ }
+});
+
+test("401 challenge whose resource_metadata points at another origin fails", async () => {
+ const server = await listenChallenge(() => `Bearer resource_metadata="https://attacker.example/.well-known/oauth-protected-resource"`);
+ try {
+  const { code, out } = await run(["--url", `${server.origin}/mcp`], NO_CREDS);
+  assert.equal(code, 1, out);
+  assert.match(out, /✖ unauth-initialize-challenge \(challenge_resource_metadata_not_target_origin\)/);
+ } finally {
+  await server.close();
+ }
+});
+
+test("well-formed Bearer resource_metadata challenge passes the challenge check", async () => {
+ const server = await listenChallenge(GOOD_CHALLENGE);
+ try {
+  const { code, out } = await run(["--url", `${server.origin}/mcp`], NO_CREDS);
+  assert.equal(code, 0, out);
+  assert.match(out, /✔ unauth-initialize-challenge/);
+ } finally {
+  await server.close();
+ }
+});
+
+test("--require-all exits non-zero when required checks would be skipped", async () => {
+ const server = await listenChallenge(GOOD_CHALLENGE);
+ try {
+  const { code, out } = await run(["--url", `${server.origin}/mcp`, "--require-all"], NO_CREDS);
+  assert.equal(code, 1, out);
+  assert.match(out, /skipped required check: oauth-user-checks \(MCP_CONTRACT_TOKEN unset\)/);
+  assert.match(out, /skipped required check: write-suggest-opportunity/);
+  assert.match(out, /skipped required check: admin-checks \(MCP_CONTRACT_ADMIN_TOKEN unset\)/);
+ } finally {
+  await server.close();
+ }
+});
+
+test("MCP_CUTOVER_STRICT=1 enables strict mode without the flag", async () => {
+ const server = await listenChallenge(GOOD_CHALLENGE);
+ try {
+  const { code, out } = await run(["--url", `${server.origin}/mcp`], { ...NO_CREDS, MCP_CUTOVER_STRICT: "1" });
+  assert.equal(code, 1, out);
+  assert.match(out, /skipped required check: oauth-user-checks/);
+ } finally {
+  await server.close();
+ }
 });
