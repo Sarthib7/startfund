@@ -4,7 +4,7 @@ import {MockLanguageModelV3} from "ai/test";
 import {z} from "zod";
 import {generateStructured,isModelConfigured,resolveModel} from "../lib/model";
 
-const modelEnv=["RADAR_MODEL_PROVIDER","RADAR_MODEL_NAME","OPENAI_API_KEY","ANTHROPIC_API_KEY","GROQ_API_KEY","GOOGLE_GENERATIVE_AI_API_KEY"];
+const modelEnv=["RADAR_MODEL_PROVIDER","RADAR_MODEL_NAME","RADAR_MODEL_BASE_URL","OPENAI_API_KEY","ANTHROPIC_API_KEY","GROQ_API_KEY","GOOGLE_GENERATIVE_AI_API_KEY"];
 const isolate=(t:TestContext)=>{
  const saved=modelEnv.map(key=>process.env[key]);
  for(const key of modelEnv) delete process.env[key];
@@ -52,6 +52,24 @@ test("each supported provider is selected from env with its default model and ho
   delete process.env.RADAR_MODEL_NAME;
   delete process.env[keyEnv];
  }
+});
+
+test("RADAR_MODEL_BASE_URL routes the openai provider to an OpenAI-compatible chat endpoint (DeepSeek swap)",async t=>{
+ isolate(t);
+ process.env.RADAR_MODEL_PROVIDER="openai";
+ process.env.OPENAI_API_KEY="test-only-key";
+ process.env.RADAR_MODEL_BASE_URL="https://deepseek.test/v1";
+ assert.equal(isModelConfigured(),true);
+ const model=resolveModel();
+ assert.ok(model&&typeof model!=="string");
+ assert.equal(model.provider,"openai.chat","a custom baseURL uses chat completions, not the proprietary responses API");
+ let captured="";
+ t.mock.method(globalThis,"fetch",(async(input:any)=>{
+  if(!captured) captured=String(typeof input==="string"?input:(input&&input.url)||input);
+  return new Response(JSON.stringify({error:{message:"stopped for test"}}),{status:400,headers:{"content-type":"application/json"}});
+ }) as any);
+ await assert.rejects(generateStructured({schema:z.object({a:z.string()}),prompt:"x"}));
+ assert.ok(captured.startsWith("https://deepseek.test/v1"),`the request and key must route to the custom endpoint, got ${captured||"(no fetch)"}`);
 });
 
 test("generateStructured returns the validated object built from the prompt and system message",async()=>{
