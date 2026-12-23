@@ -5,11 +5,14 @@
 # source-contact env used by the crawlers (e.g. RADAR_SOURCE_CONTACT).
 FROM node:24-slim
 WORKDIR /app
-ENV NODE_ENV=production
 COPY package.json package-lock.json ./
-# tsx lives in devDependencies, so install the full tree.
-RUN npm ci
+# The runner executes TypeScript directly via tsx, which is a devDependency, so dev
+# deps must be present at runtime. Install them BEFORE NODE_ENV=production is set
+# (and pass --include=dev): NODE_ENV=production makes `npm ci` omit dev deps, which
+# would drop tsx and break the ENTRYPOINT below.
+RUN npm ci --include=dev
 COPY . .
+ENV NODE_ENV=production
 # Job is overridable via the JOB env var (default: all), e.g.
 # `docker run -e JOB=funder-scan startfund-agent`.
 ENTRYPOINT ["sh", "-c", "exec npx tsx scripts/agent-runner.ts --job \"${JOB:-all}\""]
