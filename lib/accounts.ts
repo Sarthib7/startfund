@@ -142,6 +142,8 @@ async function initAuth(config:NonNullable<ReturnType<typeof authConfig>>){
    customRules:{
     "/sign-in/magic-link":{window:600,max:5},
     "/magic-link/verify":{window:60,max:10},
+    // pen-test #137 — throttles the unauth CIMD client_id probe path (uniformClientMetadataFetch collapses errors; this caps probe volume per IP).
+    "/oauth2/authorize":{window:600,max:10},
    },
   },
   disabledPaths:["/token"],
