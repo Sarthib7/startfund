@@ -113,6 +113,7 @@ export default function Landing() {
      <AgentAudience endpoint={mcpEndpoint} config={remoteInstallConfig} prompt={agentPrompt}/>
     </div>
    </section>
+   <FounderJourney/>
    <LandingRadarPreview rows={rows}/>
    <section className="landing-coverage" aria-label="Funding coverage">
     <p className="landing-label">In the Startfund catalog</p>
@@ -146,5 +147,44 @@ export default function Landing() {
    <a className="brand" href="#"><BrandMark/>Startfund</a>
    <Link href="/catalog">Explore catalog</Link><Link href="/pricing">Pricing</Link><Link href="/login?next=%2Fapp">Create account</Link>
   </footer>
+ </div>;
+}
+
+// The trail is decorative. All controls and results work without motion or JS.
+function FounderJourney() {
+ return <div className="founder-journey" aria-hidden="true">
+  <div className="journey-world">
+   <img src="/brand/founder-journey.svg" width="800" height="128" alt=""/>
+   <div className="journey-traveler">
+    <svg viewBox="0 0 32 32" shapeRendering="crispEdges" fill="#252e38">
+     <ellipse cx="15" cy="30" rx="10" ry="1.5" opacity=".2"/>
+     <g className="journey-skis">
+      <path d="M0 29h28v-2h3v3h-2v1H0zM2 26h23v1H2z"/>
+      <path fill="#bc4b26" d="M0 28h28v1H0z"/>
+      <path d="M21 19 3 28h3l16-8z"/>
+     </g>
+     <g className="journey-stride">
+      <path d="M11 21h5v5h-3v3H7v-3h3zM16 21h5v5h3v3h-6v-3h-2z"/>
+     </g>
+     <g className="journey-body">
+      <path d="M11 15h10v5h2v3H10v-6h1z"/>
+      <path fill="#196455" d="M13 16h7v4h-4v2h-4z"/>
+      <path fill="#53ad88" d="M16 16h3v3h3v2h-5z"/>
+      <path d="M6 13h7v2h1v8H5v-8h1z"/>
+      <path fill="#ed692d" d="M7 14h5v8H6v-6h1z"/><path fill="#ffbc50" d="M7 15h5v2H7zM6 19h4v2H6z"/>
+      <path d="M12 5h9v2h2v4h2v2h-3v3H12v-2h-2V7h2z"/>
+      <path fill="#ffca88" d="M16 9h6v3h2v1h-3v2h-5v-2h-2v-2h2z"/>
+      <path d="M19 10h2v2h-2z"/>
+      <path fill="#ba3926" d="M10 8h14v2H10zM12 4h10v4H12zM9 15h12v2H9zM5 13h5v2H5zM2 14h4v2H2z"/>
+      <path fill="#ff8734" d="M12 6h9v2h-9zM14 4h6v2h-6zM10 8h11v1H10zM14 15h7v1h-7z"/>
+     </g>
+    </svg>
+   </div>
+   <svg className="journey-letter" viewBox="0 0 24 22" shapeRendering="crispEdges">
+    <path fill="#54382d" d="M2 2h20v14h-8l-2 3-2-3H2z"/>
+    <path fill="#fff8ce" d="M3 3h18v12H3z"/><path d="m3 4 9 6 9-6" fill="none" stroke="#b25530" strokeWidth="1.5"/>
+    <path fill="#db562b" d="M10 8h4v4h-4z"/>
+   </svg>
+  </div>
  </div>;
 }

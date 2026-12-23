@@ -105,6 +105,17 @@ test("the hero offers MCP setup and agent handoff before the sample results", ()
  assert.ok(html.includes('href="https://nlnet.nl/restack/"'));
 });
 
+test("the journey sits between setup and results without adding a game gate", () => {
+ const html = renderToStaticMarkup(createElement(Landing));
+ const start = html.indexOf('class="founder-journey"');
+ const end = html.indexOf('id="examples"');
+ assert.ok(start > html.indexOf("Copy agent prompt") && start < end, "setup must precede the journey");
+ const scene = html.slice(start, end);
+ assert.match(scene, /aria-hidden="true"/);
+ assert.match(scene, /src="\/brand\/founder-journey.svg"/);
+ assert.doesNotMatch(scene, /<button|<a |tabindex|<canvas|<iframe/);
+});
+
 test("a missing example offers the catalog instead of inventing a match", () => {
  const html = renderToStaticMarkup(createElement(LandingRadarPreview, {rows: []}));
  assert.match(html, /href="\/catalog"/);

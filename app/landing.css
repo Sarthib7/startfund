@@ -181,3 +181,33 @@ body:has(.install-dialog[open]){overflow:hidden}
 @media (prefers-reduced-motion:reduce){
  .landing-shell button{transition:none;transform:none!important}
 }
+
+/* 800 × 128 landscape. The skier reaches the flat part of the trail at x=200. */
+.founder-journey{overflow:clip;container-type:inline-size;pointer-events:none}
+.journey-world{position:relative;isolation:isolate}
+.journey-world img{display:block;width:100%;height:auto;image-rendering:pixelated}
+.journey-traveler{position:absolute;inset:0;transform:translate(85%,81.25%)}
+.journey-traveler svg{position:absolute;bottom:100%;width:4%}
+.journey-letter{position:absolute;top:17%;left:89%;width:3%}
+.journey-skis{opacity:0}
+@media (prefers-reduced-motion:no-preference){
+ @supports (animation-timeline:view()) and (animation-range:entry 85% exit 15%){
+  .founder-journey{view-timeline:--trail block}
+  .journey-world{width:max(100%,980px);animation-name:trail-camera}
+  .journey-traveler{animation-name:trail-travel}
+  .journey-skis{animation-name:trail-ski}
+  .journey-stride{animation-name:trail-run;transform-origin:16px 22px}
+  .journey-body{animation-name:trail-bob}
+  .journey-letter{animation-name:trail-delivery}
+  .founder-journey :is(.journey-world,.journey-traveler,.journey-skis,.journey-stride,.journey-body,.journey-letter){
+   animation-timeline:--trail;animation-range:entry 85% exit 15%;animation-fill-mode:both;animation-timing-function:linear;
+  }
+  .founder-journey :is(.journey-stride,.journey-body){animation-iteration-count:24;animation-timing-function:steps(2,end)}
+ }
+}
+@keyframes trail-camera{from{transform:translateX(0)}to{transform:translateX(calc(100cqw - 100%))}}
+@keyframes trail-travel{0%{transform:translate(3%,62.5%)}24%{transform:translate(23%,81.25%)}94%,100%{transform:translate(85%,81.25%)}}
+@keyframes trail-ski{0%,24%{opacity:1}25%,100%{opacity:0}}
+@keyframes trail-run{0%,100%{transform:scaleX(1)}50%{transform:scaleX(.4)}}
+@keyframes trail-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@keyframes trail-delivery{0%,84%{transform:translateY(100%);opacity:0}94%,100%{transform:translateY(0);opacity:1}}
