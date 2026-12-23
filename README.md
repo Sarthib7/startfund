@@ -529,3 +529,7 @@ It exits with a nonzero status if the held-out split fails the promotion check.
 Run `npm run eval:funding:hybrid` without the WASM flag for the original operator benchmark.
 
 </details>
+
+## License
+
+Apache License 2.0 — see [LICENSE](LICENSE).
