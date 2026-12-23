@@ -112,6 +112,13 @@ export default function Landing(){
         <p className="agent-note">For clients that take a JSON block. Endpoint <code className="inline-code">{mcpEndpoint}</code>.</p>
        </div>}
       />
+      <ol className="agent-connect" aria-label="Connect your agent">
+       <li>Copy the MCP config (or skill URL) into your agent.</li>
+       <li>Your agent opens an authorization link.</li>
+       <li>Create your account and approve.</li>
+       <li>Free access: live opportunities, monitoring, funder fit.</li>
+      </ol>
+      <p className="agent-note">Funder matches cite source evidence (focus, stage, market, registration); portfolio history is not claimed.</p>
      </div>
      <div className="landing-cta"><Link className="landing-button dark" href="/login?next=%2Fapp">Create account</Link><Link className="landing-button light" href="/catalog">Explore catalog</Link></div>
     </div>
