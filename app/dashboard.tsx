@@ -11,6 +11,7 @@ import { MatchAnalytics } from "./match-analytics";
 import { plans,type Plan } from "../lib/plans";
 import { ReportSummary } from "./report-summary";
 import { AgentAnalysis } from "./agent-analysis";
+import {BriefsPanel} from "./briefs-panel";
 import { ProjectCheckReport } from "./project-check-report";
 import { TrackRecordCard } from "./track-record-card";
 import { DeliveryPreferences } from "./delivery-preferences";
@@ -185,10 +186,11 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
      <p className="meta">For {saved.name} <span>·</span> Scanned {formatDate(radar.scannedAt)} UTC</p>
      {!shownBundle&&<ReportSummary score={radar.matches.length?Math.max(...radar.matches.map(m=>m.score)):null} total={radar.matches.length}/>}
      <div className="action-strip">{!sample&&radar.scanId&&<ShareControls key={radar.scanId} scanId={radar.scanId}/>}<SuggestOpportunity/></div>
-     {balance&&<p className="muted" aria-live="polite">{balance.remaining} Haiku {balance.remaining===1?"analysis":"analyses"} remaining{balance.resetAt?` of ${balance.limit} · Resets ${formatDate(balance.resetAt)} UTC`:balance.inviteRemaining>0?` · Includes ${balance.inviteRemaining} invite credits`:""}.</p>}
+     {balance&&<p className="muted" aria-live="polite">{balance.remaining} {balance.remaining===1?"analysis":"analyses"} remaining{balance.resetAt?` of ${balance.limit} · Resets ${formatDate(balance.resetAt)} UTC`:balance.inviteRemaining>0?` · Includes ${balance.inviteRemaining} invite credits`:""}.</p>}
      {!sample&&radar.scanId&&radar.matches.length>0&&<AgentAnalysis key={radar.scanId} scanId={radar.scanId} hidden={Boolean(shownBundle)} signedIn={signedIn} balance={balance} onBalance={setBalance}/>}
      {!shownBundle&&<MatchAnalytics radar={radar} initialNow={initialNow}/>}
      {!shownBundle&&radar.projectCheck&&<ProjectCheckReport check={radar.projectCheck}/>}
+     {!shownBundle&&<BriefsPanel signedIn={signedIn}/>}
      <nav className="filters" aria-label="Filter opportunities">{(["All",...kinds] as const).map(x=><button type="button" key={x} className={filter===x?"selected":""} aria-pressed={filter===x} onClick={()=>setFilter(x)}>{x==="All"?x:names[x]}</button>)}</nav>
      {radar.warnings.length>0&&<p className="warning">{radar.warnings.join(" · ")}</p>}
      <ul className="rows">{shownBundle ? shownBundle.map(item=><li key={item.id}><FundingLogo id={item.programId??item.id} url={item.url}/><div className="rowmain">
