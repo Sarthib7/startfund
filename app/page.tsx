@@ -1,4 +1,4 @@
-import { FounderJourney } from "./founder-journey";
+import { FounderJourney, ThemeToggle } from "./founder-journey";
 import Link from "next/link";
 import { BrandMark } from "./brand-mark";
 import { FundingLogo } from "./funding-logo";
@@ -94,12 +94,16 @@ function SurveyMap() {
 
 export default function Landing() {
  return <div className="landing-shell">
+  <div className="landing-map" aria-hidden="true"><SurveyMap/></div>
   <header className="landing-nav">
    <Link href="/" className="brand"><BrandMark size={32}/>Startfund</Link>
    <nav aria-label="Primary">
     <a href="#product">How it works</a><Link href="/catalog">Catalog</Link><Link href="/pricing">Pricing</Link><a href="#tools">Developers</a>
    </nav>
-   <Link className="landing-login" href="/login?next=%2Fapp">Sign in <span aria-hidden="true">↗</span></Link>
+   <div className="landing-actions">
+    <ThemeToggle/>
+    <Link className="landing-login" href="/login?next=%2Fapp">Sign in <span aria-hidden="true">↗</span></Link>
+   </div>
   </header>
   <main className="landing-layout">
    <section className="landing-hero">
@@ -113,7 +117,7 @@ export default function Landing() {
      <AgentAudience endpoint={mcpEndpoint} config={remoteInstallConfig} prompt={agentPrompt}/>
     </div>
    </section>
-   <div className="office-backdrop"><SurveyMap/><FounderJourney/></div>
+   <div className="office-backdrop"><FounderJourney/></div>
    <LandingRadarPreview rows={rows}/>
    <section className="landing-coverage" aria-label="Funding coverage">
     <p className="landing-label">In the Startfund catalog</p>

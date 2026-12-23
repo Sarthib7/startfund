@@ -33,6 +33,27 @@ export function journeyFrame(progress:number) {
 
 type Frame = ReturnType<typeof journeyFrame>;
 
+export function ThemeToggle() {
+ const [systemDark,setSystemDark] = useState<boolean | null>(null);
+ const [choice,setChoice] = useState<boolean | null>(null);
+ useEffect(() => {
+  const media = matchMedia("(prefers-color-scheme: dark)");
+  const sync = () => setSystemDark(media.matches);
+  sync();
+  media.addEventListener("change",sync);
+  return () => media.removeEventListener("change",sync);
+ },[]);
+ if (systemDark === null) return null;
+ const dark = choice ?? systemDark;
+ const label = dark ? "Switch to light mode" : "Switch to dark mode";
+ return <button type="button" className="theme-toggle" data-theme={dark ? "dark" : "light"}
+  aria-label={label} title={label} onClick={()=>setChoice(!dark)}>
+  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+   {dark ? <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></> : <path d="M20.5 14A9 9 0 0 1 10 3.5a9 9 0 1 0 10.5 10.5Z"/>}
+  </svg>
+ </button>;
+}
+
 export function FounderJourney() {
  const [progress,setProgress] = useState<number | null>(null);
  const [paused,setPaused] = useState(false);
@@ -84,6 +105,12 @@ export function FounderJourney() {
 // Shared pixel props. All furniture is drawn from its floor contact point.
 const Furniture = memo(function Furniture() {
  return <defs>
+  <radialGradient id="lamplight">
+   <stop stopColor="var(--lamp-light)"/><stop offset="1" stopColor="#ffac39" stopOpacity="0"/>
+  </radialGradient>
+  <radialGradient id="display-light">
+   <stop stopColor="var(--screen-light)"/><stop offset="1" stopColor="#89ffe2" stopOpacity="0"/>
+  </radialGradient>
   <g id="ficus">
    <ellipse rx="12" ry="4" fill="#673846" opacity=".35"/>
    <path fill="#5e3a39" d="M-8-12H8v7H6v6H-6v-6h-2zM-1-13v-17h2v17z"/>
@@ -112,7 +139,7 @@ const Furniture = memo(function Furniture() {
    <path fill="#ffb74e" d="M-23-23h12v10h-12z"/><path fill="#ec7961" d="M15-22h9v8h-9z"/>
   </g>
   <g id="desk">
-   <path fill="#673846" opacity=".32" d="M-32-9h64V3h-64z"/>
+   <ellipse cy="-1" rx="32" ry="5" fill="var(--desk-shadow)"/>
    <path fill="#563740" d="M-30-25h60v16h-3V0h-5v-9h-44V0h-5v-9h-3z"/>
    <path fill="#a4573f" d="M-28-16h56v5h-56zM-26-9h2v7h-2zM23-9h2v7h-2z"/>
    <path fill="#ffce8b" d="M-29-24h58v10h-58z"/><path fill="#ffe7a9" d="M-29-16h58v2h-58z"/>
@@ -120,7 +147,7 @@ const Furniture = memo(function Furniture() {
   </g>
   <g id="mug"><path fill="#7b4645" d="M-4-8h8v8h-8zM4-7h3v5H4z"/><path fill="#fff1ca" d="M-3-7h6v6h-6zM4-6h2v3H4z"/><path fill="#c76149" d="M-2-6h4v1h-4z"/></g>
   <g id="lamp">
-   <circle cy="-21" r="22" fill="#ffda61" opacity=".16"/><circle cy="-19" r="15" fill="#ffdc68" opacity=".25"/>
+   <circle cy="-19" r="34" fill="url(#lamplight)"/>
    <path fill="#733f36" d="M-6-3H6v3H-6zM-1-15h2v12h-2z"/><path fill="#ffae36" d="M-6-28H6v4h2v6h2v4h-20v-4h2v-6h2z"/>
    <path fill="#fff7be" d="M-10-18h20v4h-20zM-5-26h4v7h-5z"/>
   </g>
@@ -166,11 +193,13 @@ function Person({id,x,y,walking=false}:{id:number;x:number;y:number;walking?:boo
 
 function Workstation({id,x,y}:{id:number;x:number;y:number}) {
  return <g transform={`translate(${x} ${y})`}>
+  {id===0 && <ellipse cx="-14" cy="-23" rx="54" ry="39" fill="url(#lamplight)"/>}
   <path fill="#4a3441" d="M-13-39h26v27h-26z"/><path fill="#9e5742" d="M-11-37h22v23h-22z"/>
   <Person id={id} x={0} y={-14}/>
   <use href="#desk"/>
   <g className="typing" style={{animationDelay:`-${id*.13}s`}}><path fill={skin[id%6]} d="M-13-25h5v4h-5zM8-25h5v4H8z"/></g>
-  <path fill="#283249" d="M-11-30h22v12h2v2h-26v-2h2z"/><path fill="#55647a" d="M-10-29h20v10h-20z"/>
+  <ellipse cy="-25" rx="24" ry="19" fill="url(#display-light)"/>
+  <path fill="#283249" d="M-11-30h22v12h2v2h-26v-2h2z"/><path fill="var(--laptop)" d="M-10-29h20v10h-20z"/>
   <path fill="#99b8c1" d="M-10-29h20v1h-20zM-13-18h26v1h-26z"/><path fill="#ffdf84" d="M-2-25h4v4h-4z"/>
   <use href="#mug" x="20" y="-18"/><path className="steam" fill="#fffbd6" d="M19-28h2v-3h-2zM21-32h2v-3h-2z"/>
   {id===0 ? <use href="#lamp" x="-21" y="-18"/> : <path fill="#fff1c0" d="M-25-22h10v6h-10z"/>}
