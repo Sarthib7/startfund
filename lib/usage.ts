@@ -9,7 +9,7 @@ import {plans} from "./plans";
 
 export const dayMs=86_400_000;
 const burstMs=60_000;
-const burst={scan:3,draft:5,lookup:4,assistant:8,agent:8,agent_updates:8,catalog:30,share:3,submission:2,checkout:3,auth:3} as const;
+const burst={scan:3,draft:5,lookup:4,assistant:8,agent:8,agent_updates:8,catalog:30,share:3,submission:2,feedback:3,checkout:3,auth:3} as const;
 const visitorCookie="startfund-visitor";
 type Action=keyof typeof burst;
 type Identity={actor:string;ip:string;plan:keyof typeof plans;cookie?:string;accountId?:string;
@@ -98,7 +98,7 @@ function globalCap(){
  return Number.isSafeInteger(n)&&n>0?n:1000;
 }
 const firstOfDay=(now:number)=>Math.floor(now/dayMs)*dayMs;
-const actionNames={scan:"scans",draft:"drafts",lookup:"company lookups",assistant:"assistant requests",agent:"agent requests",agent_updates:"agent update requests",catalog:"catalog requests",share:"share links",submission:"submissions",checkout:"checkout attempts",auth:"login attempts"};
+const actionNames={scan:"scans",draft:"drafts",lookup:"company lookups",assistant:"assistant requests",agent:"agent requests",agent_updates:"agent update requests",catalog:"catalog requests",share:"share links",submission:"submissions",feedback:"feedback reports",checkout:"checkout attempts",auth:"login attempts"};
 const globalRuns=`coalesce((SELECT runs FROM usage_totals WHERE day=?),0)
  - (SELECT coalesce(sum(runs),0) FROM usage_network WHERE day=? AND action='auth')`;
 const recipientRuns="(SELECT coalesce(sum(runs),0) FROM usage_daily WHERE day=? AND actor>=? AND actor<? AND action='auth')";

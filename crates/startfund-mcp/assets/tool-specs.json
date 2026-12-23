@@ -841,6 +841,47 @@
       }
     },
     {
+      "name": "submit_feedback",
+      "description": "Submit product feedback, a listing dispute, or a bug ticket to the operator. Before calling, obtain the user's explicit consent and pass userConsent:true; without it the call is rejected. Never include personal data in message — the ticket is bound to the authenticated account automatically. kind=feedback is product or data commentary; kind=dispute challenges a specific listing, pass its page as relatedUrl; kind=ticket reports something broken, optionally with severity. The response contains a ticketId to relay to the user. Free 5/day, Pro 20/day, burst 3 per minute.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "feedback",
+              "dispute",
+              "ticket"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "relatedUrl": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "userConsent": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "message",
+          "userConsent"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "update_delivery_preferences",
       "description": "Set the signed-in account's newsletter and funding alert preferences. Requires a Premium account reached through a browser-backed OAuth access token; other callers receive a 403. Set weeklyDigest and alertFrequency to off values to unsubscribe from everything. Returns the saved preferences. Delivery itself needs operator mail configuration; a saved preference is not a delivery guarantee.",
       "inputSchema": {

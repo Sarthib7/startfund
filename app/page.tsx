@@ -24,6 +24,7 @@ const toolGroups=[
   {name:"draft_outreach",does:"Draft a message for one ranked match."},
   {name:"share_report",does:"Publish a read-only report snapshot."},
   {name:"suggest_opportunity",does:"Submit an official listing for review."},
+  {name:"submit_feedback",does:"Send consented feedback, disputes, or bug tickets."},
  ]},
  {title:"Account & live feed",tools:[
   {name:"get_account_state",does:"Read your plan, analysis balance, and limits."},
@@ -129,7 +130,7 @@ export default function Landing(){
    <ul className="lane-strip" aria-label="Funding lanes">{lanes.map(lane=><li key={lane}>{lane}</li>)}</ul>
    <section className="landing-band tools-section" id="tools">
     <div className="landing-section">
-     <div className="section-head"><h2>Eleven public tools, one endpoint.</h2><p>Use MCP to find funding, prepare outreach, or follow changes from your own agent.</p></div>
+     <div className="section-head"><h2>Twelve public tools, one endpoint.</h2><p>Use MCP to find funding, prepare outreach, or follow changes from your own agent.</p></div>
      <McpTools/>
     </div>
    </section>
