@@ -8,16 +8,18 @@ import { usageSecret } from "./usage";
 
 export function publicSnapshot(profile:Profile, radar:Radar,plan:Plan="Free"){
  const check=radar.projectCheck;
+ // Pen-test hardening (F2): the snapshot itself must respect the Free visibility cap;
+ const matchLimit=plan==="Free"?Math.min(8,freeVisibleOpportunities()):8;
  return {
   company:{name:profile.name,sector:profile.sector,region:profile.region,stage:profile.stage},
   scannedAt:radar.scannedAt,
   matchCount:radar.matches.length,
   topScore:radar.matches.length?Math.max(...radar.matches.map(m=>m.score)):null,
   ...(check?{projectCheck:plan==="Free"?visibleProjectCheck(check,freeVisibleOpportunities(),profile):check}:{}),
-  matches:radar.matches.slice(0,8).flatMap(({title,kind,source,url,score,trackRecord},index)=>{
+  matches:radar.matches.slice(0,matchLimit).flatMap(({title,kind,source,url,score,trackRecord})=>{
    const link=URL.parse(url);
    return link?.protocol==="https:"&&!link.username&&!link.password?[{title,kind,source,url:link.href,score,
-    ...(trackRecord&&(plan!=="Free"||index<freeVisibleOpportunities())?{trackRecord}:{})}]:[];
+    ...(trackRecord?{trackRecord}:{})}]:[];
   }),
  };
 }
