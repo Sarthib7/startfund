@@ -2,7 +2,7 @@
 
 Living architecture file. Records implemented architecture only, with `path:line` citations. Proposed/unbuilt designs live in `docs/superpowers/plans/`, not here.
 
-Last updated: 2026-12-24 (office floors and vertical growth, based on 380bdc6).
+Last updated: 2026-12-24 (landing page logos, based on eeb1002).
 
 ## Overview
 
@@ -67,7 +67,8 @@ Async/trust boundaries: model calls are 25s-aborted; the model payload excludes 
 - `FounderJourney` measures page scroll and observes layout changes. `officeProgress` uses the position of `#tools`, so expanding the developer reference does not rewind growth. `journeyFrame` expands the view above and below the founder across six reversible stages (`app/founder-journey.tsx:5-33`, `app/founder-journey.tsx:61-90`). The test compares heights at a fixed width to catch scenes that shrink as they widen (`tests/skill-surface.test.ts:129-140`).
 - `Deck` draws stepped floors. Walkways connect the desks to the meeting room, kitchen, garden and games area (`app/founder-journey.tsx:269-276`, `app/founder-journey.tsx:290-351`, `app/founder-journey.tsx:373-412`). The characters and grant are illustrations, not account data.
 - The server renders a still bedroom. With JavaScript enabled, the characters keep moving when scrolling stops. The office stays still if the visitor prefers reduced motion (`app/founder-journey.tsx:58-98`, `app/landing.css:208-235`).
-- `LandingRadarPreview` filters samples from the curated catalog by topic in browser memory (`app/page.tsx:47-59`, `app/landing-radar-preview.tsx:17-39`). The examples do not call an agent, read an account or save a profile.
+- `Landing` selects the sample and featured logos on the server (`app/page.tsx:47-59`, `app/page.tsx:121-127`). `FundingLogo` resolves each mark and its fallback (`app/funding-logo.tsx:5-10`). Only `FundingLogoTile` needs client state. It shows initials if the image fails, including failures before hydration (`app/funding-logo-tile.tsx:12-28`).
+- `LandingRadarPreview` filters samples by topic and renders the supplied logos without loading the full brand registry (`app/landing-radar-preview.tsx:11-35`, `tests/skill-surface.test.ts:166-174`). The examples do not call an agent, read an account or save a profile.
 
 ### Services
 
