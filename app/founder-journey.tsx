@@ -1,18 +1,24 @@
 "use client";
 
-import { memo, useEffect, useRef, useState } from "react";
-import { SkillCopy } from "./skill-copy";
+import { memo, useEffect, useState } from "react";
 
 // Every floor plan is centred on the original desk. Widths are half-spans in art pixels.
 const chapters = [
- {name:"Idea", team:1, span:104, floor:62, title:"One desk. One idea.", text:"It’s nearly midnight. You’re still working on a problem worth solving."},
- {name:"Team", team:3, span:159, floor:79, title:"Two friends pull up chairs.", text:"You sketch the first version together. Someone orders pizza."},
- {name:"MVP", team:5, span:203, floor:98, title:"Your first user signs up.", text:"The prototype works. Now you need time to turn it into a product."},
- {name:"Funding", team:7, span:248, floor:116, title:"The grant comes through.", text:"Your agent found a match with Startfund. You applied. Today, the answer is yes."},
- {name:"Office", team:13, span:305, floor:146, title:"You’ve outgrown the garage.", text:"The team moves into its first office. The cat claims the best chair."},
- {name:"Growth", team:19, span:350, floor:156, title:"What will you build?", text:"Give this command to your agent to start your funding search."},
+ {name:"Idea", team:1, span:104, floor:62},
+ {name:"Team", team:3, span:159, floor:79},
+ {name:"MVP", team:5, span:203, floor:98},
+ {name:"Funding", team:7, span:248, floor:116},
+ {name:"Office", team:13, span:305, floor:146},
+ {name:"Growth", team:19, span:350, floor:156},
 ];
 const clamp = (n:number) => Math.min(1, Math.max(0, n));
+
+// Finish when the first part of the reference is visible. Opening its disclosures
+// must not change the size of the office above it.
+export function officeProgress(scrollY:number, referenceTop:number, viewport:number) {
+ const end = referenceTop - viewport + Math.min(350, viewport / 2);
+ return clamp(scrollY / Math.max(1,end));
+}
 
 export function journeyFrame(progress:number) {
  const step = clamp(progress) * (chapters.length - 1);
@@ -27,83 +33,52 @@ export function journeyFrame(progress:number) {
 
 type Frame = ReturnType<typeof journeyFrame>;
 
-export function FounderJourney({guideUrl}:{guideUrl:string}) {
- const root = useRef<HTMLElement>(null);
- const stage = useRef<HTMLDivElement>(null);
+export function FounderJourney() {
  const [progress,setProgress] = useState<number | null>(null);
  const [paused,setPaused] = useState(false);
 
- // Use normal page scrolling. With JS off or reduced motion there is no extra scroll distance.
+ // Read the normal page scroll. The illustration never sets the scroll distance.
  useEffect(() => {
-  const section = root.current!, pin = stage.current!;
-  const media = matchMedia("(prefers-reduced-motion: no-preference) and (min-height: 500px) and (max-aspect-ratio: 3/1)");
+  const reference = document.getElementById("tools");
+  if (!reference) return;
+  const media = matchMedia("(prefers-reduced-motion: no-preference)");
   let request = 0;
-  function measure() {
+  const measure = () => {
    request = 0;
-   if (!media.matches) return;
-   const range = section.offsetHeight - pin.offsetHeight;
-   setProgress(range > 0 ? clamp(-section.getBoundingClientRect().top / range) : 0);
-  }
-  function schedule() { if (!request) request = requestAnimationFrame(measure); }
-  function toggle() {
-   if (media.matches) {
-    section.dataset.animated = "";
-    window.addEventListener("scroll",schedule,{passive:true});
-    measure();
-   } else {
-    delete section.dataset.animated;
-    window.removeEventListener("scroll",schedule);
+   if (!media.matches) {
     setProgress(null);
+    setPaused(false);
+    return;
    }
-  }
+   if (paused) return;
+   const y = window.scrollY;
+   setProgress(officeProgress(y,y + reference.getBoundingClientRect().top,window.innerHeight));
+  };
+  function schedule() { if (!request) request = requestAnimationFrame(measure); }
   const observer = new ResizeObserver(schedule);
-  observer.observe(section);
-  observer.observe(pin);
-  media.addEventListener("change",toggle);
-  toggle();
+  observer.observe(document.body);
+  media.addEventListener("change",schedule);
+  window.addEventListener("scroll",schedule,{passive:true});
+  window.addEventListener("resize",schedule);
+  measure();
   return () => {
    observer.disconnect();
-   media.removeEventListener("change",toggle);
+   media.removeEventListener("change",schedule);
    window.removeEventListener("scroll",schedule);
+   window.removeEventListener("resize",schedule);
    cancelAnimationFrame(request);
   };
- },[]);
+ },[paused]);
 
- function goTo(index:number) {
-  const section = root.current!, pin = stage.current!;
-  const distance = section.offsetHeight-pin.offsetHeight;
-  const top = window.scrollY + section.getBoundingClientRect().top;
-  window.scrollTo(0, Math.ceil(top + distance * index / (chapters.length-1)));
- }
- const frame = journeyFrame(progress ?? 1);
- return <section className="founder-journey" id="journey" ref={root} aria-label="The founder’s journey" data-paused={paused || undefined}>
-  <div ref={stage} className="trail-stage">
-   <div className="trail-controls">
-    <div role="group" aria-label="Journey chapters">
-     {chapters.map(({name},i) => <button type="button" key={name} aria-pressed={frame.chapter===i} onClick={()=>goTo(i)}>
-      <span>0{i+1}</span>{name}
-     </button>)}
-    </div>
-    <a href="#examples">Skip to examples ↓</a>
-   </div>
-   <div className="trail-window">
-    <img className="office-sky" src="/brand/founder-journey.svg" alt="" width="800" height="320"/>
-    <Office {...frame}/>
-    <div className="office-hud">
-     <span><i/>{frame.team === 1 ? "Solo founder" : `Team of ${frame.team}`}</span>
-     <button type="button" onClick={()=>setPaused(!paused)} aria-label={paused ? "Resume office animation" : "Pause office animation"}>
-      <svg viewBox="0 0 12 12" width="12" height="12" fill="currentColor" aria-hidden="true"><path d={paused ? "M2 0 12 6 2 12z" : "M1 0h4v12H1zM7 0h4v12H7z"}/></svg>
-     </button>
-    </div>
-    <div className="trail-progress" style={{transform:`scaleX(${progress ?? 1})`}}/>
-   </div>
-   <div className="trail-caption">
-    <div><h2>{frame.title}</h2><p>{frame.text}</p></div>
-    {frame.chapter === chapters.length-1 ? <div className="server-url"><code>curl -fsS {guideUrl}</code><SkillCopy label="Copy setup command" value={`curl -fsS ${guideUrl}`} iconOnly/></div> :
-     <span className="landing-label">Scroll to grow ↓</span>}
-   </div>
+ const frame = journeyFrame(progress ?? 0);
+ return <div className="founder-journey" data-animated={progress !== null || undefined} data-paused={paused || undefined}>
+  <div className="office-art" style={{width:`${66 + 34 * (progress ?? 0)}%`}}>
+   <Office {...frame}/>
   </div>
- </section>;
+  {progress !== null && <button type="button" className="office-toggle" onClick={()=>setPaused(!paused)} aria-label={paused ? "Resume office animation" : "Pause office animation"}>
+   <svg viewBox="0 0 12 12" width="12" height="12" fill="currentColor" aria-hidden="true"><path d={paused ? "M2 0 12 6 2 12z" : "M1 0h4v12H1zM7 0h4v12H7z"}/></svg>
+  </button>}
+ </div>;
 }
 
 // Shared pixel tiles and props. All furniture is drawn from its floor contact point.
@@ -117,11 +92,6 @@ const Furniture = memo(function Furniture() {
   </pattern>
   <pattern id="brick" width="32" height="14" patternUnits="userSpaceOnUse">
    <path fill="#e6a079" d="M0 0h32v14H0z"/><path fill="#f4be92" d="M0 0h32v1H0zM0 7h32v1H0zM6 0h1v7H6zM23 7h1v7h-1z"/>
-  </pattern>
-  <pattern id="facade" width="58" height="46" patternUnits="userSpaceOnUse">
-   <path fill="#244455" d="M0 0h58v46H0z"/><path fill="#162e43" d="M0 0h58v5H0zM9 10h40v31H9z"/>
-   <path fill="#527888" d="M12 12h34v25H12z"/><path fill="#ffd184" d="M12 12h10v25H12zM25 12h9v25h-9z"/>
-   <path fill="#22364a" d="M12 19h34v2H12zM21 12h2v25h-2zM34 12h2v25h-2z"/>
   </pattern>
   <g id="view">
    <path fill="#60403e" d="M-25-30h50V0h-50z"/><path fill="#5d6191" d="M-23-28h46v25h-46z"/>
@@ -377,7 +347,7 @@ function Office({width,height,bottom,terrace,chapter,funded}:Frame) {
   {terrace > 0 && <g transform={`translate(0 ${(94-terrace)*1.15}) scale(${width/700} 1)`}>
    <Garden occupied={chapter === 5}/>
   </g>}
-  <rect x={-edge-4} y="-74" width={width+8} height="640" fill="#19283c"/>
+  <rect x={-edge-4} y="-74" width={width+8} height={height-terrace+16} fill="#19283c"/>
   <rect x={-edge} y="-71" width={width} height="41" fill="url(#brick)"/>
   <rect x={-edge} y="-72" width={width} height="5" fill="#ffdb95"/>
   <rect x={-edge} y="-32" width={width} height={bottom+32} fill="url(#oak)"/>
@@ -392,7 +362,7 @@ function Office({width,height,bottom,terrace,chapter,funded}:Frame) {
   </g>)}
   <Interior chapter={chapter} funded={funded}/>
   <g transform={`translate(0 ${bottom})`}>
-   <rect x={-edge} width={width} height="450" fill="url(#facade)"/>
+   <rect x={-edge} width={width} height="10" fill="#59393b"/>
    <rect x={-edge} width={width} height="6" fill="#82413b"/>
    <rect x={-edge} width={width} height="3" fill="#ffe0a2"/>
   </g>

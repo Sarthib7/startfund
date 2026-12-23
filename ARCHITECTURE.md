@@ -2,7 +2,7 @@
 
 Living architecture file. Records implemented architecture only, with `path:line` citations. Proposed/unbuilt designs live in `docs/superpowers/plans/`, not here.
 
-Last updated: 2026-12-23 (growing pixel office, based on bbc3de9).
+Last updated: 2026-12-23 (ambient office layout, based on 4ecdfca).
 
 ## Overview
 
@@ -62,9 +62,9 @@ Async/trust boundaries: model calls are 25s-aborted; the model payload excludes 
 
 - `Landing` renders `/` with the published server URL, guide URL and remote JSON configuration (`app/page.tsx:18`, `app/page.tsx:95-118`, `app/.well-known/_lib/discovery.ts:8-15`, `app/.well-known/_lib/skill.ts:9`). Requests for Markdown go to `GET /agent-markdown` instead (`proxy.ts:41`, `app/agent-markdown/route.ts:6-36`).
 - `AgentAudience` opens a setup dialog (`app/agent-audience.tsx:6-39`). `SkillCopy` waits for the browser to write the selected text to the clipboard. On failure, it shows the text for manual copying (`app/skill-copy.tsx:5-34`). The page does not configure the client or start OAuth. The user adds the server in their client and approves access there.
-- `Landing` places `FounderJourney` between setup and the examples (`app/page.tsx:114-118`). It replaces the ski trail with a cutaway office above the harbour (`app/founder-journey.tsx:344-400`, `public/brand/founder-journey.svg:1-48`). The server renders the completed office. Without JavaScript, with reduced motion or on short or very wide screens, visitors see a still image without extra scrolling (`app/landing.css:185-217`).
-- The client measures the sticky section on scroll and resize. Chapter buttons scroll the page, and the skip link goes to `#examples` (`app/founder-journey.tsx:30-88`). `journeyFrame` derives the chapter, team size, floor dimensions and rooftop height from scroll position. Reversing the scroll restores the earlier layout (`app/founder-journey.tsx:6-26`).
-- CSS animates the people and furniture independently of scrolling. Pause stops these loops without blocking navigation (`app/landing.css:218-245`, `app/founder-journey.tsx:89-104`). The team and grant are illustrations. No account or funding data enters the scene. The last chapter offers the public guide command through `SkillCopy`.
+- `Landing` places the office beside the hero and funding examples, over the survey map. It has no separate chapter controls or scroll track. Narrow screens show a compact illustration below setup (`app/page.tsx:104-117`, `app/landing.css:57-71`, `app/landing.css:152-168`). The setup command is available in Developer reference regardless of animation progress (`app/page.tsx:132-142`).
+- `FounderJourney` measures ordinary page scroll and observes layout changes. `officeProgress` uses the position of `#tools`, so expanding the developer reference does not rewind growth. `journeyFrame` maps progress to a reversible floor plan (`app/founder-journey.tsx:5-32`, `app/founder-journey.tsx:40-71`). The people and grant are illustrations, not account data.
+- The server renders a still bedroom. With JavaScript and motion enabled, the office grows while visitors read. Pause freezes both growth and ambient animation. Resuming catches up to the current position (`app/founder-journey.tsx:36-82`, `app/landing.css:206-234`).
 - `LandingRadarPreview` filters samples from the curated catalog by topic in browser memory (`app/page.tsx:47-59`, `app/landing-radar-preview.tsx:17-39`). The examples do not call an agent, read an account or save a profile.
 
 ### Services
