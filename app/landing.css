@@ -65,9 +65,9 @@
 .survey-map{color:var(--map);width:138%;left:-19%;opacity:.8;mask-image:radial-gradient(ellipse 39% 50%,#000 52%,transparent 100%)}
 .survey-point{color:var(--accent)}
 .founder-journey{position:relative;height:100%;display:grid;place-items:center}
-.office-art{position:absolute;max-height:100%;filter:drop-shadow(0 12px 10px #16291b24)}
-.office-world{display:block;width:100%;height:auto;max-height:min(480px,76svh)}
-.landing-shell .office-toggle{position:absolute;pointer-events:auto;right:5%;bottom:12%;display:grid;place-items:center;border:1px solid var(--line);height:42px;width:42px;border-radius:50%;color:var(--muted);background:var(--paper)}
+.office-art{position:absolute;width:108%;left:-2%;filter:drop-shadow(0 4px 3px #16291b18)}
+.office-world{display:block;width:100%;height:auto;max-height:min(496px,74svh)}
+.landing-shell .office-toggle{position:absolute;pointer-events:auto;right:1%;bottom:5%;display:grid;place-items:center;border:1px solid var(--line);height:42px;width:42px;border-radius:50%;color:var(--muted);background:var(--paper)}
 .landing-shell .office-toggle:hover{color:var(--accent);border-color:var(--accent)}
 .landing-intro{padding:clamp(52px,5.5vw,86px) 0}
 .landing-intro>.landing-label{display:flex;align-items:center;gap:9px;margin-bottom:21px;letter-spacing:.16em;font-size:12px}
@@ -150,7 +150,7 @@ body:has(.install-dialog[open]){overflow:hidden}
  .landing-section .landing-steps,.mcp-public-tools{gap:22px}
 }
 @media (max-width:980px){
- .landing-layout{display:block;max-width:660px;width:var(--width);--office-height:clamp(112px,20svh,186px)}
+ .landing-layout{display:block;max-width:660px;width:var(--width);--office-height:clamp(130px,26svh,240px)}
  .landing-hero{text-align:center;border-bottom:none}
  .landing-intro{padding:44px 0 16px}
  .landing-intro>.landing-label,.install-actions{justify-content:center}
@@ -159,6 +159,7 @@ body:has(.install-dialog[open]){overflow:hidden}
  .landing-intro>.server-url{margin-inline:auto}
  .office-backdrop{top:0;height:var(--office-height);z-index:2;background:var(--paper);margin-inline:calc(50% - 50vw);overflow:clip;pointer-events:auto}
  .founder-journey{margin-inline:14px 56px}
+ .office-art{width:100%;left:0}
  .office-world{max-height:calc(var(--office-height) - 12px)}
  .landing-shell .office-toggle{right:-46px;bottom:auto;top:calc(50% - 21px)}
  .landing-layout :is(.landing-section,a,button,summary,textarea):not(.office-toggle){scroll-margin-top:calc(var(--office-height) + 12px)}

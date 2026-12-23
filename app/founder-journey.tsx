@@ -72,7 +72,7 @@ export function FounderJourney() {
 
  const frame = journeyFrame(progress ?? 0);
  return <div className="founder-journey" data-animated={progress !== null || undefined} data-paused={paused || undefined}>
-  <div className="office-art" style={{width:`${66 + 34 * (progress ?? 0)}%`}}>
+  <div className="office-art">
    <Office {...frame}/>
   </div>
   {progress !== null && <button type="button" className="office-toggle" onClick={()=>setPaused(!paused)} aria-label={paused ? "Resume office animation" : "Pause office animation"}>
@@ -81,25 +81,9 @@ export function FounderJourney() {
  </div>;
 }
 
-// Shared pixel tiles and props. All furniture is drawn from its floor contact point.
+// Shared pixel props. All furniture is drawn from its floor contact point.
 const Furniture = memo(function Furniture() {
  return <defs>
-  <pattern id="oak" width="70" height="18" patternUnits="userSpaceOnUse">
-   <path fill="#e6ab71" d="M0 0h70v18H0z"/><path fill="#efba7f" d="M0 0h46v9H0zM23 9h47v9H23z"/>
-   <path fill="#ca875c" d="M0 0h70v1H0zM0 9h70v1H0zM46 1h1v8h-1zM22 10h1v8h-1z"/>
-   <path fill="#ffd298" d="M2 1h42v1H2zM23 10h45v1H23zM33 15h11v1H33zM54 4h9v1h-9z"/>
-   <path fill="#bd7d56" opacity=".6" d="M4 6h8v1H4zM27 5h14v1H27zM14 14h6v1h-6zM48 13h5v1h-5z"/>
-  </pattern>
-  <pattern id="brick" width="32" height="14" patternUnits="userSpaceOnUse">
-   <path fill="#e6a079" d="M0 0h32v14H0z"/><path fill="#f4be92" d="M0 0h32v1H0zM0 7h32v1H0zM6 0h1v7H6zM23 7h1v7h-1z"/>
-  </pattern>
-  <g id="view">
-   <path fill="#60403e" d="M-25-30h50V0h-50z"/><path fill="#5d6191" d="M-23-28h46v25h-46z"/>
-   <path fill="#b985a8" d="M-23-15h46V-3h-46z"/><path fill="#374568" d="M-23-13h6v-7h7v10h7v-5h10v5h7v-12h5v11h4v8h-46z"/>
-   <path fill="#ffe29a" d="M-15-18h2v3h-2zM-15-12h2v2h-2zM-9-8h2v2h-2zM4-12h2v2H4zM16-18h1v3h-1zM16-11h1v3h-1zM8-23h1v1H8zM-6-25h1v1h-1z"/>
-   <path fill="#ffda93" d="M-26-31h52v2h-52zM-27-3h54v3h-54zM-1-29h2v26h-2zM-23-21h46v1h-46z"/>
-   <path fill="#b46648" d="M-27 0h54v2h-54zM-25-27h50v2h-50z"/>
-  </g>
   <g id="ficus">
    <ellipse rx="12" ry="4" fill="#673846" opacity=".35"/>
    <path fill="#5e3a39" d="M-8-12H8v7H6v6H-6v-6h-2zM-1-13v-17h2v17z"/>
@@ -116,6 +100,7 @@ const Furniture = memo(function Furniture() {
    <path fill="#ed6860" d="M-6-32h4v12h-4zM-1-27h5v7h-5zM5-12h3v7H5z"/>
   </g>
   <g id="board">
+   <path fill="#8a5943" d="M-17 0h3v10h-3zM14 0h3v10h-3z"/>
    <path fill="#744437" d="M-23-27h46V0h-46z"/><path fill="#fff7d8" d="M-21-25h42v22h-42z"/>
    <path fill="#448173" d="M-18-22h16v2h-16zM-18-18h10v1h-10zM-18-14h5v7h-5zM-11-11h9v1h-9z"/>
    <path fill="#ffa651" d="M2-20h7v8H2zM12-14h5v6h-5z"/><path fill="#e97062" d="M11-23h7v6h-7zM0-10h6v5H0z"/>
@@ -202,7 +187,7 @@ function Cat({chair}:{chair:boolean}) {
    <path fill="#5b3331" d="M-11-6h2v1h-2zM-7-6h2v1h-2zM1-6h2v2H1zM5-6h2v2H5z"/>
    <path className="tail" fill="#de6228" d="M7-2h6v-5h3v7H7z"/>
   </g>
-  {!chair && <path className="steam" fill="#fff4c5" d="M-15-19h5v2h-2v1h-1v1h3v1h-5v-2h1v-1h1v-1h-2z"/>}
+  {!chair && <path className="steam" fill="#aa7953" d="M-15-19h5v2h-2v1h-1v1h3v1h-5v-2h1v-1h1v-1h-2z"/>}
  </g>;
 }
 
@@ -212,9 +197,8 @@ function Bedroom() {
   <path fill="#fff6dc" d="M-88-12h26V1h-26z"/><path fill="#dba681" d="M-88-2h26v3h-26z"/>
   <path fill="#436d93" d="M-93 3h36v27h-36z"/><path fill="#7dbcc1" d="M-93 3h36v20h-36z"/>
   <path fill="#c0e2ce" d="M-93 4h36v4h-36zM-93 16h36v2h-36zM-87 3h2v20h-2zM-68 3h2v20h-2z"/>
-  <use href="#shelf" x="76" y="16"/><use href="#ficus" x="81" y="49"/>
-  <circle cx="-68" cy="-49" r="11" fill="#803f36"/><circle cx="-68" cy="-49" r="9" fill="#fff3bf"/>
-  <path stroke="#563941" strokeWidth="2" fill="none" d="M-68-55v6l-5 3"/>
+  <use href="#shelf" x="76" y="8"/><use href="#ficus" x="81" y="49"/>
+  <use href="#ficus" x="-70" y="-29"/>
  </g>;
 }
 
@@ -247,16 +231,13 @@ function BreakRoom({compact=false}:{compact?:boolean}) {
   <path fill="#79433a" d="M-119-3h45v15h-45z"/><path fill="#fbd597" d="M-118-2h43V9h-43z"/>
   <path fill="#fff1c1" d="M-107-6h21V8h-21z"/><ellipse cx="-97" cy="1" rx="9" ry="6" fill="#efa938"/>
   <path fill="#c64c35" d="M-103-1h3v3h-3zM-98 3h3v2h-3zM-94-3h3v3h-3z"/>
-  <use href="#shelf" x="108" y="-7"/>
-  {!compact && <><use href="#ficus" x="-147" y="-5"/><use href="#ficus" x="145" y="-3"/></>}
+  <use href="#shelf" x="105" y="0"/>
+  {!compact && <><use href="#ficus" x="-152" y="-5"/><use href="#ficus" x="145" y="-3"/></>}
  </g>;
 }
 
 function Wings() {
  return <g>
-  {/* A glass meeting room and the kitchenette flank the original workbenches. */}
-  <path fill="#395e66" d="M-189-67h5V46h-5zM184-67h5V46h-5z"/>
-  <path fill="#c7efe1" opacity=".55" d="M-188-64h2V45h-2zM185-64h2V45h-2z"/>
   <use href="#board" x="-231" y="-35"/>
   <Person x={-248} y={7} id={7}/><Person x={-216} y={7} id={8}/>
   <path fill="#69403c" d="M-267-6h70v26h-70z"/><path fill="#fcc27e" d="M-265-4h66v18h-66z"/>
@@ -278,7 +259,7 @@ function Wings() {
    <path fill="#dc493a" d="M259 58h2v-2h3v2h2v-2h3v2h2v3h-2v2h-2v2h-4v-2h-2v-2h-2z"/>
   </g>
   <g className="rally"><circle className="bounce" cx="181" cy="85" r="3" fill="#fffdea"/></g>
-  <use href="#sofa" x="-218" y="98"/><use href="#ficus" x="-260" y="98"/>
+  <use href="#sofa" x="-218" y="98"/><use href="#ficus" x="-268" y="98"/>
   <path fill="#994936" d="M-245 109h55v17h-55z"/><path fill="#fdc588" d="M-243 109h51v13h-51z"/>
   <use href="#mug" x="-236" y="118"/><use href="#mug" x="-201" y="117"/>
   <Workstation id={11} x={-91} y={125}/><Workstation id={12} x={91} y={125}/>
@@ -288,11 +269,7 @@ function Wings() {
 
 const Garden = memo(function Garden({occupied}:{occupied:boolean}) {
  return <g>
-  <path fill="#355552" d="M-339-159h678v85h-678z"/>
-  <path fill="#80ad69" d="M-335-153h670v80h-670z"/>
-  <path fill="#507e55" d="M-333-151h666v20h-666zM-333-83h666v9h-666z"/>
-  <path fill="#edc690" d="M-333-107h666v16h-666zM-18-146h36v70h-36z"/>
-  {[-309,-256,-203,-150,-97,-44,44,97,150,203,256,309].map(x=><g key={x} transform={`translate(${x} -135)`}>
+  {[-309,-247,-190,190,247,309].map(x=><g key={x} transform={`translate(${x} -135)`}>
    <path fill="#693e38" d="M-22-12h44v14h-44z"/><path fill="#c88051" d="M-21-9h42v8h-42z"/>
    <use href="#ficus" x="-9" y="-6"/><use href="#ficus" x="9" y="-6"/>
    <path fill="#ff9987" d="M-18-24h5v5h-5zM10-21h5v5h-5z"/>
@@ -313,17 +290,15 @@ const Garden = memo(function Garden({occupied}:{occupied:boolean}) {
 // Fixed landmarks stay mounted while the camera moves, so their animation clocks keep running.
 const Interior = memo(function Interior({chapter,funded}:{chapter:number;funded:boolean}) {
  return <g>
-  <use href="#view" x="0" y="-35"/>
-  <use href="#board" x="68" y="-36"/>
+  <use href="#board" x={chapter===2 || chapter===3 ? 100 : 70} y="-44"/>
   {chapter === 0 ? <Bedroom/> : <>
-   <use href="#board" x="-70" y="-36"/>
+   <use href="#board" x={chapter===2 || chapter===3 ? -100 : -70} y="-44"/>
    <Workstation id={1} x={-72} y={21}/><Workstation id={2} x={72} y={21}/>
   </>}
   {chapter >= 2 && <>
-   <use href="#view" x="-146" y="-35"/><use href="#view" x="146" y="-35"/>
-   <Workstation id={3} x={-143} y={21}/><Workstation id={4} x={143} y={21}/>
+   <use href="#ficus" x="-146" y="-30"/><use href="#ficus" x="146" y="-30"/>
+   <Workstation id={3} x={-143} y={27}/><Workstation id={4} x={143} y={27}/>
   </>}
-  <use href="#rug" y="32"/>
   <Workstation id={0} x={0} y={21}/>
   {chapter < 4 && <Moment chapter={chapter}/>}
   {chapter === 1 && <g transform="translate(4 -8) scale(.85)"><BreakRoom compact/></g>}
@@ -332,7 +307,7 @@ const Interior = memo(function Interior({chapter,funded}:{chapter:number;funded:
    <Person id={5} x={-130} y={61} walking/><Person id={6} x={76} y={61} walking/>
    {chapter === 3 ? <>
     <use href="#sofa" x="-152" y="104"/><use href="#shelf" x="172" y="98"/>
-    <use href="#board" x="-195" y="-36"/><use href="#view" x="195" y="-35"/>
+    <use href="#board" x="-195" y="-36"/><use href="#shelf" x="195" y="-28"/>
     <Celebration/>
    </> : <Wings/>}
   </>}
@@ -342,29 +317,17 @@ const Interior = memo(function Interior({chapter,funded}:{chapter:number;funded:
 
 function Office({width,height,bottom,terrace,chapter,funded}:Frame) {
  const edge = width/2;
- return <svg className="office-world" aria-hidden="true" viewBox={`${-edge-14} ${-90-terrace} ${width+28} ${height+36}`} shapeRendering="crispEdges">
+ return <svg className="office-world" aria-hidden="true" viewBox={`${-edge-5} ${-88-terrace} ${width+10} ${height+20}`} shapeRendering="crispEdges">
   <Furniture/>
-  {terrace > 0 && <g transform={`translate(0 ${(94-terrace)*1.15}) scale(${width/700} 1)`}>
+  {/* The expanding viewBox reveals the garden above the desks. */}
+  {terrace > 0 && <g transform={`scale(${width/700} 1)`}>
    <Garden occupied={chapter === 5}/>
   </g>}
-  <rect x={-edge-4} y="-74" width={width+8} height={height-terrace+16} fill="#19283c"/>
-  <rect x={-edge} y="-71" width={width} height="41" fill="url(#brick)"/>
-  <rect x={-edge} y="-72" width={width} height="5" fill="#ffdb95"/>
-  <rect x={-edge} y="-32" width={width} height={bottom+32} fill="url(#oak)"/>
-  <rect x={-edge} y="-33" width={width} height="5" fill="#8d493a"/>
-  <rect x={-edge} y="-28" width={width} height="6" fill="#983f34" opacity=".26"/>
   {[-1,1].map(side=><g key={side} transform={`scale(${side} 1) translate(${edge} 0)`}>
-   <rect x="-5" y="-71" width="6" height={bottom+71} fill="#84473e"/>
-   <rect x="-3" y="-71" width="4" height={bottom+71} fill="#ffcb82"/>
-   {chapter > 0 && (chapter < 4 || edge > 295) && <use href="#ficus" x="-18" y={bottom-9}/>}
-   {chapter > 2 && (chapter !== 4 || edge > 295) && <use href="#ficus" x="-19" y="14"/>}
+   {((chapter === 1 && edge > 150) || chapter === 3 || edge > 300) && <use href="#ficus" x="-18" y={bottom-9}/>}
+   {(chapter === 3 || edge > 300) && <use href="#ficus" x="-19" y="14"/>}
    {chapter === 5 && <use href="#shelf" x="-29" y="83"/>}
   </g>)}
   <Interior chapter={chapter} funded={funded}/>
-  <g transform={`translate(0 ${bottom})`}>
-   <rect x={-edge} width={width} height="10" fill="#59393b"/>
-   <rect x={-edge} width={width} height="6" fill="#82413b"/>
-   <rect x={-edge} width={width} height="3" fill="#ffe0a2"/>
-  </g>
  </svg>;
 }
