@@ -163,6 +163,16 @@ test("the office grows from one founder to a company and rewinds without keeping
  for (let i = 5; i >= 0; i--) assert.deepEqual(journeyFrame(i / 5), frames[i]);
 });
 
+test("the preview uses the supplied logo without resolving the sample URL again", () => {
+ const row = {
+  id: "example", title: "Example grant", category: "Grants" as const, url: "https://nlnet.nl/restack/",
+  amount: "€500", note: "Example", deadline: null, logo: createElement("span", null, "Selected logo"),
+ };
+ const html = renderToStaticMarkup(createElement(LandingRadarPreview, {rows: [row]}));
+ assert.ok(html.includes("Selected logo"), "render the logo passed by the server");
+ assert.doesNotMatch(html, /\/brand\/funders\/nlnet/);
+});
+
 test("a missing example offers the catalog instead of inventing a match", () => {
  const html = renderToStaticMarkup(createElement(LandingRadarPreview, {rows: []}));
  assert.match(html, /href="\/catalog"/);

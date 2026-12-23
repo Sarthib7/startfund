@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { BrandMark } from "./brand-mark";
-import { FundingLogo } from "./funding-logo";
 
 const questions = {
  Grants: "We’re a US startup building open-source security tools. Which grants should we look at?",
@@ -10,7 +9,7 @@ const questions = {
 };
 type Topic = keyof typeof questions;
 export type RadarPreviewRow = {
- id: string; title: string; category: Topic; url: string; amount: string; note: string; deadline: string | null;
+ id: string; title: string; category: Topic; url: string; amount: string; note: string; deadline: string | null; logo: ReactNode;
 };
 const date = new Intl.DateTimeFormat("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"});
 
@@ -32,7 +31,7 @@ export function LandingRadarPreview({rows}: {rows: RadarPreviewRow[]}) {
    <div aria-live="polite" aria-atomic="true">
     {!matches.length && <p>No examples available. <a href="/catalog">Browse the catalog</a></p>}
     {matches.map(row => <article key={row.id}>
-     <h3><FundingLogo url={row.url} size={32}/><a href={row.url} target="_blank" rel="noreferrer">{row.title} <span aria-hidden="true">↗</span></a></h3>
+     <h3>{row.logo}<a href={row.url} target="_blank" rel="noreferrer">{row.title} <span aria-hidden="true">↗</span></a></h3>
      <strong>{row.amount}</strong>{row.deadline && <> · <time dateTime={row.deadline}>{date.format(new Date(row.deadline))}</time></>}
      <p>{row.note}</p>
     </article>)}

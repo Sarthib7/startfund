@@ -54,7 +54,7 @@ const samples = [
 const rows = samples.flatMap<RadarPreviewRow>(([id, amount, note]) => {
  const item = catalog.find(program => program.id === id);
  if (!item) return [];
- return [{ id, title: item.title, url: item.url, amount, note,
+ return [{ id, title: item.title, url: item.url, amount, note, logo: <FundingLogo url={item.url} size={32}/>,
   category: item.kind === "Grant" ? "Grants" : "Credits", deadline: item.deadline }];
 });
 
