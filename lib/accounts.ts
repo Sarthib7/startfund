@@ -9,7 +9,7 @@ import {getSessionCookie} from "better-auth/cookies";
 import {jwt,magicLink} from "better-auth/plugins";
 import {Kysely,SqliteDialect} from "kysely";
 import {inviteCodeHash} from "./beta-auth";
-import {DEFAULT_MCP_RESOURCE,mcpPluginOptions} from "./mcp-oauth-options";
+import {DEFAULT_MCP_RESOURCE,mcpPluginOptions,uniformClientMetadataFetch} from "./mcp-oauth-options";
 import {joinWaitlist} from "./waitlist";
 import {db} from "./database";
 
@@ -177,7 +177,7 @@ async function initAuth(config:NonNullable<ReturnType<typeof authConfig>>){
   // (mcp-server/) accepts only RS256/ES256, so pin ES256 for the signing key.
   jwt({disableSettingJwtHeader:true,jwks:{keyPairConfig:{alg:"ES256"}}}),
   mcp(mcpPluginOptions(process.env)),
-  cimd({fetchClientMetadataResource,metadataProfile:"mcp-2026-07-28"}),
+  cimd({fetchClientMetadataResource:uniformClientMetadataFetch(fetchClientMetadataResource),metadataProfile:"mcp-2026-07-28"}),
  ],
 });
 }

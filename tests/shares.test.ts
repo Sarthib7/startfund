@@ -80,7 +80,7 @@ test("a Free owner cannot publish locked project matches or their quotes",async 
  assert.doesNotMatch(JSON.stringify(snapshot),/project-grant-[12]/);
 });
 
-test("track-record cards are frozen in shares and excluded from locked Free matches",async t=>{
+test("track-record cards are frozen in shares and Free snapshots cap matches at the visibility limit",async t=>{
  const original=process.env.FREE_VISIBLE_OPPORTUNITIES;
  process.env.FREE_VISIBLE_OPPORTUNITIES="1";
  t.after(()=>{if(original===undefined)delete process.env.FREE_VISIBLE_OPPORTUNITIES;else process.env.FREE_VISIBLE_OPPORTUNITIES=original;});
@@ -91,7 +91,9 @@ test("track-record cards are frozen in shares and excluded from locked Free matc
  const radar={matches:[match,{...match,id:"b"}],warnings:[],scannedAt:"2026-11-25"};
  const free=await createShare(demo,radar);
  const pro=await createShare(demo,radar,"Pro");
- assert.deepEqual((await getShare(free))?.matches.map(m=>m.trackRecord),[record,undefined]);
+ const freeSnapshot=await getShare(free);
+ assert.equal(freeSnapshot?.matches.length,1);
+ assert.deepEqual(freeSnapshot?.matches.map(m=>m.trackRecord),[record]);
  assert.deepEqual((await getShare(pro))?.matches.map(m=>m.trackRecord),[record,record]);
 });
 

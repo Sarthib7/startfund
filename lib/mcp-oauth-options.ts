@@ -18,6 +18,25 @@ export const MCP_DCR_SCOPES:RegistrationScopes=["mcp:tools","offline_access"];
 
 const flag=(env:Record<string,string|undefined>,name:string)=>env[name]==="1";
 
+// Pen-test hardening (F1): the CIMD flow inspects the metadata fetch result and
+// reports distinct errors per failure (HTTP status, Content-Type, timeout vs
+// connection-refused), which gave unauthenticated callers a probing oracle for
+// arbitrary public HTTPS endpoints via
+// /api/auth/oauth2/authorize?client_id=<url>. Successful fetches pass through
+// untouched; every failure collapses to the same synthetic 404 so the OAuth
+// error_description no longer reveals why a document could not be fetched.
+export function uniformClientMetadataFetch(fetcher:(input:RequestInfo|URL,init?:RequestInit)=>Response|Promise<Response>){
+ return async(input:RequestInfo|URL,init?:RequestInit):Promise<Response>=>{
+  try{
+   const response=await fetcher(input,init);
+   if(!response.ok||!(response.headers.get("content-type")??"").includes("json"))return new Response(null,{status:404});
+   return response;
+  }catch{
+   return new Response(null,{status:404});
+  }
+ };
+}
+
 export function mcpPluginOptions(env:Record<string,string|undefined>):McpOptions{
  const options:McpOptions={
   loginPage:MCP_LOGIN_PAGE,
