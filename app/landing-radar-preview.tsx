@@ -1,57 +1,42 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
+import { BrandMark } from "./brand-mark";
+import { FundingLogo } from "./funding-logo";
 
-const filters=["All","Grants","Credits"] as const;
-type Filter=(typeof filters)[number];
-
-export type RadarPreviewRow={
- id:string;
- title:string;
- category:Exclude<Filter,"All">;
- region:string;
- summary:string;
- status:string;
- url:string;
- source:string;
+const questions = {
+ Grants: "We’re a US startup building open-source security tools. Which grants should we look at?",
+ Credits: "Can we get cloud or developer credits? Show me what we need to qualify.",
 };
+type Topic = keyof typeof questions;
+export type RadarPreviewRow = {
+ id: string; title: string; category: Topic; url: string; amount: string; note: string; deadline: string | null;
+};
+const date = new Intl.DateTimeFormat("en-US", {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"});
 
-export function LandingRadarPreview({rows}:{rows:RadarPreviewRow[]}){
- const [filter,setFilter]=useState<Filter>("All");
- const visibleRows=filter==="All"?rows:rows.filter(row=>row.category===filter);
-
- return <section className="radar-preview" aria-labelledby="sample-radar-title">
-  <header className="radar-preview-head">
-   <div>
-    <h2 id="sample-radar-title">Sample Funding Radar</h2>
-    <p>Canopy Labs · Pre-seed · US / Global</p>
+export function LandingRadarPreview({rows}: {rows: RadarPreviewRow[]}) {
+ const [topic, setTopic] = useState<Topic>("Grants");
+ const matches = rows.filter(row => row.category === topic);
+ return <section className="landing-section example-chat" id="examples" aria-labelledby="examples-title">
+  <div>
+   <p className="landing-label">Example prompts</p>
+   <h2 id="examples-title">Ask your agent.</h2>
+   <div role="group" aria-label="Example prompts">
+    {(["Grants", "Credits"] as const).map(key => <button type="button" key={key} aria-pressed={topic === key} onClick={() => setTopic(key)}>
+     {questions[key]}<span aria-hidden="true">→</span>
+    </button>)}
    </div>
-   <span className="radar-sample-badge">Sample scan</span>
-  </header>
-  <div className="radar-preview-toolbar">
-   <div className="radar-filters" role="group" aria-label="Filter sample opportunities">
-    {filters.map(value=><button key={value} type="button" aria-pressed={filter===value} onClick={()=>setFilter(value)}>{value}</button>)}
-   </div>
-   <p className="radar-count" role="status">{visibleRows.length} matches</p>
   </div>
-  <ul className="radar-results" aria-label="Sample opportunities">
-   {visibleRows.map(row=><li key={row.id} className="radar-result">
-    <div className="radar-result-meta">
-     <span className="radar-category" data-category={row.category}>{row.category==="Grants"?"Grant":"Credits, not cash"}</span>
-     <span>{row.region}</span>
-    </div>
-    <h3>{row.title}</h3>
-    <strong>{row.summary}</strong>
-    <span className="radar-result-status">{row.status}</span>
-    <a className="radar-source" href={row.url} target="_blank" rel="noreferrer" aria-label={`Official source for ${row.title}: ${row.source}`}>
-     {row.source}<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 12 12 4M5 4h7v7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>
-    </a>
-   </li>)}
-  </ul>
-  <footer className="radar-preview-footer">
-   <p>Every match links to its official source.</p>
-   <Link href="/login?next=%2Fapp">Run on your company <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h10m-4-4 4 4-4 4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg></Link>
-  </footer>
+  <div className="sample-response">
+   <div className="sample-heading"><BrandMark/>Your agent <span className="landing-label">Sample response</span></div>
+   <div aria-live="polite" aria-atomic="true">
+    {!matches.length && <p>No examples available. <a href="/catalog">Browse the catalog</a></p>}
+    {matches.map(row => <article key={row.id}>
+     <h3><FundingLogo url={row.url} size={32}/><a href={row.url} target="_blank" rel="noreferrer">{row.title} <span aria-hidden="true">↗</span></a></h3>
+     <strong>{row.amount}</strong>{row.deadline && <> · <time dateTime={row.deadline}>{date.format(new Date(row.deadline))}</time></>}
+     <p>{row.note}</p>
+    </article>)}
+   </div>
+  </div>
  </section>;
 }
