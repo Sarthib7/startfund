@@ -1,5 +1,5 @@
 import {timingSafeEqual} from "node:crypto";
-import {runScheduledCrawlers} from "../../../../lib/scheduled-crawlers";
+import {runFullPipeline} from "../../../../lib/scheduled-crawlers";
 
 export const maxDuration=300;
 export const dynamic="force-dynamic";
@@ -10,6 +10,6 @@ export async function GET(request:Request){
  if(!secret||!header)return new Response(null,{status:401});
  const expected=Buffer.from("Bearer "+secret),provided=Buffer.from(header);
  if(expected.length!==provided.length||!timingSafeEqual(expected,provided))return new Response(null,{status:401});
- const result=await runScheduledCrawlers();
+ const result=await runFullPipeline();
  return Response.json(result,{headers:{"cache-control":"no-store"}});
 }
