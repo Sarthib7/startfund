@@ -10,7 +10,7 @@ const routes=[
 type Currency=NonNullable<Profile["raiseTarget"]>["currency"];
 type Amount={currency:Currency;low:number|null;high:number;url:string;note:string};
 type Candidate={id:string;name:string;kind:string;url:string;reason:string;score:number;amount?:Amount;fits:string[]};
-type Range={currency:Currency;low:number|null;high:number;sampleSize:number;confidence:"Low"|"Moderate";basis:string};
+type Range={currency:string;low:number|null;high:number;sampleSize:number;confidence:"Low"|"Moderate";basis:string};
 export type ProjectCheck={
  disclaimer:string;
  fit:{stage:string;sector:string;region:string};
@@ -54,8 +54,8 @@ function directoryMatch(f:Funder,p:Profile):Candidate[]{
   fits,...(topics.length&&stage&&country&&terms[f.id]?{amount:terms[f.id]}:{})}];
 }
 
-function publishedRanges(matches:Candidate[]):Range[]{
- const quotes=new Map<Currency,Amount[]>();
+export function publishedRanges(matches:{amount?:{currency:string;low:number|null;high:number}|null}[]):Range[]{
+ const quotes=new Map<string,{low:number|null;high:number}[]>();
  for(const {amount} of matches)if(amount)quotes.set(amount.currency,[...(quotes.get(amount.currency)??[]),amount]);
  return [...quotes].sort(([a],[b])=>a.localeCompare(b)).map(([currency,amounts])=>{
   const sampleSize=amounts.length;

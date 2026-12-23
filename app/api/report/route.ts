@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { kinds, profileSchema } from "../../../lib/domain";
 import { fundingReport, renderReportMarkdown } from "../../../lib/funding-report";
+import { visibleReport } from "../../../lib/visibility";
 import { withUsage } from "../../../lib/usage";
 
 const body = z.object({
@@ -16,8 +17,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid request" }, { status: 403 });
   const input = body.safeParse(await request.json().catch(() => null));
   if (!input.success) return NextResponse.json({ error: "Check the funding report profile." }, { status: 400 });
-  return withUsage(request, "assistant", "report", async () => {
-    const report = await fundingReport(input.data);
+  return withUsage(request, "assistant", "report", async identity => {
+    const report = visibleReport(await fundingReport(input.data), identity.plan);
     return NextResponse.json({ report, markdown: renderReportMarkdown(report) }, { headers: { "Cache-Control": "no-store" } });
   },{scope:"funding:report"});
 }
