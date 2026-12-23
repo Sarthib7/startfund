@@ -10,5 +10,5 @@ export async function GET(request:Request){
  const cursor=Number(cursorText), limit=Number(limitText), type=p.get("type");
  if(!Number.isSafeInteger(cursor)||!Number.isInteger(limit)||limit<1||limit>100||(type!==null&&!agentUpdateTypes.includes(type)))return Response.json({error:"Invalid updates query"},{status:400});
  if(!bearer(request))return Response.json({error:"Bearer API key required."},{status:401});
- return withUsage(request,"agent_updates","agent:updates",async()=>Response.json(await agentUpdates(cursor,limit,type??undefined)),{proOnly:true,scope:"funding:updates"});
+ return withUsage(request,"agent_updates","agent:updates",async()=>Response.json(await agentUpdates(cursor,limit,type??undefined)),{scope:"funding:updates"});
 }

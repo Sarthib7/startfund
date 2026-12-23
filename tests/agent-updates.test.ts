@@ -159,9 +159,11 @@ test("updates route validates input, requires bearer auth, and accounts agent_up
   const blocked=await GET(authorized());
   assert.equal(blocked.status,429);
   assert.equal(blocked.headers.get("Retry-After"),"60");
-  assert.equal(plans.Free.agent_updates,0);
+  assert.equal(plans.Free.agent_updates,10);
   assert.equal(plans.Pro.agent_updates,500);
-  assert.deepEqual(await meterUsage({actor:"visitor:free-updates",ip:"free-updates-ip",plan:"Free"},"agent_updates","agent:updates",now),{allowed:false,bucket:"daily",retryAfter:43200});
+  const freeQuota={actor:"visitor:free-updates",ip:"free-updates-ip",plan:"Free"} as const;
+  for(let i=0;i<10;i++)assert.equal((await meterUsage(freeQuota,"agent_updates","agent:updates",now+i*60_000)).allowed,true);
+  assert.deepEqual(await meterUsage(freeQuota,"agent_updates","agent:updates",now+10*60_000),{allowed:false,bucket:"daily",retryAfter:42600});
   assert.equal((await meterUsage({actor:"key:pro-updates",ip:"pro-updates-ip",plan:"Pro"},"agent_updates","agent:updates",now)).allowed,true);
   const proQuota={actor:"key:pro-quota",ip:"pro-quota-ip",plan:"Pro"} as const;
   for(let i=0;i<500;i++)assert.equal((await meterUsage(proQuota,"agent_updates","agent:updates",now+i*60_000)).allowed,true);
@@ -208,9 +210,9 @@ test("MCP bridge documents and routes get_funding_updates",async()=>{
   const list=await rpc({jsonrpc:"2.0",id:2,method:"tools/list"});
   const tool=(list.result.tools as {name:string;description:string;inputSchema:{properties?:Record<string,{enum?:string[]}>}}[]).find(entry=>entry.name==="get_funding_updates");
   assert.ok(tool);
-  assert.match(tool.description,/Pro-only/);
+  assert.match(tool.description,/Free: 10 per UTC day, Pro: 500/);
   assert.match(tool.description,/cursor/);
-  assert.match(tool.description,/500 requests per UTC day/);
+  assert.match(tool.description,/burst limit is 8 per minute/);
   assert.deepEqual(tool.inputSchema.properties?.type?.enum,["opportunity.new","opportunity.deadline_changed","market.signal","market.regulatory_filing","funder.new","funder.status_changed","signal.unknown"]);
 
   const call=await rpc({jsonrpc:"2.0",id:3,method:"tools/call",params:{name:"get_funding_updates",arguments:{cursor:"7",limit:3,type:"market.signal"}}});
