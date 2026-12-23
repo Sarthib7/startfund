@@ -1,0 +1,15 @@
+# startfund-agent: one-shot funding pipeline runner, replacing Eve's schedules.
+# Runs a single job sweep and exits; Railway cron or a restart policy drives
+# recurrence, like Dockerfile.crawler.
+# Env: TURSO_DATABASE_URL, TURSO_AUTH_TOKEN (durable storage), plus any
+# source-contact env used by the crawlers (e.g. RADAR_SOURCE_CONTACT).
+FROM node:24-slim
+WORKDIR /app
+ENV NODE_ENV=production
+COPY package.json package-lock.json ./
+# tsx lives in devDependencies, so install the full tree.
+RUN npm ci
+COPY . .
+# Job is overridable via the JOB env var (default: all), e.g.
+# `docker run -e JOB=funder-scan startfund-agent`.
+ENTRYPOINT ["sh", "-c", "exec npx tsx scripts/agent-runner.ts --job \"${JOB:-all}\""]

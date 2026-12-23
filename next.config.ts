@@ -1,5 +1,4 @@
 import type { NextConfig } from "next";
-import { withEve } from "eve/next";
 
 // Compatible with App Router + Geist (next/font/google may touch Google Fonts CDNs).
 // No 'unsafe-eval'. 'unsafe-inline' covers Next inline bootstrapping without nonces.
@@ -53,4 +52,4 @@ const config: NextConfig = {
  },
 };
 
-export default withEve(config);
+export default config;
