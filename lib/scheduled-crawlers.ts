@@ -7,7 +7,8 @@ import {CrawlDenied,publicCrawler,retryAt} from "./public-crawler";
 import {researchRights,researchSources,type ResearchSource} from "./research-sources";
 import {factSources,type FactSource} from "./facts";
 import {sources as scanSources,type Source as ScanSource} from "./sources";
-import {refreshFacts,sourceRows} from "./store";
+import {catalog as refreshCatalog,refreshFacts,sourceRows} from "./store";
+import {syncFunders} from "./funders";
 import {submitEvidenceCandidate} from "./suggestions";
 import {reader,SourceHttpError,type Reader,type Snapshot} from "./transport";
 
@@ -148,6 +149,30 @@ export async function runFundingOutcomes(){
 export async function runFundingDiscovery(){
  const results=await Promise.allSettled(discoverySources.map(source=>crawlDiscoverySource(source)));
  report(discoverySources.map(source=>source.name),results);
+}
+// Funder-directory sync (SEC IAPD + link liveness, 72h cache) then the known-source
+// and outcome crawlers. Mirrors the former Eve funder-scan schedule.
+export async function runFunderScan(){
+ const funders=await syncFunders();
+ const [known,outcomes]=await Promise.all([runKnownFundingCrawlers(),runFundingOutcomes()]);
+ return {funders,known,outcomes};
+}
+// Warm one catalog source then run the discovery feeds into the suggestion queue.
+// Mirrors the former Eve daily-catalog schedule.
+export async function runDiscoveryScan(){
+ await refreshCatalog({limit:1});
+ await runFundingDiscovery();
+ return {discovery:"ok"};
+}
+// Single entrypoint for the daily cron: main crawl + funder scan + discovery, run
+// concurrently. allSettled so one group failing does not abort the others; the
+// watermark/host-lease machinery makes overlapping invocations cheap and idempotent.
+export type PipelineDeps={crawl?:()=>Promise<unknown>;funderScan?:()=>Promise<unknown>;discoveryScan?:()=>Promise<unknown>};
+export async function runFullPipeline(deps:PipelineDeps={}){
+ const crawl=deps.crawl??runScheduledCrawlers,funderScan=deps.funderScan??runFunderScan,discoveryScan=deps.discoveryScan??runDiscoveryScan;
+ const settled=await Promise.allSettled([crawl(),funderScan(),discoveryScan()]);
+ const unwrap=(r:PromiseSettledResult<unknown>)=>r.status==="fulfilled"?r.value:{error:String(r.reason)};
+ return {crawl:unwrap(settled[0]),funders:unwrap(settled[1]),discovery:unwrap(settled[2])};
 }
 function report(names:readonly string[],results:PromiseSettledResult<string|null>[]){
  for(const [index,result] of results.entries()){
