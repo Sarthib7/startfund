@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { FounderJourney, ThemeToggle } from "./founder-journey";
 import Link from "next/link";
 import { BrandMark } from "./brand-mark";
@@ -6,14 +7,26 @@ import { fundingBrands } from "./funding-brands";
 import { SkillCopy } from "./skill-copy";
 import { AgentAudience } from "./agent-audience";
 import { LandingRadarPreview, type RadarPreviewRow } from "./landing-radar-preview";
-import { guideUrl, mcpEndpoint } from "./.well-known/_lib/discovery";
+import { guideUrl, mcpEndpoint, origin } from "./.well-known/_lib/discovery";
 import { remoteInstallConfig } from "./.well-known/_lib/skill";
 import { curatedProgramRows } from "../lib/programs";
+
+const preview = {
+ title: "Startfund — Give your agent a funding radar.",
+ description: "Find grants, investors and startup credits through your AI agent. Get eligibility rules, deadlines and official sources with Startfund MCP.",
+ images: [{
+  url: `${origin}/brand/startfund-social.png`, width: 1200, height: 630, type: "image/png",
+  alt: "Startfund: Give your agent a funding radar. A pixel-art team works in an office with a rooftop garden.",
+ }],
+};
 
 export const metadata = {
  title: "Startfund | Funding radar for your AI agent",
  description: "Connect your agent to Startfund via MCP. Find grants, investors and startup credits with eligibility rules, deadlines and official links.",
-};
+ alternates: { canonical: `${origin}/` },
+ openGraph: { ...preview, type: "website", siteName: "Startfund", url: `${origin}/` },
+ twitter: { ...preview, card: "summary_large_image" },
+} satisfies Metadata;
 
 const agentPrompt = `Read ${guideUrl} and connect to ${mcpEndpoint} if Startfund MCP isn’t set up yet. Ask me before changing any settings. Review my project and confirm my company profile with me. Then find funding that fits. Include eligibility rules, amounts, deadlines and official links. List credits separately from cash grants.`;
 const featuredBrands = ["nlnet", "nsf", "yc", "sequoia", "aws", "github"] as const;

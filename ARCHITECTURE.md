@@ -2,7 +2,7 @@
 
 Living architecture file. Records implemented architecture only, with `path:line` citations. Proposed/unbuilt designs live in `docs/superpowers/plans/`, not here.
 
-Last updated: 2026-12-24 (landing page logos, based on eeb1002).
+Last updated: 2026-12-24 (homepage link previews, based on 61b8044).
 
 ## Overview
 
@@ -60,14 +60,15 @@ Async/trust boundaries: model calls are 25s-aborted; the model payload excludes 
 
 ### Public landing page
 
-- `Landing` renders `/` with the published server URL, guide URL and remote JSON configuration (`app/page.tsx:18`, `app/page.tsx:95-121`, `app/.well-known/_lib/discovery.ts:8-15`, `app/.well-known/_lib/skill.ts:9`). Requests for Markdown go to `GET /agent-markdown` instead (`proxy.ts:41`, `app/agent-markdown/route.ts:6-36`).
+- `Landing` renders `/` with the published server URL, guide URL and remote JSON configuration (`app/page.tsx:31`, `app/page.tsx:108-134`, `app/.well-known/_lib/discovery.ts:8-15`, `app/.well-known/_lib/skill.ts:9`). Requests for Markdown go to `GET /agent-markdown` instead (`proxy.ts:41`, `app/agent-markdown/route.ts:6-36`).
+- The homepage supplies one title, description and static image for Open Graph and X cards (`app/page.tsx:14-29`). A sharing service reads the HTML and requests `public/brand/startfund-social.png` at `/brand/startfund-social.png` without signing in (`proxy.ts:56-60`). The test checks the public URL and the PNG dimensions (`tests/skill-surface.test.ts:213-230`).
 - `AgentAudience` opens a setup dialog (`app/agent-audience.tsx:6-39`). `SkillCopy` waits for the browser to write the selected text to the clipboard. On failure, it shows the text for manual copying (`app/skill-copy.tsx:5-34`). The page does not configure the client or start OAuth. The user adds the server in their client and approves access there.
-- `Landing` places one survey map behind the whole page. The office sits beside the hero and funding examples, or below setup on narrow screens (`app/page.tsx:95-121`, `app/landing.css:55-69`, `app/landing.css:150-169`). The setup command stays in Developer reference (`app/page.tsx:136-146`).
+- `Landing` places one survey map behind the whole page. The office sits beside the hero and funding examples, or below setup on narrow screens (`app/page.tsx:108-134`, `app/landing.css:55-69`, `app/landing.css:150-169`). The setup command stays in Developer reference (`app/page.tsx:149-159`).
 - The page follows the system color scheme, even without JavaScript. After hydration, `ThemeToggle` lets the visitor choose light or dark mode until reload. The page, floors and desk lights use the same color scheme (`app/founder-journey.tsx:37-56`, `app/founder-journey.tsx:101-122`, `app/founder-journey.tsx:205-218`, `app/landing.css:1-31`).
 - `FounderJourney` measures page scroll and observes layout changes. `officeProgress` uses the position of `#tools`, so expanding the developer reference does not rewind growth. `journeyFrame` expands the view above and below the founder across six reversible stages (`app/founder-journey.tsx:5-33`, `app/founder-journey.tsx:61-90`). The test compares heights at a fixed width to catch scenes that shrink as they widen (`tests/skill-surface.test.ts:129-140`).
 - `Deck` draws stepped floors. Walkways connect the desks to the meeting room, kitchen, garden and games area (`app/founder-journey.tsx:269-276`, `app/founder-journey.tsx:290-351`, `app/founder-journey.tsx:373-412`). The characters and grant are illustrations, not account data.
 - The server renders a still bedroom. With JavaScript enabled, the characters keep moving when scrolling stops. The office stays still if the visitor prefers reduced motion (`app/founder-journey.tsx:58-98`, `app/landing.css:208-235`).
-- `Landing` selects the sample and featured logos on the server (`app/page.tsx:47-59`, `app/page.tsx:121-127`). `FundingLogo` resolves each mark and its fallback (`app/funding-logo.tsx:5-10`). Only `FundingLogoTile` needs client state. It shows initials if the image fails, including failures before hydration (`app/funding-logo-tile.tsx:12-28`).
+- `Landing` selects the sample and featured logos on the server (`app/page.tsx:60-72`, `app/page.tsx:134-140`). `FundingLogo` resolves each mark and its fallback (`app/funding-logo.tsx:5-10`). Only `FundingLogoTile` needs client state. It shows initials if the image fails, including failures before hydration (`app/funding-logo-tile.tsx:12-28`).
 - `LandingRadarPreview` filters samples by topic and renders the supplied logos without loading the full brand registry (`app/landing-radar-preview.tsx:11-35`, `tests/skill-surface.test.ts:166-174`). The examples do not call an agent, read an account or save a profile.
 
 ### Services
