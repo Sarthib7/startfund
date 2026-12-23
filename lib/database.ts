@@ -30,6 +30,8 @@ const schema=[
  "CREATE TABLE IF NOT EXISTS investors (id TEXT PRIMARY KEY, name TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS programs (id TEXT PRIMARY KEY, name TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS opportunities (id TEXT PRIMARY KEY, source TEXT NOT NULL, program_id TEXT, data TEXT NOT NULL)",
+ "CREATE TABLE IF NOT EXISTS opportunity_archive (id TEXT NOT NULL, source TEXT NOT NULL, program_id TEXT, data TEXT NOT NULL, firstSeen TEXT, lastSeen TEXT, closedAt TEXT NOT NULL, closeReason TEXT NOT NULL, PRIMARY KEY(id,source))",
+ "CREATE INDEX IF NOT EXISTS opportunity_archive_source_closed ON opportunity_archive(source,closedAt)",
  "CREATE TABLE IF NOT EXISTS evidence (id TEXT PRIMARY KEY, source TEXT NOT NULL, entity_id TEXT NOT NULL, data TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS signals (id TEXT PRIMARY KEY, source TEXT NOT NULL, observed TEXT NOT NULL, data TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS signal_events (seq INTEGER PRIMARY KEY AUTOINCREMENT, signal_id TEXT NOT NULL, source TEXT NOT NULL, observed TEXT NOT NULL, data TEXT NOT NULL)",

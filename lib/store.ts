@@ -7,6 +7,7 @@ import { projectCheck } from "./project-check";
 import { reader, type Snapshot } from "./transport";
 import { perkScore } from "./programs";
 import { approvedOpportunities, communityRevision, communitySource } from "./suggestions";
+import { archiveStatements, type PriorOpportunityRow } from "./archive";
 
 import { db, type Statement } from "./database";
 import { matchesCatalogFilters,type CatalogInput } from "./catalog-input";
@@ -59,7 +60,8 @@ export async function sourceRows(name: Source) {
     const at = new Date().toISOString();
     try {
       const {items,writes:evidenceWrites,warning} = await observeSource(name,at,auditedRead(name,at));
-      const writes:Statement[]=[...evidenceWrites,{sql:"DELETE FROM opportunities WHERE source=?",args:[name]}];
+      const priorRows=await store.all("SELECT id,program_id,data FROM opportunities WHERE source=?",name) as PriorOpportunityRow[];
+      const writes:Statement[]=[...evidenceWrites,...archiveStatements(name,priorRows,items,at),{sql:"DELETE FROM opportunities WHERE source=?",args:[name]}];
       for(const item of items){
         if(item.programId) writes.push({sql:"INSERT INTO programs VALUES (?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name",args:[item.programId,item.title]});
         writes.push({sql:"INSERT INTO opportunities VALUES (?,?,?,?)",args:[item.id,name,item.programId??null,JSON.stringify(item)]});
