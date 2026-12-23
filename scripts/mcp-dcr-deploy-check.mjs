@@ -13,7 +13,7 @@
 //
 // Flags:
 //   --origin <url>        deployment origin (default https://startfund.ironvale.llc)
-//   --expect-dcr on|off   intended DCR state (default off)
+//   --expect-dcr on|off   intended DCR state (default on; owner re-enabled DCR 2026-12-23 after hardening #135/#139)
 //   --timeout <ms>        per-request timeout in milliseconds (default 10000)
 //
 // Exit codes: 0 observed matches expected, 1 drift / inconsistent / fetch error,
@@ -141,7 +141,7 @@ async function probeRegistration(origin, timeout) {
 
 async function main() {
   const origin = String(arg("--origin", DEFAULT_ORIGIN)).replace(/\/+$/, "");
-  const expected = String(arg("--expect-dcr", "off"));
+  const expected = String(arg("--expect-dcr", "on"));
   const timeout = Number(arg("--timeout", "10000"));
 
   if (expected !== "on" && expected !== "off") {

@@ -6,8 +6,8 @@ Supersedes the earlier 2026-12-23 handoff (which described pre-merge state: "no 
 
 ## Headline state
 
-- *`main` = `8c1cb02`; everything through PR #135 is merged and deployed.* Full local suite *404/404*, `tsc --noEmit` 0, `next build` 0. GitHub Actions remains billing-blocked, so the local suite is the merge gate (carried rule).
-- *Prod:* `https://startfund.ironvale.llc` (Vercel project `teleshops-projects/startfund`, **Hobby plan → max 2 cron jobs**, both slots used). Home/catalog/MCP endpoints healthy; DCR still off (`POST /api/auth/oauth2/register` → 403).
+- *Everything through PR #145 is merged and deployed* (free-updates quota #144, landing connect-strip #145; head moves — check `git log`). Full local suite *410/410*, `tsc --noEmit` 0, `next build` 0. GitHub Actions remains billing-blocked, so the local suite is the merge gate (carried rule).
+- *Prod:* `https://startfund.ironvale.llc` (Vercel project `teleshops-projects/startfund`, **Hobby plan → max 2 cron jobs**, both slots used). Home/catalog/MCP endpoints healthy; DCR **on** since 2026-12-23 evening (owner decision for the MVP agent flow: any MCP client can self-register; hardened by #135 uniform errors + #139 authorize rate limit; `POST /api/auth/oauth2/register` → 201, drift check expects on).
 - *Scope A LIVE — model features run on the owner's OpenAI key.* `OPENAI_API_KEY` (sensitive) + `RADAR_MODEL_PROVIDER=openai` set on Vercel production; model defaults to `gpt-4.1-mini` (`RADAR_MODEL_NAME` unset). Verified end-to-end: local `generateStructured` call `{"ok":true}`, and a live in-browser analysis on a Stripe scan returned real model output. **DeepSeek swap later is env-only:** set `RADAR_MODEL_BASE_URL=https://api.deepseek.com/v1` + swap the key + `RADAR_MODEL_NAME=deepseek-chat`; `safeModelBaseURL` (https-only, private-host-blocked) and the `.chat()` routing for compatible endpoints shipped in #132.
 - *Correction to prior handoff:* "Model drafts are off in prod" is no longer true (see above). `ANTHROPIC_API_KEY` remains set but unused.
 - ⚠ *Free analysis quota is currently 0* on the owner account (`analysis.remaining:0` — trial consumed by E2E verification). Knobs: `FREE_ANALYSIS_TRIAL`, `PRO_MONTHLY_ANALYSES`, or grant the account a paid plan. Outreach drafts for Free stay template-only by design (`lib/outreach.ts` gate).
@@ -35,8 +35,8 @@ Supersedes the earlier 2026-12-23 handoff (which described pre-merge state: "no 
 
 ## Blocked / parked (all need owner input)
 
-- ***#118 cleanup — needs Turso access*** (`vercel env pull` returns `[SENSITIVE]`; local `turso` CLI not logged in). Delete list with exact SQL in the issue: **7 audit OAuth clients** (1 `probe-check` + 6 `REDTEAM-PROBE-2`; DCR is off so 7 is final) + **2 `shared_scans` rows** (`r8NdyB3vAnM0cl3ycPOONPXmYTXfXWxr` pre-fix 8-match snapshot, `pYdW9c6yYAVb1ESaOohVE5UDfxehr2Fm` post-fix E2E artifact). No app-level delete endpoints exist.
-- *#136* (catalog enumeration accept-vs-meter), *#122* (runner Dockerfile merge-or-retire) — owner decisions.
+- ***#118 DONE (2026-12-23):*** cleanup executed via owner-approved `turso auth login` — 6 of the 7 listed audit clients found (one already absent; count corrected in the issue), deleted with both `shared_scans` rows; post-check 0 remaining, 13→7 total clients, legitimate rows untouched. Turso CLI stays authed as `sarthib7` for future ops (delete path: `turso db shell startfund "<SQL>"`; always verify-then-delete).
+- *#136* (catalog enumeration accept-vs-meter) — owner decision. (#122 merged 2026-12-23.)
 - *Phase B — Hermes funding agent:* planned, not built. `docs/superpowers/plans/2026-12-23-hermes-funding-agent.md` (architecture, harvested 10-tool inventory, milestones). Owner wants a full-fledged funding agent later; the briefs job is its first autonomous slice.
 - *Phase 3 — proactive next-open prediction:* not built; reopen detection (#115) is reactive. Needs cadence data the curated catalog lacks.
 - *Audit gaps (older, unchanged):* curated accelerator deadlines are hand-edited constants; list growth is human-gated (admin review queue); no cron-failure alerting.
@@ -46,7 +46,7 @@ Supersedes the earlier 2026-12-23 handoff (which described pre-merge state: "no 
 - `ARCHITECTURE.md` (root, current — updated for the fold, briefs, gating, Railway correction).
 - Hermes plan: `docs/superpowers/plans/2026-12-23-hermes-funding-agent.md`.
 - Red-team record: `research/redteam-{inputs,protocol,fix-coordination}.md`. MCP docs: `docs/mcp.md`, `docs/mcp-cutover-runbook.md`, `docs/mcp-client-matrix.md`.
-- Drift check: `node scripts/mcp-dcr-deploy-check.mjs` (expects `--expect-dcr off`).
+- Drift check: `node scripts/mcp-dcr-deploy-check.mjs` (default now expects DCR **on**; pass `--expect-dcr off` only if the policy changes back).
 
 ## Operating rules carried forward
 
