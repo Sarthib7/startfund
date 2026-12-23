@@ -24,6 +24,21 @@ export function archiveStatements(source: string, priorRows: PriorOpportunityRow
   return statements;
 }
 
+// An archived listing that reappears in the feed and is no longer Closed is live again:
+// delete its archive row so opportunity_archive stays exactly the currently-closed set.
+// Returned as statements plus the reopened ids so callers splice them into the refresh batch.
+export function reopenStatements(source: string, archivedIds: string[], currentRows: Opportunity[], now: string): { statements: Statement[]; reopened: string[] } {
+  const archived = new Set(archivedIds);
+  const statements: Statement[] = [];
+  const reopened: string[] = [];
+  for (const item of currentRows)
+    if (archived.has(item.id) && listingStatus(item, now) !== "Closed") {
+      statements.push({ sql: "DELETE FROM opportunity_archive WHERE id=? AND source=?", args: [item.id, source] });
+      reopened.push(item.id);
+    }
+  return { statements, reopened };
+}
+
 export async function archiveDropped(db: { batch(statements: Statement[]): Promise<void> }, source: string, priorRows: PriorOpportunityRow[], currentRows: Opportunity[], now: string) {
   const statements = archiveStatements(source, priorRows, currentRows, now);
   if (statements.length) await db.batch(statements);
