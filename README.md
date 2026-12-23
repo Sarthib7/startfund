@@ -25,7 +25,7 @@ curl -fsS https://startfund.ironvale.llc/SKILL.md
 
 The command prints the [setup guide](https://startfund.ironvale.llc/SKILL.md). It does not install or run the downloaded text. Review the guide before you let your agent change its settings.
 
-**Prefer to connect manually?** Add this URL as a remote HTTP server in your MCP client:
+If your agent cannot run shell commands, open [Startfund](https://startfund.ironvale.llc) and select **Install MCP**. Copy the server URL below or choose **Use JSON instead**. In your client’s MCP settings, add an HTTP server named `startfund`:
 
 ```text
 https://startfund.ironvale.llc/mcp
@@ -49,6 +49,8 @@ See the [client guide](docs/mcp.md) for local stdio, OAuth registration and trou
 </details>
 
 ## Ask a funding question
+
+Select **Copy agent prompt** on the [homepage](https://startfund.ironvale.llc) and paste it into your connected agent. Or ask a specific question:
 
 > We’re a US startup building open-source security tools. Which grants should we look at? Show the eligibility rules, amounts and official links. Keep cloud credits separate.
 
