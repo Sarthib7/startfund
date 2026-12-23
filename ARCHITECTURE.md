@@ -2,7 +2,7 @@
 
 Living architecture file. Records implemented architecture only, with `path:line` citations. Proposed/unbuilt designs live in `docs/superpowers/plans/`, not here.
 
-Last updated: 2026-12-24 (landing page themes, based on 9379ad7).
+Last updated: 2026-12-24 (office floors and vertical growth, based on 380bdc6).
 
 ## Overview
 
@@ -62,10 +62,11 @@ Async/trust boundaries: model calls are 25s-aborted; the model payload excludes 
 
 - `Landing` renders `/` with the published server URL, guide URL and remote JSON configuration (`app/page.tsx:18`, `app/page.tsx:95-121`, `app/.well-known/_lib/discovery.ts:8-15`, `app/.well-known/_lib/skill.ts:9`). Requests for Markdown go to `GET /agent-markdown` instead (`proxy.ts:41`, `app/agent-markdown/route.ts:6-36`).
 - `AgentAudience` opens a setup dialog (`app/agent-audience.tsx:6-39`). `SkillCopy` waits for the browser to write the selected text to the clipboard. On failure, it shows the text for manual copying (`app/skill-copy.tsx:5-34`). The page does not configure the client or start OAuth. The user adds the server in their client and approves access there.
-- `Landing` places one survey map behind the whole page. The office sits beside the hero and funding examples, or below setup on narrow screens (`app/page.tsx:95-121`, `app/landing.css:53-71`, `app/landing.css:150-170`). The SVG view expands to reveal the garden above the desks (`app/founder-journey.tsx:299-362`). The setup command stays in Developer reference (`app/page.tsx:136-146`).
-- The page follows the system color scheme, even without JavaScript. After hydration, `ThemeToggle` lets the visitor choose light or dark mode until reload. The page, lamp and laptop screens use the same color scheme (`app/founder-journey.tsx:36-55`, `app/founder-journey.tsx:108-113`, `app/founder-journey.tsx:194-206`, `app/landing.css:1-29`).
-- `FounderJourney` measures ordinary page scroll and observes layout changes. `officeProgress` uses the position of `#tools`, so expanding the developer reference does not rewind growth. `journeyFrame` maps progress to six reversible growth stages (`app/founder-journey.tsx:5-32`, `app/founder-journey.tsx:61-92`). The people and grant are illustrations, not account data.
-- The server renders a still bedroom. With JavaScript and motion enabled, the office grows while visitors read. Pause freezes both growth and ambient animation. Resuming catches up to the current position (`app/founder-journey.tsx:57-103`, `app/landing.css:209-237`).
+- `Landing` places one survey map behind the whole page. The office sits beside the hero and funding examples, or below setup on narrow screens (`app/page.tsx:95-121`, `app/landing.css:55-69`, `app/landing.css:150-169`). The setup command stays in Developer reference (`app/page.tsx:136-146`).
+- The page follows the system color scheme, even without JavaScript. After hydration, `ThemeToggle` lets the visitor choose light or dark mode until reload. The page, floors and desk lights use the same color scheme (`app/founder-journey.tsx:37-56`, `app/founder-journey.tsx:101-122`, `app/founder-journey.tsx:205-218`, `app/landing.css:1-31`).
+- `FounderJourney` measures page scroll and observes layout changes. `officeProgress` uses the position of `#tools`, so expanding the developer reference does not rewind growth. `journeyFrame` expands the view above and below the founder across six reversible stages (`app/founder-journey.tsx:5-33`, `app/founder-journey.tsx:61-90`). The test compares heights at a fixed width to catch scenes that shrink as they widen (`tests/skill-surface.test.ts:129-140`).
+- `Deck` draws stepped floors. Walkways connect the desks to the meeting room, kitchen, garden and games area (`app/founder-journey.tsx:269-276`, `app/founder-journey.tsx:290-351`, `app/founder-journey.tsx:373-412`). The characters and grant are illustrations, not account data.
+- The server renders a still bedroom. With JavaScript enabled, the characters keep moving when scrolling stops. The office stays still if the visitor prefers reduced motion (`app/founder-journey.tsx:58-98`, `app/landing.css:208-235`).
 - `LandingRadarPreview` filters samples from the curated catalog by topic in browser memory (`app/page.tsx:47-59`, `app/landing-radar-preview.tsx:17-39`). The examples do not call an agent, read an account or save a profile.
 
 ### Services

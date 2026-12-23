@@ -12,6 +12,8 @@
  --map:light-dark(#73977f,#78b996);
  --sky:light-dark(#dcebd0a6,#19544166);
  --sun:light-dark(#ffe5a76b,#ffc2581f);
+ --oak:light-dark(#e4b480,#ae7552);
+ --grass:light-dark(#83b565,#518458);
  --desk-shadow:light-dark(#553a322e,#010c09aa);
  --laptop:light-dark(#55647a,#407a79);
  --lamp-light:light-dark(#ffe49655,#ffdf83a6);
@@ -64,9 +66,7 @@
 .office-backdrop::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse closest-side,var(--sun),transparent)}
 .founder-journey{position:relative;height:100%;display:grid;place-items:center}
 .office-art{position:absolute;width:108%;left:-2%;filter:drop-shadow(0 5px 3px light-dark(#16291b1c,#0005))}
-.office-world{display:block;width:100%;height:auto;max-height:min(496px,74svh)}
-.landing-shell .office-toggle{position:absolute;pointer-events:auto;right:1%;bottom:5%;display:grid;place-items:center;border:1px solid var(--line);height:42px;width:42px;border-radius:50%;color:var(--muted);background:var(--paper)}
-.landing-shell .office-toggle:hover{color:var(--accent);border-color:var(--accent)}
+.office-world{display:block;width:100%;height:auto;max-height:min(532px,79svh)}
 .landing-intro{padding:clamp(52px,5.5vw,86px) 0}
 .landing-intro>.landing-label{display:flex;align-items:center;gap:9px;margin-bottom:21px;letter-spacing:.16em;font-size:12px}
 .landing-shell h1{font-size:min(6.85vw,98px);line-height:.94;letter-spacing:-.046em}
@@ -148,7 +148,7 @@ body:has(.install-dialog[open]){overflow:hidden}
  .landing-section .landing-steps,.mcp-public-tools{gap:22px}
 }
 @media (max-width:980px){
- .landing-layout{display:block;max-width:660px;width:var(--width);--office-height:clamp(130px,26svh,240px)}
+ .landing-layout{display:block;max-width:660px;width:var(--width);--office-height:clamp(150px,30svh,290px)}
  .landing-hero{text-align:center;border-bottom:none}
  .landing-intro{padding:44px 0 16px}
  .landing-intro>.landing-label,.install-actions{justify-content:center}
@@ -159,11 +159,10 @@ body:has(.install-dialog[open]){overflow:hidden}
  .survey-point{display:none}
  .office-backdrop{top:0;height:var(--office-height);z-index:2;margin-inline:calc(50% - 50vw);overflow:clip;pointer-events:auto}
  .office-backdrop::before{background:radial-gradient(ellipse closest-side,var(--sun),transparent),color-mix(in srgb,var(--paper) 85%,transparent);backdrop-filter:blur(12px);mask-image:linear-gradient(transparent,#000 10% 89%,transparent)}
- .founder-journey{margin-inline:14px 56px}
- .office-art{width:100%;left:0}
+ .founder-journey{margin-inline:10px}
+ .office-art{width:min(100%,calc(var(--office-height) * 1.22));left:auto}
  .office-world{max-height:calc(var(--office-height) - 12px)}
- .landing-shell .office-toggle{right:-46px;bottom:auto;top:calc(50% - 21px)}
- .landing-layout :is(.landing-section,a,button,summary,textarea):not(.office-toggle){scroll-margin-top:calc(var(--office-height) + 12px)}
+ .landing-layout :is(.landing-section,a,button,summary,textarea){scroll-margin-top:calc(var(--office-height) + 12px)}
 }
 @media(max-width:980px) and (max-height:500px), (max-width:980px) and (prefers-reduced-motion:reduce){
  .office-backdrop{position:relative}
@@ -222,7 +221,6 @@ body:has(.install-dialog[open]){overflow:hidden}
  [data-animated] .bounce{animation:office-bounce .475s ease-out infinite alternate}
  [data-animated] .drips{animation:office-rain 1s steps(6) infinite}
  [data-animated] .confetti{animation:office-confetti 2.8s steps(40) infinite}
- [data-paused] .office-world *{animation-play-state:paused}
 }
 @keyframes office-step{50%{transform:translateY(-3px)}}
 @keyframes office-blink{97%{opacity:0}}
