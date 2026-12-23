@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+process.env.RADAR_DB_LOCAL="1";
+process.env.RADAR_DB_PATH=":memory:";
+
+import {db} from "../lib/database";
+import {recentRuns,recordRun} from "../lib/pipeline-runs";
+import {runFullPipeline} from "../lib/scheduled-crawlers";
+import {NextRequest} from "next/server";
+
+const fakeDeps=()=>({
+ crawl:async()=>({crawl:"ok"}),
+ funderScan:async()=>{throw new Error("funder boom");},
+ discoveryScan:async()=>({discovery:"ok"}),
+ briefs:async()=>({briefed:0}),
+});
+async function reset(){
+ const store=await db();
+ await store.run("DELETE FROM pipeline_runs");
+}
+async function journalRows(){
+ const store=await db();
+ return store.all("SELECT runId,startedAt,finishedAt,groups FROM pipeline_runs ORDER BY runId");
+}
+
+test("runFullPipeline journals exactly one row with all four groups, ok flags and timings",async()=>{
+ await reset();
+ const summary=await runFullPipeline(fakeDeps());
+ const rows=await journalRows();
+ assert.equal(rows.length,1,"one journal row per pipeline run");
+ const groups=JSON.parse(String(rows[0].groups)) as {name:string;ok:boolean;ms:number;error?:string}[];
+ assert.equal(groups.length,4,"all four groups are journalled");
+ assert.deepEqual(groups.map(g=>g.name),["crawl","funders","discovery","briefs"]);
+ assert.deepEqual(groups.map(g=>g.ok),[true,false,true,true],"the failing group is marked not ok");
+ for(const group of groups)assert.ok(typeof group.ms==="number"&&group.ms>=0,"ms is a non-negative number");
+ assert.match(groups[1].error??"" ,/funder boom/,"the rejection reason is captured, clipped");
+ assert.ok(!("stack" in groups[1]),"no stack traces in the journal");
+ assert.equal(typeof rows[0].startedAt,"string");
+ assert.ok(!Number.isNaN(Date.parse(String(rows[0].startedAt))),"startedAt is an ISO timestamp");
+ assert.ok(!Number.isNaN(Date.parse(String(rows[0].finishedAt))),"finishedAt is an ISO timestamp");
+ assert.deepEqual(summary.crawl,{crawl:"ok"},"the returned summary shape is preserved");
+});
+
+test("a throwing journal write never fails runFullPipeline or recordRun",async()=>{
+ await reset();
+ const brokenDb={db:async()=>{throw new Error("journal down");}};
+ await recordRun({startedAt:"2026-12-23T03:00:00.000Z",finishedAt:"2026-12-23T03:01:00.000Z",groups:[]},brokenDb);
+ const summary=await runFullPipeline({...fakeDeps(),record:async()=>{throw new Error("record down");}});
+ assert.deepEqual(summary.crawl,{crawl:"ok"},"the pipeline result is returned despite the journal failure");
+ assert.equal((await journalRows()).length,0,"nothing was written by the broken journal");
+});
+
+test("recentRuns returns the newest runs first, capped at the limit",async()=>{
+ await reset();
+ const store=await db();
+ for(let i=0;i<12;i++)
+  await store.run("INSERT INTO pipeline_runs (startedAt,finishedAt,groups) VALUES (?,?,?)",`2026-12-2${i%3}T03:00:00.000Z`,"2026-12-23T03:05:00.000Z",JSON.stringify([{name:"crawl",ok:true,ms:i}]));
+ const runs=await recentRuns();
+ assert.equal(runs.length,10,"default limit is 10");
+ assert.ok(runs[0].runId>runs[1].runId,"ordered newest first");
+ assert.deepEqual(runs[0].groups,[{name:"crawl",ok:true,ms:11}],"the groups JSON is parsed back");
+ const three=await recentRuns(3);
+ assert.equal(three.length,3,"an explicit limit caps the result");
+});
+
+test("recentRuns skips rows with corrupt groups JSON instead of throwing",async()=>{
+ await reset();
+ const store=await db();
+ await store.run("INSERT INTO pipeline_runs (startedAt,finishedAt,groups) VALUES (?,?,?)","2026-12-23T03:00:00.000Z","2026-12-23T03:01:00.000Z","{not json");
+ await store.run("INSERT INTO pipeline_runs (startedAt,finishedAt,groups) VALUES (?,?,?)","2026-12-23T04:00:00.000Z","2026-12-23T04:02:00.000Z",JSON.stringify([{name:"briefs",ok:false,ms:5,error:"boom"}]));
+ const runs=await recentRuns();
+ assert.equal(runs.length,1,"the corrupt row is dropped, the valid one survives");
+ assert.deepEqual(runs[0].groups,[{name:"briefs",ok:false,ms:5,error:"boom"}]);
+});
+
+test("recentRuns drops malformed entries inside an otherwise valid groups array",async()=>{
+ await reset();
+ const store=await db();
+ await store.run("INSERT INTO pipeline_runs (startedAt,finishedAt,groups) VALUES (?,?,?)","2026-12-23T03:00:00.000Z","2026-12-23T03:01:00.000Z",
+  JSON.stringify([{name:"crawl",ok:true,ms:3},"junk",{name:42,ok:"yes"},{name:"briefs",ok:false,ms:4,error:"x"}]));
+ const runs=await recentRuns();
+ assert.equal(runs.length,1);
+ assert.deepEqual(runs[0].groups,[{name:"crawl",ok:true,ms:3},{name:"briefs",ok:false,ms:4,error:"x"}],"invalid entries are filtered, valid ones kept");
+});
+
+test("GET /api/pipeline is account-gated: 401 without a session",async()=>{
+ // Dynamic import is intentional: the route module must load after the test DB env
+ // (RADAR_DB_LOCAL) is set, and this exercises the route's module-load + auth boundary.
+ const {GET}=await import("../app/api/pipeline/route");
+ const response=await GET(new NextRequest(new URL("https://test.local/api/pipeline")));
+ assert.equal(response.status,401,"reading the run journal requires a signed-in account");
+});

@@ -71,6 +71,7 @@ const schema=[
  "CREATE TABLE IF NOT EXISTS completed_scans (key TEXT PRIMARY KEY, expires INTEGER NOT NULL, data TEXT NOT NULL)",
  "CREATE INDEX IF NOT EXISTS completed_scans_expiry ON completed_scans(expires)",
  "CREATE TABLE IF NOT EXISTS shared_scans (id TEXT PRIMARY KEY, data TEXT NOT NULL)",
+ "CREATE TABLE IF NOT EXISTS pipeline_runs (runId INTEGER PRIMARY KEY AUTOINCREMENT, startedAt TEXT NOT NULL, finishedAt TEXT NOT NULL, groups TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS opportunity_suggestions (id TEXT PRIMARY KEY, status TEXT NOT NULL, created TEXT NOT NULL, reviewed TEXT, data TEXT NOT NULL)",
  "CREATE INDEX IF NOT EXISTS suggestion_status ON opportunity_suggestions(status,created)",
  "CREATE TABLE IF NOT EXISTS beta_invites (id TEXT PRIMARY KEY, code_hash TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, expires INTEGER NOT NULL, used INTEGER)",
