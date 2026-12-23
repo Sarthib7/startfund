@@ -1,54 +1,57 @@
-# Handoff: Startfund MCP + pipeline (2026-12-23)
+# Handoff: Startfund app + MCP + autonomous pipeline (2026-12-23, evening)
 
 Provenance markers: `*` verified this session (ran it, saw output) · `†` reported (subagent/prior record, not re-confirmed) · `‡` inferred. Untagged reads as verified.
 
+Supersedes the earlier 2026-12-23 handoff (which described pre-merge state: "no PRs merged, model drafts off"). Corrections are noted inline.
+
 ## Headline state
 
-- *DCR closed in production.* Unauthenticated Dynamic Client Registration was live (regression: the 2026-12-15 remediation's `MCP_ALLOW_DCR=0` never landed — the prod flags dated from ~12-06). Removed `MCP_ALLOW_DCR` + `MCP_ALLOW_UNAUTHENTICATED_DCR` from Vercel **production**, redeployed clean `main` (`8a664e3`) as `startfund-mgifdy14y` via `vercel redeploy` (not `vercel --prod`, to avoid uploading a dirty local tree).
-  - *Live after:* `POST /api/auth/oauth2/register` → `403 {"error":"access_denied","error_description":"Client registration is disabled"}`; discovery `registration_endpoint` absent; `node scripts/mcp-dcr-deploy-check.mjs` → `OK observed=off`, exit 0; homepage `200`.
-  - ‡Reversible: re-add both flags `=1` + redeploy re-enables DCR for a ChatGPT custom connector. `SKILL.md`'s "DCR is not advertised" is accurate again. Turning DCR off does not affect CIMD clients (Claude/Cursor).
-- *Gateway proxies the Node upstream.* `MCP_UPSTREAM_URL` is absent from Vercel production, so `app/mcp/route.ts:6` defaults to Node `mcp-production-e2dfd411`. The **Rust cutover never happened**; Rust (`mcp-rust-production`) is live but idle. ‡Both upstreams healthy (Node + Rust `/health` 200, 14 tools). Note: the red-team docs misspell the Node host as `e2efd411` (404); canonical is `e2dfd411`.
-- *Model drafts are off in prod.* `RADAR_MODEL_PROVIDER` is unset, so `lib/outreach.ts` + `lib/analysis.ts` fall back to templates. `ANTHROPIC_API_KEY` is set but unused now that the model path is provider-agnostic.
+- *`main` = `8c1cb02`; everything through PR #135 is merged and deployed.* Full local suite *404/404*, `tsc --noEmit` 0, `next build` 0. GitHub Actions remains billing-blocked, so the local suite is the merge gate (carried rule).
+- *Prod:* `https://startfund.ironvale.llc` (Vercel project `teleshops-projects/startfund`, **Hobby plan → max 2 cron jobs**, both slots used). Home/catalog/MCP endpoints healthy; DCR still off (`POST /api/auth/oauth2/register` → 403).
+- *Scope A LIVE — model features run on the owner's OpenAI key.* `OPENAI_API_KEY` (sensitive) + `RADAR_MODEL_PROVIDER=openai` set on Vercel production; model defaults to `gpt-4.1-mini` (`RADAR_MODEL_NAME` unset). Verified end-to-end: local `generateStructured` call `{"ok":true}`, and a live in-browser analysis on a Stripe scan returned real model output. **DeepSeek swap later is env-only:** set `RADAR_MODEL_BASE_URL=https://api.deepseek.com/v1` + swap the key + `RADAR_MODEL_NAME=deepseek-chat`; `safeModelBaseURL` (https-only, private-host-blocked) and the `.chat()` routing for compatible endpoints shipped in #132.
+- *Correction to prior handoff:* "Model drafts are off in prod" is no longer true (see above). `ANTHROPIC_API_KEY` remains set but unused.
+- ⚠ *Free analysis quota is currently 0* on the owner account (`analysis.remaining:0` — trial consumed by E2E verification). Knobs: `FREE_ANALYSIS_TRIAL`, `PRO_MONTHLY_ANALYSES`, or grant the account a paid plan. Outreach drafts for Free stay template-only by design (`lib/outreach.ts` gate).
 
-## Open PRs (none merged; `origin/main` = `8a664e3` / PR #111)
+## Autonomous pipeline (the owner's "let it run" requirement)
 
-| PR | Branch | What | Gate |
-| --- | --- | --- | --- |
-| #112 | `fix/mcp-cutover-smoke-strict-gate` | Smoke-gate strict mode + `WWW-Authenticate` challenge validation | local tests green |
-| #113 | `feat/mcp-dcr-deploy-check` | DCR deployed-config drift check (`scripts/mcp-dcr-deploy-check.mjs`) | local tests green; live demo caught the open-DCR drift |
-| #114 | `feat/opportunity-archive` | Pipeline phase 1 — archive delisted/expired opportunities | 5 tests green |
-| #115 | `feat/opportunity-reopen` | Pipeline phase 2 — un-archive on reopen (**stacked on #114**) | 7 tests green |
-| (new) | `feat/eve-free-pipeline` | **Phase A** — pluggable model client + standalone cron runner + **Eve removed** | tsc 0, `next build` 0, `npm test` 371/371 |
+- *One Vercel cron does everything:* `GET /api/cron/crawl-funding` @ **03:00 UTC** → `runFullPipeline()` runs four groups concurrently via `Promise.allSettled` (#123): **crawl** (`runScheduledCrawlers`), **funder-scan** (`syncFunders` + known-source + outcome crawlers), **discovery** (`catalog` + `runFundingDiscovery`), **briefs** (`runFundingBriefs`, model-backed). Second cron: `/api/cron/premium-delivery` @ 14:00 UTC. Trust boundary: `CRON_SECRET` via `sameSecret` (constant-time, length-safe since #132).
+- *Why folded:* Hobby allows 2 crons; adding separate funder-scan/discovery crons was impossible. The Railway runner (`scripts/agent-runner.ts` + `Dockerfile.agent`) is **kept as an ad-hoc ops tool, not deployed** (run manually via `npx tsx scripts/agent-runner.ts --job <name>` with Turso env). PR **#122** (fixes `Dockerfile.agent` `NODE_ENV=production` dropping `tsx`) is **OPEN, owner decision: merge or retire**.
+- *Briefs (scope B slice 1+2, #124/#125/#131):* nightly, caps at `BRIEFS_PER_RUN` (default 5) applying-status opportunities without a brief; prompt-hardened (untrusted `<listing>` delimiters, clipped inputs, bounded output schema); stored draft-only in `funding_briefs`; read via `GET /api/briefs` (accountOnly) → `/app` "Funding briefs" panel (escaped text, https-guarded server-side links, verify-at-source label). *Live now: `200 {"briefs":[]}`; panel shows its empty state.*
+- ***First full autonomous run: 2026-12-24 03:00 UTC.*** Verify after: `funders` freshness, new `opportunity_suggestions`, `/api/briefs` populated + panel rendering, no group failures (Vercel runtime logs for the cron invocation; `CRON_SECRET` is sensitive so the route cannot be triggered manually).
+- *Archive/reopen live (#114/#115):* delisted/expired opportunities archive atomically with refresh; returning items un-archive and re-signal through existing journal types.
 
-Merge order: #114 → #115 (retarget #115 to `main` after). #112/#113/#116 independent. GitHub Actions is billing-blocked, so local targeted tests are the merge gate (per the prior handoff's operating rule).
+## Security posture (two pen-test passes today)
 
-## Phase A — Eve-free pipeline (branch `feat/eve-free-pipeline`, NOT deployed)
+- *Unauth pass:* no exploitable Critical/High. Held: DCR off, all `/api/*` default-deny, cron gate, Railway upstreams reject forged tokens, strong headers/cookies, no secrets in bundles.
+- *Authed pass (Free-plan session):* held: proOnly gates (no data in errors), `/api/v1/*` bearerOnly, Free cannot mint agency keys, admin routes 404, draft-IDOR, share IDs unenumerable, **zero locked-match leakage in RSC/flight payloads**, CSRF, `analyze_company` SSRF blocks.
+- *Fixed today:* **#128** `/api/report` Free paywall bypass → `visibleReport` gate (#133, prod-E2E'd); **F2** share snapshots publishing 8 matches on Free → plan-aware cap in `publicSnapshot` (#135, E2E: new Free share shows exactly 5 rows); **F1** unauth CIMD probe oracle (`authorize?client_id=<url>` echoed failure reasons) → `uniformClientMetadataFetch` collapses all failures to one synthetic 404 (#135, E2E: identical errors for content-type-mismatch and 404 cases).
+- *Open security items:* **#126 URGENT — magic-link login broken in prod** (Resend HTTP 422: `ironvale.llc` not verified as a sending domain; `RADAR_EMAIL_FROM=Startfund <hello@ironvale.llc>`; owner is fixing via Resend DNS; re-probe: `POST /api/auth/sign-in/magic-link` → expect 200; still 500 as of this writing). **⚠ Do not sign out of live sessions until fixed — magic-link is the only enabled login path.** **#137** — F1 residual: timing oracle + no dedicated rate limit on the authorize path. **#136** — F3 product call: Free catalog `q`-enumeration can dump the catalog in ~50 unmetered queries (accept vs meter; recommendation inside).
+- *#127 closed as false positive* (the `next` param is validated in `accountCallback`, `lib/accounts.ts`).
 
-Three lanes, all verified (*tsc 0, `next build` 0, full suite 371/371*):
-1. *`lib/model.ts`* — provider-agnostic client on `ai@7` (`generateText` + `Output.object`; `generateObject` is runtime-deprecated in this version). `RADAR_MODEL_PROVIDER` ∈ {openai, anthropic, groq, google} + matching `*_API_KEY` + `RADAR_MODEL_NAME`. `lib/outreach.ts` + `lib/analysis.ts` refactored off `eve/client`, preserving template fallback, memo, concurrency caps, schema, 25s timeout, `RADAR_AGENT_SECRET` gate. Added `@ai-sdk/openai@4.0.143` + `@ai-sdk/anthropic@4.0.127`.
-2. *`scripts/agent-runner.ts` + `Dockerfile.agent`* — standalone cron runner replacing the Eve schedules. `--job funder-scan|discovery|outcomes|crawl|all`; reuses the `lib/` job functions unchanged; env-driven DB.
-3. *Eve removed* — deleted `agent/` (agent.ts, tools/*, channels, schedules, instructions, skills), `.eve/`, `lib/analysis-agent-auth.ts`, `tests/agent-model.test.ts`; removed `withEve` (`next.config.ts`) + `eve build` (`scripts/build.mjs`) + the `eve` dep; decoupled `tests/usage.test.ts` (dropped the Eve-auth test) and `tests/funding-report.test.ts` (dropped the Eve-tool schema cross-check). The 10 Eve tool wrappers were thin shims over `lib/` — descriptions/schemas harvested into the Hermes plan before deletion.
+## Topology (corrected)
 
-**⚠ Operational note for merge+deploy:** removing Eve removes the `funder-scan` (@05:48) and `daily-catalog`/discovery (@09:17) schedules. The Vercel cron @03:00 (`/api/cron/crawl-funding` → `runScheduledCrawlers`) is untouched and keeps the main catalog fresh. But `syncFunders` (VC directory) + `runFundingDiscovery` (new-opportunity discovery) will have **no scheduler until `Dockerfile.agent` is deployed on a cron** (Railway recommended). ‡It is unknown whether the Eve schedules were actually running in prod before this (Eve deployment was never confirmed), so this may be closing a gap that already existed rather than creating one.
+- *Vercel* = app + both crons + model features + Turso connection. *Railway* (`startfund-mcp`, production env) = **MCP servers only**: `mcp` (Node gateway), `mcp-rust`, `crawler` (Rust) — all Online. ‡Correction to older records that said the Rust crawler was undeployed: it runs on Railway (also recorded in `ARCHITECTURE.md`).
+- *Gateway upstream:* `MCP_UPSTREAM_URL` absent from Vercel prod → `app/mcp/route.ts` defaults to the **Node** upstream (`mcp-production-e2dfd411`; the red-team docs' `e2efd411` spelling is a typo that 404s). *Rust MCP cutover still pending*; runbook `docs/mcp-cutover-runbook.md`, smoke gate hardened by #112 (`--require-all` strict mode).
 
-## Blocked / parked
+## Blocked / parked (all need owner input)
 
-- ***BLOCKED — cleanup of 7 audit OAuth clients*** (1 `probe-check` = `XbrdjKfkeWluGOOigLdjUXfxumSDCmch`, 6 `REDTEAM-PROBE-2`). Created during the live DCR red-team while registration was open. Cannot reach prod Turso: `vercel env pull` returns `[SENSITIVE]` for `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN`; local `turso` CLI is not logged in. Need the owner to paste both Turso values, run `turso auth login`, or run the SQL (delete `oauthClientResource` then `oauthClient` by the 7 exact `clientId`s; verify 7 → 0). DCR is now off, so no new junk clients can be created — 7 is the final count.
-- *Phase B — Hermes funding agent:* planned, not built. `docs/superpowers/plans/2026-12-23-hermes-funding-agent.md` (architecture, harvested 10-tool inventory, open decisions, milestones). Owner wants a full-fledged funding agent on a pluggable key, deployed as its own instance, later.
-- *Phase 3 — proactive next-open prediction:* not built. Phase 2 (#115) detects reopening reactively (when a source relists). Predicting a next-open date + re-probing closed programs needs cadence data the curated catalog lacks.
-- *Audit gaps (from the 2026-12-22 pipeline review):* curated accelerator deadlines are hand-edited constants (`verifiedAt` inert); list growth is human-gated (admin review queue); Rust crawler built but undeployed; no cron-failure alerting.
-- *Rust MCP cutover:* still pending (M2). `MCP_UPSTREAM_URL` unset → Node serves prod. Runbook `docs/mcp-cutover-runbook.md`; smoke gate now hardened by #112.
+- ***#118 cleanup — needs Turso access*** (`vercel env pull` returns `[SENSITIVE]`; local `turso` CLI not logged in). Delete list with exact SQL in the issue: **7 audit OAuth clients** (1 `probe-check` + 6 `REDTEAM-PROBE-2`; DCR is off so 7 is final) + **2 `shared_scans` rows** (`r8NdyB3vAnM0cl3ycPOONPXmYTXfXWxr` pre-fix 8-match snapshot, `pYdW9c6yYAVb1ESaOohVE5UDfxehr2Fm` post-fix E2E artifact). No app-level delete endpoints exist.
+- *#136* (catalog enumeration accept-vs-meter), *#122* (runner Dockerfile merge-or-retire) — owner decisions.
+- *Phase B — Hermes funding agent:* planned, not built. `docs/superpowers/plans/2026-12-23-hermes-funding-agent.md` (architecture, harvested 10-tool inventory, milestones). Owner wants a full-fledged funding agent later; the briefs job is its first autonomous slice.
+- *Phase 3 — proactive next-open prediction:* not built; reopen detection (#115) is reactive. Needs cadence data the curated catalog lacks.
+- *Audit gaps (older, unchanged):* curated accelerator deadlines are hand-edited constants; list growth is human-gated (admin review queue); no cron-failure alerting.
 
 ## Key references
 
-- Architecture: `ARCHITECTURE.md` (root, new).
+- `ARCHITECTURE.md` (root, current — updated for the fold, briefs, gating, Railway correction).
 - Hermes plan: `docs/superpowers/plans/2026-12-23-hermes-funding-agent.md`.
-- Audit + remediation record: `research/redteam-{inputs,protocol,fix-coordination}.md`.
-- MCP guide / cutover: `docs/mcp.md`, `docs/mcp-cutover-runbook.md`, `docs/mcp-client-matrix.md`.
+- Red-team record: `research/redteam-{inputs,protocol,fix-coordination}.md`. MCP docs: `docs/mcp.md`, `docs/mcp-cutover-runbook.md`, `docs/mcp-client-matrix.md`.
+- Drift check: `node scripts/mcp-dcr-deploy-check.mjs` (expects `--expect-dcr off`).
 
 ## Operating rules carried forward
 
-- Run `npx tsc --noEmit` + targeted tests locally before pushing; never merge on red.
-- Small PRs, one feature/fix each; stack dependent PRs; never push to `main`; leave PRs open for owner review unless explicitly told to merge.
-- Ask before any deploy, push, Railway/Vercel mutation, or database mutation. Do not move production traffic without explicit approval.
-- For prod deploys prefer `vercel redeploy <existing-prod-url>` over `vercel --prod` from a dirty local tree.
+- Local `tsc` + targeted tests before push; full suite before merge; never merge on red (Actions billing-blocked → local suite is the gate).
+- Small PRs, one fix each; stack dependent PRs; never push to `main`; merge only on explicit owner authorization.
+- Ask before any deploy, Railway/Vercel mutation, or DB mutation. Prod deploys: prefer merging `main` (auto-deploy) or `vercel redeploy <existing-prod-url>` over `vercel --prod` from a dirty tree.
+- Sensitive Vercel env values (`TURSO_*`, `CRON_SECRET`, `OPENAI_API_KEY`, `RESEND_API_KEY`) are write-only by design — never readable via CLI; plan verifications accordingly (behavioral probes, not env reads).
+- Browser work uses Ego Browser against the owner's live session; never sign out while #126 is open; track Free-plan quota spend (scan 5/day, assistant 20/day, auth 5/day) during testing.
