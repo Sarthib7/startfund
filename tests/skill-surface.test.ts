@@ -120,27 +120,28 @@ test("the journey sits between setup and results without adding a game gate", ()
  assert.ok(scene.includes(`curl -fsS ${guideUrl}`));
 });
 
-test("scrolling collects each lead once and rewinding restores the trail", () => {
- const start = journeyFrame(0);
- const finish = journeyFrame(1);
- assert.deepEqual(journeyFrame(-0.2), start);
- assert.deepEqual(journeyFrame(1.2), finish);
- assert.equal(start.collected, 0);
- assert.equal(start.skiing, true);
- assert.equal(finish.collected, 8);
- assert.equal(finish.skiing, false);
- assert.equal(finish.arrived, true);
- const halfway = journeyFrame(0.5);
- assert.equal(halfway.collected, 4);
- let previous = start;
+test("the office grows from one founder to a company and rewinds without keeping hires", () => {
+ const milestones = ["Idea", "Team", "MVP", "Funding", "Office", "Growth"];
+ const frames = milestones.map((_, i) => journeyFrame(i / 5));
+ assert.deepEqual(frames.map(f => f.name), milestones);
+ assert.deepEqual(journeyFrame(-0.2), frames[0]);
+ assert.deepEqual(journeyFrame(1.2), frames[5]);
+ assert.equal(frames[0].team, 1);
+ assert.equal(frames[1].team, 3);
+ assert.ok(frames[5].team > frames[4].team);
+ assert.equal(frames[3].funded, true);
+ assert.equal(frames[2].funded, false);
+ assert.equal(frames[4].terrace, 0);
+ const rising = journeyFrame(0.88);
+ assert.ok(rising.terrace > 0 && rising.terrace < frames[5].terrace, "the rooftop should rise before the final chapter");
+ let previous = frames[0];
  for (let step = 1; step <= 100; step++) {
   const frame = journeyFrame(step / 100);
-  assert.ok(frame.x >= previous.x);
-  assert.ok(frame.collected >= previous.collected && frame.collected <= previous.collected + 1);
-  assert.equal(frame.chapter, Math.min(3, Math.floor(step / 25)));
+  assert.ok(frame.width >= previous.width && frame.height >= previous.height);
+  assert.ok(frame.team >= previous.team);
   previous = frame;
  }
- assert.deepEqual(journeyFrame(0.5), halfway);
+ for (let i = 5; i >= 0; i--) assert.deepEqual(journeyFrame(i / 5), frames[i]);
 });
 
 test("a missing example offers the catalog instead of inventing a match", () => {
