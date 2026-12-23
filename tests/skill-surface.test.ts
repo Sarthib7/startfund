@@ -7,6 +7,7 @@ import { GET as skillDoc } from "../app/.well-known/agent-skills/startfund-fundi
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Landing from "../app/page";
+import { journeyFrame } from "../app/founder-journey";
 import { LandingRadarPreview } from "../app/landing-radar-preview";
 import { GET as agentPage } from "../app/agent-markdown/route";
 import { guideUrl, mcpEndpoint, origin, skillUrl } from "../app/.well-known/_lib/discovery";
@@ -113,7 +114,33 @@ test("the journey sits between setup and results without adding a game gate", ()
  const scene = html.slice(start, end);
  assert.match(scene, /aria-hidden="true"/);
  assert.match(scene, /src="\/brand\/founder-journey.svg"/);
- assert.doesNotMatch(scene, /<button|<a |tabindex|<canvas|<iframe/);
+ assert.doesNotMatch(scene, /<canvas|<iframe/);
+ assert.match(scene, /href="#examples"/);
+ assert.doesNotMatch(scene, /data-animated/, "the initial page must not require scrolling through the animation");
+ assert.ok(scene.includes(`curl -fsS ${guideUrl}`));
+});
+
+test("scrolling collects each lead once and rewinding restores the trail", () => {
+ const start = journeyFrame(0);
+ const finish = journeyFrame(1);
+ assert.deepEqual(journeyFrame(-0.2), start);
+ assert.deepEqual(journeyFrame(1.2), finish);
+ assert.equal(start.collected, 0);
+ assert.equal(start.skiing, true);
+ assert.equal(finish.collected, 8);
+ assert.equal(finish.skiing, false);
+ assert.equal(finish.arrived, true);
+ const halfway = journeyFrame(0.5);
+ assert.equal(halfway.collected, 4);
+ let previous = start;
+ for (let step = 1; step <= 100; step++) {
+  const frame = journeyFrame(step / 100);
+  assert.ok(frame.x >= previous.x);
+  assert.ok(frame.collected >= previous.collected && frame.collected <= previous.collected + 1);
+  assert.equal(frame.chapter, Math.min(3, Math.floor(step / 25)));
+  previous = frame;
+ }
+ assert.deepEqual(journeyFrame(0.5), halfway);
 });
 
 test("a missing example offers the catalog instead of inventing a match", () => {

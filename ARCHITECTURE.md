@@ -2,7 +2,7 @@
 
 Living architecture file. Records implemented architecture only, with `path:line` citations. Proposed/unbuilt designs live in `docs/superpowers/plans/`, not here.
 
-Last updated: 2026-12-23 (scroll animation on the public landing page, based on 585d524).
+Last updated: 2026-12-23 (scroll-controlled founder journey, based on 1191a7c).
 
 ## Overview
 
@@ -60,10 +60,11 @@ Async/trust boundaries: model calls are 25s-aborted; the model payload excludes 
 
 ### Public landing page
 
-- `Landing` renders `/` with the published server URL, guide URL and remote JSON configuration (`app/page.tsx:17`, `app/page.tsx:94-117`, `app/.well-known/_lib/discovery.ts:8-15`, `app/.well-known/_lib/skill.ts:9`). Requests for Markdown go to `GET /agent-markdown` instead (`proxy.ts:41`, `app/agent-markdown/route.ts:6-36`).
+- `Landing` renders `/` with the published server URL, guide URL and remote JSON configuration (`app/page.tsx:18`, `app/page.tsx:95-118`, `app/.well-known/_lib/discovery.ts:8-15`, `app/.well-known/_lib/skill.ts:9`). Requests for Markdown go to `GET /agent-markdown` instead (`proxy.ts:41`, `app/agent-markdown/route.ts:6-36`).
 - `AgentAudience` opens a setup dialog (`app/agent-audience.tsx:6-39`). `SkillCopy` waits for the browser to write the selected text to the clipboard. On failure, it shows the text for manual copying (`app/skill-copy.tsx:5-34`). The page does not configure the client or start OAuth. The user adds the server in their client and approves access there.
-- `FounderJourney` renders a decorative landscape between setup and sample results (`app/page.tsx:116`, `app/page.tsx:154-190`, `public/brand/founder-journey.svg:1`). CSS ties the scene to scroll position. Reduced motion and browsers without scroll timelines get a still image (`app/landing.css:185-213`). No client script, account data or game state is required.
-- `LandingRadarPreview` filters samples from the curated catalog by topic in browser memory (`app/page.tsx:46-58`, `app/landing-radar-preview.tsx:17-39`). The examples do not call an agent, read an account or save a profile.
+- `Landing` puts `FounderJourney` between setup and sample results (`app/page.tsx:114-118`). The server renders a still panorama. Without JavaScript, with reduced motion or on short or very wide screens, it stays still and adds no scroll distance (`public/brand/founder-journey.svg:1`, `app/landing.css:185-215`).
+- The client measures the sticky section on scroll and resize, once per animation frame (`app/founder-journey.tsx:151-184`). `journeyFrame` derives the camera position, runner pose and find count from scroll progress. Scrolling back restores earlier frames without storing a score (`app/founder-journey.tsx:13-28`). Chapter buttons move the page. Visitors can skip to `#examples` or copy the guide command at the cabin (`app/founder-journey.tsx:186-219`).
+- `LandingRadarPreview` filters samples from the curated catalog by topic in browser memory (`app/page.tsx:47-59`, `app/landing-radar-preview.tsx:17-39`). The examples do not call an agent, read an account or save a profile.
 
 ### Services
 

@@ -13,7 +13,6 @@
   <g id="cactus"><path fill="#396450" d="M-2 0v-12h-5v-2h-2v-8h3v7h4v-13h4v17h4v-8h3v9H7v2H2v8z"/><path fill="#86a556" d="M-2-27h2v26h-2zM-9-22h1v8h-1zM6-19h1v9H6z"/><path fill="#fe6c46" d="M-2-30h3v3h-3z"/></g>
   <pattern id="pines" width="48" height="48" patternUnits="userSpaceOnUse" fill="#487659"><use href="#pine" x="6" y="47"/><use href="#pine" transform="translate(21 45) scale(.8)"/><use href="#pine" transform="translate(34 47) scale(1.18)"/><use href="#pine" x="46" y="51"/></pattern>
   <pattern id="grass" width="37" height="13" patternUnits="userSpaceOnUse"><path fill="#fae47f" d="M2 5h2v2H2zM22 2h4v1h-4zM17 9h1v3h-1zM30 8h4v2h-4z"/><path fill="#214d3b" d="M8 9h4v2H8zM2 1h4v1H2zM26 10h2v2h-2z"/></pattern>
-  <pattern id="flakes" width="41" height="31" patternUnits="userSpaceOnUse"><path fill="white" d="M4 8h2v2H4zM31 4h1v1h-1zM23 19h2v2h-2zM10 26h1v1h-1z"/></pattern>
  </defs>
  <path fill="url(#sky)" d="M0 0h800v128H0z"/><path fill="url(#haze)" d="M0 0h800v86H0z"/>
  <circle cx="675" cy="46" r="30" fill="#ffe395"/><circle cx="675" cy="46" r="24" fill="#fff6b6"/>
@@ -26,7 +25,7 @@
  <use href="#peak" transform="translate(-52 77) scale(1.6)"/><use href="#peak" transform="translate(40 82) scale(1.8)"/><use href="#peak" transform="translate(117 84) scale(1.3)"/><use href="#peak" x="162" y="89"/>
  <path fill="#badce2" d="M0 51 64 69 135 49 218 84 277 110H0z"/><path fill="#85b5c1" d="M0 80 82 48 157 80 203 67 260 110H0z"/>
  <g><use href="#snowpine" transform="translate(8 78) scale(1.35)"/><use href="#snowpine" x="25" y="79"/><use href="#snowpine" transform="translate(69 84) scale(.7)"/><use href="#snowpine" x="88" y="90"/><use href="#snowpine" transform="translate(110 93) scale(1.44)"/><use href="#snowpine" x="127" y="95"/><use href="#snowpine" transform="translate(174 100) scale(.75)"/><use href="#snowpine" x="190" y="103"/></g>
- <path fill="url(#flakes)" opacity=".88" d="M0 0h205v91H0z"/>
+
  <!-- Canyon country -->
  <path fill="#e4a773" d="M195 104 239 78 247 65 264 65 270 74 281 74 302 83 355 65 406 80 465 102z"/>
  <use href="#mesa" transform="translate(252 91) scale(1.35)"/><use href="#mesa" transform="translate(312 88) scale(.7)"/><use href="#mesa" transform="translate(378 93) scale(.9 1.46)"/>
@@ -38,6 +37,7 @@
  <path fill="#598477" d="M418 101 487 61 520 74 574 47 654 87 595 104z"/>
  <path fill="#7ca359" d="M416 105 476 82 520 87 615 74 657 95 685 106z"/>
  <g fill="#3c705b"><path fill="url(#pines)" d="M462 50h143v46H462z"/><use href="#pine" transform="translate(452 101) scale(1.25)"/><use href="#pine" transform="translate(481 100) scale(1.8)"/><use href="#pine" x="504" y="100"/><use href="#pine" transform="translate(572 98) scale(1.5)"/></g>
+ <path fill="#637564" d="M478 92V72h6v-6h22v5h5v19z"/><path fill="#95a584" d="M481 72h8v4h-8zM501 66h5v6h-5zM504 77h5v7h-5z"/>
  <path fill="#a4b65c" d="M418 105 477 90 567 99 626 86 669 99 734 90 800 82v28H418z"/>
  <g fill="#245446"><use href="#pine" transform="translate(532 99) scale(1.3)"/><use href="#pine" transform="translate(555 102) scale(1.92)"/><use href="#pine" transform="translate(603 102) scale(1.54)"/><use href="#pine" x="624" y="101"/><use href="#pine" transform="translate(782 101) scale(2.2)"/><use href="#pine" transform="translate(798 104) scale(1.50)"/></g>
  <path fill="url(#grass)" d="M439 96h222v7H439z"/>
@@ -49,12 +49,15 @@
  <path fill="#e38143" d="M751 56h-22v2h22zM734 62h22v2h-22zM739 68h22v2h-22zM743 73h22v2h-22z"/>
  <path fill="#da8140" d="M707 78 723 59 739 78z"/><path fill="#ffbf57" d="M702 77 723 52l20 25h-3l-17-21-18 21z"/>
  <path fill="#452f2a" d="M719 69h8v8h-8zM717 84h12v17h-12zM741 82h20v14h-20z"/><path fill="#fff190" d="M721 71h4v4h-4zM720 86h6v7h-6zM725 96h2v2h-2zM743 84h16v10h-16zM711 82h3v4h-3zM732 82h3v4h-3z"/>
- <path fill="#884333" d="M750 83h2v12h-2zM742 88h18v2h-18z"/><path fill="#573934" d="M688 102V88h3v14zM685 88v-7h14l4 4-4 3z"/><path fill="#ffd57c" d="M687 83h11v2h-11z"/>
+ <path fill="#884333" d="M750 83h2v12h-2zM742 88h18v2h-18z"/>
  <!-- Trail descends 30 pixels over the first 200, then runs level. -->
  <path fill="url(#ground)" d="M0 68 200 98H800v30H0z"/>
  <path fill="url(#track)" d="M0 68 200 98H800v10H200L0 78z"/>
  <path fill="#ffffff" d="M0 90h48v2H0zM41 99h29v2H41zM112 110h35v2h-35zM62 115h13v2H62zM89 119h52v1H89zM180 121h22v1h-22z"/>
  <path fill="url(#grass)" d="M213 112h587v16H213z"/>
+ <path fill="#ffebad" d="M307 113h25v2h-25zM276 121h15v1h-15zM386 117h17v1h-17z"/>
+ <g fill="#507d45"><path d="M510 124h12v-6h6v-4h6v4h8v10h-32zM644 128v-10h7v-5h6v4h8v4h6v7z"/></g>
+ <path fill="#f4ae53" d="M528 113h4v3h-4zM518 118h3v3h-3zM655 113h3v3h-3zM665 120h3v3h-3z"/>
  <path fill="#aa6338" d="M216 104h7v1h-7zM263 100h5v1h-5zM330 105h14v1h-14zM374 101h7v1h-7zM410 105h9v1h-9zM447 101h13v1h-13zM522 104h6v1h-6zM576 101h13v1h-13zM635 105h10v1h-10zM727 103h14v1h-14z"/>
  <g fill="#264c41"><use href="#pine" transform="translate(17 142) scale(1.25)"/><use href="#pine" x="40" y="144"/><use href="#pine" x="465" y="149"/><use href="#pine" x="590" y="153"/><use href="#pine" transform="translate(776 149) scale(1.25)"/></g>
 </svg>

@@ -182,32 +182,65 @@ body:has(.install-dialog[open]){overflow:hidden}
  .landing-shell button{transition:none;transform:none!important}
 }
 
-/* 800 × 128 landscape. The skier reaches the flat part of the trail at x=200. */
-.founder-journey{overflow:clip;container-type:inline-size;pointer-events:none}
-.journey-world{position:relative;isolation:isolate}
-.journey-world img{display:block;width:100%;height:auto;image-rendering:pixelated}
-.journey-traveler{position:absolute;inset:0;transform:translate(85%,81.25%)}
-.journey-traveler svg{position:absolute;bottom:100%;width:4%}
-.journey-letter{position:absolute;top:17%;left:89%;width:3%}
-.journey-skis{opacity:0}
-@media (prefers-reduced-motion:no-preference){
- @supports (animation-timeline:view()) and (animation-range:entry 85% exit 15%){
-  .founder-journey{view-timeline:--trail block}
-  .journey-world{width:max(100%,980px);animation-name:trail-camera}
-  .journey-traveler{animation-name:trail-travel}
-  .journey-skis{animation-name:trail-ski}
-  .journey-stride{animation-name:trail-run;transform-origin:16px 22px}
-  .journey-body{animation-name:trail-bob}
-  .journey-letter{animation-name:trail-delivery}
-  .founder-journey :is(.journey-world,.journey-traveler,.journey-skis,.journey-stride,.journey-body,.journey-letter){
-   animation-timeline:--trail;animation-range:entry 85% exit 15%;animation-fill-mode:both;animation-timing-function:linear;
-  }
-  .founder-journey :is(.journey-stride,.journey-body){animation-iteration-count:24;animation-timing-function:steps(2,end)}
- }
+/* The scene is a still panorama until the client enables the scroll track. */
+.founder-journey{border-bottom:1px solid var(--line)}
+.trail-stage{--controls:56px;--caption:clamp(148px,22svh,210px);display:flex;flex-direction:column;justify-content:center}
+.trail-controls,.trail-caption,.trail-score{display:none}
+.trail-window{position:relative;overflow:clip;container-type:inline-size;isolation:isolate}
+.journey-world{position:relative;pointer-events:none}
+.founder-journey:not([data-animated]) .journey-world{transform:none!important}
+.journey-world img{display:block;width:100%;height:auto}
+.trail-overlay{position:absolute;inset:0;width:100%;height:100%}
+.trail-controls,.trail-caption{width:min(1280px,calc(100% - 10vw));margin-inline:auto;justify-content:space-between;align-items:center;gap:20px}
+.trail-controls [role=group]{display:flex;gap:clamp(20px,4vw,60px)}
+.trail-controls :is(button,a){display:flex;align-items:center;min-height:44px;font-size:14px;font-weight:550;gap:10px;text-decoration:none;color:var(--muted)}
+.trail-controls button span{font:12px var(--mono);color:var(--muted)}
+.trail-controls button[aria-pressed=true],.trail-controls button:hover,.trail-controls button[aria-pressed=true] span{color:var(--accent)}
+.trail-controls button[aria-pressed=true]{box-shadow:inset 0 -3px var(--accent)}
+.trail-controls a{font-size:13px}
+.trail-progress{height:5px;transform-origin:left;background:var(--accent)}
+.trail-score{position:absolute;top:6%;right:5%;padding:8px 16px;gap:10px;align-items:center;font:600 13px var(--mono);color:#fff7d8;background:#152f2be8;box-shadow:0 3px 0 #122d25;border:2px solid #fff3c2;border-radius:7px;letter-spacing:.02em}
+.trail-caption{min-height:var(--caption)}
+.landing-shell .trail-caption h2{font-size:clamp(36px,3.5vw,56px)}
+.trail-caption p{margin-top:8px}
+.trail-caption .server-url{grid-template-columns:minmax(0,1fr) auto;margin:0;flex-shrink:0;max-width:min(100%,470px)}
+.trail-caption .server-url code{font-size:13px}
+@media (prefers-reduced-motion:no-preference) and (min-height:500px) and (max-aspect-ratio:3/1){
+ .founder-journey[data-animated]{height:calc(100svh + clamp(1450px,240svh,2450px))}
+ [data-animated] .trail-stage{position:sticky;top:0;min-height:100svh}
+ [data-animated] .trail-controls,[data-animated] .trail-caption,[data-animated] .trail-score{display:flex}
+ [data-animated] .trail-controls{padding-bottom:12px}
+ /* The 800:128 scene must fit between the controls, progress bar and caption. */
+ [data-animated] .journey-world{width:min(clamp(180cqw,334svh,415cqw),calc((100svh - var(--controls) - var(--caption) - 6px) * 6.25))}
+ [data-animated] .trail-prize{transform-origin:0 -12px;animation:prize-rise .55s steps(10) both}
 }
-@keyframes trail-camera{from{transform:translateX(0)}to{transform:translateX(calc(100cqw - 100%))}}
-@keyframes trail-travel{0%{transform:translate(3%,62.5%)}24%{transform:translate(23%,81.25%)}94%,100%{transform:translate(85%,81.25%)}}
-@keyframes trail-ski{0%,24%{opacity:1}25%,100%{opacity:0}}
-@keyframes trail-run{0%,100%{transform:scaleX(1)}50%{transform:scaleX(.4)}}
-@keyframes trail-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
-@keyframes trail-delivery{0%,84%{transform:translateY(100%);opacity:0}94%,100%{transform:translateY(0);opacity:1}}
+@keyframes prize-rise{from{transform:scale(.1);opacity:0}70%{transform:scale(1.12);opacity:1}to{transform:scale(1)}}
+@media(max-width:1060px){
+ .trail-stage{--caption:208px}
+ .trail-caption{flex-direction:column;justify-content:start;align-items:start;padding-top:22px;gap:14px}
+ .trail-caption .landing-label{margin-top:14px}
+}
+@media(max-width:740px){
+ .trail-controls,.trail-caption{width:var(--width)}
+ .trail-controls{flex-wrap:wrap;gap:4px}
+ .trail-controls [role=group]{justify-content:space-between;gap:0;width:100%}
+ .trail-controls button{font-size:13px;flex-direction:column;gap:2px;min-width:46px;padding-bottom:9px}
+ .trail-controls button span{font-size:11px}
+ .trail-controls a{order:-1;margin-left:auto}
+ .trail-score{font-size:11px;gap:5px;padding:3px 8px;right:4%;top:5%}
+ .trail-score svg{width:13px}
+ .trail-stage{--controls:106px;--caption:232px}
+ .trail-caption{padding-top:20px;gap:12px}
+ .trail-caption p{font-size:15px}
+ .trail-caption .server-url{width:100%}
+ .trail-caption .server-url code{font-size:clamp(10px,3vw,12px)}
+ .landing-shell .trail-caption h2{font-size:clamp(30px,8.5vw,40px)}
+}
+@media(max-height:640px){
+ .landing-shell .trail-caption h2{font-size:clamp(26px,4vw,36px)}
+ .trail-caption p{font-size:14px;margin-top:5px}
+}
+@media(max-height:640px) and (max-width:1060px){
+ .trail-stage{--caption:188px}
+ .trail-caption{padding-top:14px;gap:10px}
+}
