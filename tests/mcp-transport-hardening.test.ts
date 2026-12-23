@@ -61,7 +61,7 @@ test("the HTTP transport rejects invalid UTF-8 with the JSON parse error shape",
   const valid=await fetch(url,{method:"POST",headers:{"content-type":"application/json"},body:Buffer.concat([prefix,Buffer.from("x"),suffix])});
   assert.equal(valid.status,200);
   const listed=await valid.json() as {result:{tools:unknown[]}};
-  assert.equal(listed.result.tools.length,11);
+  assert.equal(listed.result.tools.length,12);
  }finally{
   await stopServer(server);
  }
@@ -94,7 +94,7 @@ test("the depth scanner ignores object and array punctuation inside JSON strings
   const response=await fetch(`http://127.0.0.1:${server.port}/mcp`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:9,method:"tools/list",params:{note:"{[".repeat(160)}})});
   assert.equal(response.status,200);
   const listed=await response.json() as {result:{tools:unknown[]}};
-  assert.equal(listed.result.tools.length,11);
+  assert.equal(listed.result.tools.length,12);
  }finally{
   await stopServer(server);
  }
