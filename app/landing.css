@@ -100,6 +100,10 @@
 .landing-shell .agent-copy-status{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .landing-shell .agent-note{margin:0;color:var(--l-muted);font-size:.8125rem;overflow-wrap:anywhere}
 .landing-shell .agent-note .inline-code{color:var(--l-ink);font-size:.75rem}
+.landing-shell .agent-connect{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;list-style:none;counter-reset:connect;margin:14px 0 0;padding:0}
+.landing-shell .agent-connect li{counter-increment:connect;min-width:0;padding:12px;border-radius:12px;border-top:2px solid var(--l-mint);background:var(--l-surface);color:var(--l-muted);font-size:.8125rem}
+.landing-shell .agent-connect li::before{content:counter(connect,decimal-leading-zero);display:block;margin-bottom:4px;color:var(--l-ink);font-size:.75rem;font-weight:700;letter-spacing:.04em}
+@media(max-width:720px){.landing-shell .agent-connect{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .landing-shell .radar-stage{
  min-width:0;
