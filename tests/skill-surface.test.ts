@@ -7,7 +7,7 @@ import { GET as skillDoc } from "../app/.well-known/agent-skills/startfund-fundi
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Landing from "../app/page";
-import { journeyFrame } from "../app/founder-journey";
+import { journeyFrame, officeProgress } from "../app/founder-journey";
 import { LandingRadarPreview } from "../app/landing-radar-preview";
 import { GET as agentPage } from "../app/agent-markdown/route";
 import { guideUrl, mcpEndpoint, origin, skillUrl } from "../app/.well-known/_lib/discovery";
@@ -106,18 +106,37 @@ test("the hero offers MCP setup and agent handoff before the sample results", ()
  assert.ok(html.includes('href="https://nlnet.nl/restack/"'));
 });
 
-test("the journey sits between setup and results without adding a game gate", () => {
+test("the office accompanies setup without a chapter gate before examples", () => {
  const html = renderToStaticMarkup(createElement(Landing));
  const start = html.indexOf('class="founder-journey"');
  const end = html.indexOf('id="examples"');
- assert.ok(start > html.indexOf("Copy agent prompt") && start < end, "setup must precede the journey");
- const scene = html.slice(start, end);
- assert.match(scene, /aria-hidden="true"/);
- assert.match(scene, /src="\/brand\/founder-journey.svg"/);
- assert.doesNotMatch(scene, /<canvas|<iframe/);
- assert.match(scene, /href="#examples"/);
- assert.doesNotMatch(scene, /data-animated/, "the initial page must not require scrolling through the animation");
- assert.ok(scene.includes(`curl -fsS ${guideUrl}`));
+ assert.ok(start > html.indexOf("Copy agent prompt") && start < end);
+ const scene = html.slice(start, html.lastIndexOf("<section", end));
+ assert.match(scene, /class="office-world" aria-hidden="true"/);
+ assert.doesNotMatch(scene, /<section|<h2|<canvas|<iframe|<button|Journey chapters|Skip to examples|Scroll to grow|Team of /);
+ assert.doesNotMatch(scene, /data-animated/, "the server renders a still office");
+ assert.ok(html.slice(end).includes(`curl -fsS ${guideUrl}`), "setup must not depend on finishing the animation");
+});
+
+test("office growth finishes at the developer reference even with more content below it", () => {
+ assert.equal(officeProgress(-10, 2450, 900), 0);
+ assert.equal(officeProgress(950, 2450, 900), 0.5);
+ assert.equal(officeProgress(1900, 2450, 900), 1);
+ assert.equal(officeProgress(3100, 2450, 900), 1);
+ assert.equal(officeProgress(0, 500, 1000), 0);
+});
+
+test("the office grows above and below the founder even at a fixed column width", () => {
+ const frames = Array.from({length:6}, (_,i)=>journeyFrame(i/5));
+ // A wider viewBox alone zooms out. Compare the height at the same rendered width.
+ const heights = frames.map(frame=>600 * frame.height / frame.width);
+ assert.ok(heights[5] >= 480, "the final scene should fill at least 80% of a 600px square");
+ for (let i=1;i<frames.length;i++) {
+  assert.ok(heights[i] > heights[i-1], `${frames[i].name} must not shrink the scene`);
+  assert.ok(frames[i].top >= frames[i-1].top && frames[i].bottom >= frames[i-1].bottom);
+  assert.equal(frames[i].height,frames[i].top + frames[i].bottom);
+ }
+ assert.ok(frames[5].top > 2 * frames[0].top && frames[5].bottom > 2 * frames[0].bottom);
 });
 
 test("the office grows from one founder to a company and rewinds without keeping hires", () => {

@@ -1,4 +1,4 @@
-import { FounderJourney } from "./founder-journey";
+import { FounderJourney, ThemeToggle } from "./founder-journey";
 import Link from "next/link";
 import { BrandMark } from "./brand-mark";
 import { FundingLogo } from "./funding-logo";
@@ -94,16 +94,19 @@ function SurveyMap() {
 
 export default function Landing() {
  return <div className="landing-shell">
+  <div className="landing-map" aria-hidden="true"><SurveyMap/></div>
   <header className="landing-nav">
    <Link href="/" className="brand"><BrandMark size={32}/>Startfund</Link>
    <nav aria-label="Primary">
     <a href="#product">How it works</a><Link href="/catalog">Catalog</Link><Link href="/pricing">Pricing</Link><a href="#tools">Developers</a>
    </nav>
-   <Link className="landing-login" href="/login?next=%2Fapp">Sign in <span aria-hidden="true">↗</span></Link>
+   <div className="landing-actions">
+    <ThemeToggle/>
+    <Link className="landing-login" href="/login?next=%2Fapp">Sign in <span aria-hidden="true">↗</span></Link>
+   </div>
   </header>
-  <main>
+  <main className="landing-layout">
    <section className="landing-hero">
-    <SurveyMap/>
     <div className="landing-intro">
      <p className="landing-label">
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 12 19 5"/><path d="M12 12V2a10 10 0 0 1 7 3Z" fill="currentColor" opacity=".3"/></svg>
@@ -114,7 +117,7 @@ export default function Landing() {
      <AgentAudience endpoint={mcpEndpoint} config={remoteInstallConfig} prompt={agentPrompt}/>
     </div>
    </section>
-   <FounderJourney guideUrl={guideUrl}/>
+   <div className="office-backdrop"><FounderJourney/></div>
    <LandingRadarPreview rows={rows}/>
    <section className="landing-coverage" aria-label="Funding coverage">
     <p className="landing-label">In the Startfund catalog</p>
@@ -138,8 +141,8 @@ export default function Landing() {
     </details>
     <details><summary>Agent skill</summary>
      <p><a href="/SKILL.md">Open SKILL.md</a> for setup instructions, tool selection and troubleshooting.</p>
-     <pre><code>curl -s {guideUrl}</code></pre>
-     <div className="skill-actions"><SkillCopy label="Copy skill URL" value={guideUrl}/><SkillCopy label="Copy command" value={`curl -s ${guideUrl}`}/></div>
+     <pre><code>curl -fsS {guideUrl}</code></pre>
+     <div className="skill-actions"><SkillCopy label="Copy skill URL" value={guideUrl}/><SkillCopy label="Copy command" value={`curl -fsS ${guideUrl}`}/></div>
     </details>
     <details><summary>12 public tools</summary><McpTools/></details>
    </section>
