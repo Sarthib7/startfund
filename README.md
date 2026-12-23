@@ -20,7 +20,7 @@ Find grants, tenders, accelerators, investors, and startup credits. Confirm a co
 | [Funding Radar](https://startfund.ironvale.llc/app) and project check | Enter or confirm a company profile. Get ranked matches and see which routes fit your project. |
 | Outreach drafts and shareable snapshots | Draft outreach for a ranked match or publish a read-only copy of your report. |
 | Funding updates journal | Track new opportunities, deadline changes, and market signals through the API or MCP. |
-| [MCP tools](docs/mcp.md#tools) | Use 11 public tools for funding tasks. Three operator tools handle invites and the waitlist. |
+| [MCP tools](docs/mcp.md#tools) | Use 12 public tools for funding tasks. Three operator tools handle invites and the waitlist. |
 | [v1 Agency API](#funding-rest-api-v1) | Search, rank matches, get reports, and page through updates with scoped keys. |
 
 ## Quickstart
@@ -108,6 +108,7 @@ See [Admin actions over MCP](docs/admin-via-mcp.md) for the operator setup.
 | `draft_outreach` | Drafts outreach for one ranked listing. |
 | `share_report` | Publishes a read-only snapshot. |
 | `suggest_opportunity` | Submits an opportunity for review. |
+| `submit_feedback` | Submits user-consented feedback, a listing dispute, or a bug ticket. |
 | `update_delivery_preferences` | Sets newsletter and alert preferences for a Premium OAuth account. |
 
 For a project funding check, call `recommend` first. Then call `funding_report` if you need the cited report.

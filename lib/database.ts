@@ -74,6 +74,8 @@ const schema=[
  "CREATE TABLE IF NOT EXISTS pipeline_runs (runId INTEGER PRIMARY KEY AUTOINCREMENT, startedAt TEXT NOT NULL, finishedAt TEXT NOT NULL, groups TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS opportunity_suggestions (id TEXT PRIMARY KEY, status TEXT NOT NULL, created TEXT NOT NULL, reviewed TEXT, data TEXT NOT NULL)",
  "CREATE INDEX IF NOT EXISTS suggestion_status ON opportunity_suggestions(status,created)",
+ "CREATE TABLE IF NOT EXISTS agent_tickets (id TEXT PRIMARY KEY, kind TEXT NOT NULL, status TEXT NOT NULL, account TEXT NOT NULL, severity TEXT, relatedUrl TEXT, message TEXT NOT NULL, created TEXT NOT NULL, reviewed TEXT)",
+ "CREATE INDEX IF NOT EXISTS agent_tickets_status ON agent_tickets(status,created)",
  "CREATE TABLE IF NOT EXISTS beta_invites (id TEXT PRIMARY KEY, code_hash TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, expires INTEGER NOT NULL, used INTEGER)",
  "CREATE TABLE IF NOT EXISTS waitlist_signups (email TEXT PRIMARY KEY, created INTEGER NOT NULL)",
  "CREATE TABLE IF NOT EXISTS beta_applications (email TEXT PRIMARY KEY, created INTEGER NOT NULL, source TEXT NOT NULL)",
