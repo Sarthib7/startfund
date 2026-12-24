@@ -6,7 +6,7 @@ import { GET as skillsIndex } from "../app/.well-known/agent-skills/index.json/r
 import { GET as skillDoc } from "../app/.well-known/agent-skills/startfund-funding-report/SKILL.md/route";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import Landing from "../app/page";
+import Landing, { metadata } from "../app/page";
 import { journeyFrame, officeProgress } from "../app/founder-journey";
 import { LandingRadarPreview } from "../app/landing-radar-preview";
 import { GET as agentPage } from "../app/agent-markdown/route";
@@ -208,4 +208,23 @@ test("docs/mcp.md publishes the remote endpoint and no longer claims it is priva
  assert.ok(guide.includes(mcpEndpoint), "guide must publish the endpoint");
  assert.match(guide, /protected by OAuth/);
  assert.match(guide, /limits auth-handler delegation/);
+});
+
+test("homepage previews point to the same public 1200 × 630 PNG", () => {
+ const { openGraph, twitter, alternates } = metadata;
+ assert.equal(alternates?.canonical, `${origin}/`);
+ assert.equal(openGraph.url, alternates.canonical);
+ assert.equal(openGraph.type, "website");
+ assert.equal(twitter.card, "summary_large_image");
+ assert.equal(twitter.title, openGraph.title);
+ assert.equal(twitter.description, openGraph.description);
+ const [image] = openGraph.images;
+ assert.equal(image.url, `${origin}/brand/startfund-social.png`);
+ assert.equal(image.type, "image/png");
+ assert.match(image.alt, /Startfund/);
+ assert.deepEqual(twitter.images, openGraph.images);
+ const png = readFileSync(new URL(`../public${new URL(image.url).pathname}`, import.meta.url));
+ assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+ assert.deepEqual([image.width, image.height], [1200, 630]);
+ assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [image.width, image.height]);
 });
