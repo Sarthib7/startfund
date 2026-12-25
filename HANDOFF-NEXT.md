@@ -1,8 +1,55 @@
-# Handoff: Startfund app + MCP + autonomous pipeline (2026-12-23, evening)
+# Handoff: Startfund app + MCP + autonomous pipeline (2026-12-23, evening; updated 2026-12-25)
 
 Provenance markers: `*` verified this session (ran it, saw output) · `†` reported (subagent/prior record, not re-confirmed) · `‡` inferred. Untagged reads as verified.
 
 Supersedes the earlier 2026-12-23 handoff (which described pre-merge state: "no PRs merged, model drafts off"). Corrections are noted inline.
+
+## Security audit session — 2026-12-25 (IN PROGRESS, stopped at user request)
+
+User request: act as senior security expert / red team, attack the repo, then create a fresh `audit/` folder with an `INDEX.md` and one ADR-style MD file per vulnerability (`V1.md`, `V2.md`, …), all tracked in the index. User later asked for parallel subagent lanes, one vulnerability per lane, with questions back on unclear edge cases. Then: "update the handoff and stop here." **No `audit/` files exist yet. No code fixes started. Working tree was clean at HEAD `da3bc0f` before this handoff edit.**
+
+### What ran (* verified)
+
+- `npm test` → 430/430 pass.
+- `npm audit --omit=dev --json` → 0 known vulnerabilities.
+- Read `proxy.ts`, `next.config.ts`, all `.github/workflows/*`, `Dockerfile*`, `vercel.json`, `Cargo.toml`, both crate manifests, core auth/billing/usage/visibility/mcp-token modules, and Next's compiled matcher in `.next/static/0Y31BlxfKFezzKBchtXa5/_clientMiddlewareManifest.js`.
+- Four subagent lanes launched for: (1) auth/OAuth/MCP/access control, (2) SSRF/injection/crawler/LLM, (3) secrets/CI/supply chain, (4) frontend/billing/business logic. **Only lane 3 completed.** Lanes 1, 2, 4 failed with `Free usage limit reached` and produced no results.
+
+### Candidate findings from lane 3 (not yet verified to filing standard, not yet written as V files)
+
+1. **`.dockerignore` omits secrets and local state** — `.dockerignore` contains only `target`, `node_modules`, `.next`, `.git`; `Dockerfile.agent:14` runs `COPY . .`. Working-tree `.env.local`, `.vercel/`, `.radar/` (local SQLite DBs), `.output/` are in the Docker build context. High if the image is built and pushed. *Fix: add `.env*`, `.vercel`, `.radar`, `.output`, `.agents` to `.dockerignore`.*
+2. **Real Vercel OIDC JWT in `.env.local`** — key name `VERCEL_OIDC_TOKEN`; decoded claims: `iss=https://oidc.vercel.com/teleshops-projects`, `aud=https://vercel.com/teleshops-projects`, `sub=owner:teleshops-projects:project:startfund:environment:development`, `iat=1796585331`, `exp=1796628531` (2026-12-07, expired). File is gitignored and not in git history. Low/Medium now; rotate if ever reused. Do not print the value.
+3. **GitHub Actions unpinned and `rust.yml` has no `permissions:` block** — `test.yml:16-17` uses `actions/checkout@v4`, `actions/setup-node@v4`; `rust.yml:11,12,15` uses `actions/checkout@v4`, `dtolnay/rust-toolchain@stable`, `Swatinem/rust-cache@v2`; `rust.yml` triggers on `pull_request` with inherited default token permissions. `test.yml:9-10` correctly sets `contents: read`. Medium. *Fix: pin all actions to full commit SHAs, add top-level `permissions: contents: read` to `rust.yml`.*
+4. **Ego browser installer strips Gatekeeper quarantine with no checksum/signature check** — `.agents/skills/ego-browser/scripts/install.sh:185-187` runs `xattr -dr com.apple.quarantine` after `curl` from `https://cdn.ego.app/setup/...`, no hash verification. Local developer tooling only (`.agents/` gitignored). Medium. *Fix: verify pinned SHA-256 and code signature before install; do not strip quarantine.*
+5. **Mutable Docker base image tags** — `Dockerfile.agent:6` `node:24-slim`; `Dockerfile.crawler:3,10` `rust:1-bookworm` / `debian:bookworm-slim`; `Dockerfile.mcp:2,12` `rust:1-alpine` / `scratch`. Low. *Fix: pin image digests.*
+6. **`skills-lock.json` hash mismatch** — recorded hash differs from installed `.agents/skills/ego-browser/SKILL.md`; hash method is undocumented so this may be a method difference, not tampering. Low confidence, not verified. `skills-lock.json` is gitignored (`.gitignore:22`).
+
+### Areas checked and found already hardened (avoid re-reporting as bugs)
+
+- `proxy.ts` default-denies pages and API routes; public allowlist is explicit (`/`, `/agent-markdown`, `/api/waitlist`, `/api/digest/unsubscribe`, `/mcp`, `/SKILL.md`, `/SKILLS.md`, `/openapi-v1.yaml`). Matcher exclusions are prefix-anchored (`login`, `admin/sign-in`, `admin/access`, `api/auth`, `api/billing/webhook`, `s/`, static assets, `brand/`); no existing route abuses a prefix gap.
+- `app/api/billing/webhook` is excluded from proxy on purpose and validates Stripe signature (`lib/billing.ts:131-140`).
+- Cron routes compare `Authorization: Bearer CRON_SECRET` via SHA-256 timing-safe `sameSecret`.
+- All `/api/admin/*` routes gate on `isAdmin` Bearer token (404 on wrong/missing).
+- SQL uses prepared parameters throughout `lib/database.ts`; `lib/usage.ts` metering is a single atomic SQL statement.
+- CIMD client metadata fetch (`@better-auth/cimd` Node transport) enforces HTTPS, rejects private/reserved hosts, resolves and pins DNS, limits concurrency; failure errors collapsed by `uniformClientMetadataFetch`.
+- `lib/mcp-token.ts` verifies signature against app JWKS, issuer, audience, exp, and `mcp:tools` scope; Rust `auth.rs` pins RS256/ES256, validates issuer/aud/exp/nbf with skew, timing-safe comparisons, redacts tokens in Debug.
+- `lib/outbound.ts` caps concurrency; `lib/model.ts` `safeModelBaseURL` rejects non-HTTPS and private/loopback/metadata hosts.
+- `dangerouslySetInnerHTML`/`eval`/`innerHTML` sink grep found no hits in app/lib code.
+
+### Blockers and limits
+
+- Remaining three audit lanes did not run (subagent provider usage limit). They must be re-run or done inline next session.
+- `cargo audit` not run: local cargo is broken (`libllhttp.9.4.dylib` missing), same host issue as #152.
+- No live prod probes were sent (no external calls without explicit approval).
+- Previously fixed pen-test items (#128, F1, F2, #137, #126, #127, #132) were not re-tested against prod this session.
+
+### Next actions (in order)
+
+1. Confirm with user whether to rerun remaining audit lanes (subagents may be quota-blocked) or audit them inline.
+2. Audit: auth/OAuth/DCR/MCP/API v1/admin/agency keys; SSRF/crawler injection/LLM prompt-injection; frontend XSS/billing/webhook/IDOR.
+3. Create `audit/INDEX.md` + `audit/V1.md`, `V2.md`, … using ADR shape: Title, Status, Date, Severity, Confidence, Priority, Context, Finding, Attack path, Evidence (file:line), Impact, Decision / Remediation, Consequences / regression test, References. Track all in `INDEX.md` with status and links.
+4. Verify candidate findings 1–6 above, assign V numbers, write files.
+5. Ask user before any fix PR/lane work; one fix per branch per carried git rules.
 
 ## Headline state
 
