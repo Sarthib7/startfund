@@ -492,7 +492,7 @@
     },
     {
       "name": "draft_outreach",
-      "description": "Draft outreach for one ranked listing: why it fits, a subject line, and a body. Pass the same confirmed profile used for recommend and the id of a listing from its matches. The scan behind the draft is the same coalesced scan recommend uses, so call recommend first and pick an id. Uses the caller's draft quota and uses scan quota if it must run a new scan. The draft is a template unless the caller is a non-Free signed-in account and the agent is configured.",
+      "description": "Draft outreach for one ranked listing: why it fits, a subject line, and a body. Pass the same confirmed profile used for recommend and the id of a listing from its matches, or an id returned by search_funding. The scan behind the draft is the same coalesced scan recommend uses; catalog ids are resolved against your plan's visible listings. Uses the caller's draft quota and uses scan quota if it must run a new scan. The draft is a template unless the caller is a non-Free signed-in account and the agent is configured.",
       "inputSchema": {
         "type": "object",
         "properties": {
