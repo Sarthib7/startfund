@@ -121,7 +121,6 @@ async fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::{Arc, Mutex};
 
     fn test_app(cancellation: CancellationToken) -> axum::Router {
         test_app_with_auth(crate::auth::AuthConfig::default(), cancellation)
@@ -136,7 +135,7 @@ mod tests {
             gate: crate::auth::AuthGate::new(auth_config),
             upstream_url: "http://127.0.0.1:9".to_owned(),
             service_key: None,
-            visitor_cookie: Arc::new(Mutex::new(None)),
+            visitor_cookies: crate::upstream::VisitorCookies::default(),
             cancellation,
             allowed_origins: None,
             resource_url,

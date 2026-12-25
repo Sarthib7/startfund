@@ -1,3 +1,4 @@
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use reqwest::{Method, Url, header};
@@ -14,6 +15,52 @@ const DELIVERY_TOOL: &str = "update_delivery_preferences";
 const ADMIN_INVITES_TOOL: &str = "admin_create_invites";
 const ADMIN_WAITLIST_TOOL: &str = "admin_list_applications";
 const ADMIN_WHITELIST_TOOL: &str = "admin_whitelist_candidate";
+
+const VISITOR_COOKIE_CAP: usize = 500;
+
+#[derive(Default)]
+struct CookieSlots {
+    map: HashMap<String, Arc<Mutex<Option<String>>>>,
+    order: VecDeque<String>,
+}
+
+/// Per-session anonymous visitor cookies, keyed by MCP session id so distinct
+/// anonymous callers never share one visitor identity/quota. Callers without a
+/// session id get a fresh ephemeral slot per request. The store is bounded and
+/// evicts least-recently-used sessions.
+#[derive(Clone, Default)]
+pub struct VisitorCookies {
+    slots: Arc<Mutex<CookieSlots>>,
+}
+
+impl VisitorCookies {
+    pub fn slot(&self, session_id: Option<&str>) -> Arc<Mutex<Option<String>>> {
+        let Some(key) = session_id else {
+            return Arc::new(Mutex::new(None));
+        };
+        let Ok(mut slots) = self.slots.lock() else {
+            return Arc::new(Mutex::new(None));
+        };
+        if let Some(slot) = slots.map.get(key) {
+            let slot = slot.clone();
+            if let Some(position) = slots.order.iter().position(|item| item == key) {
+                slots.order.remove(position);
+            }
+            slots.order.push_back(key.to_owned());
+            return slot;
+        }
+        let slot = Arc::new(Mutex::new(None));
+        slots.map.insert(key.to_owned(), slot.clone());
+        slots.order.push_back(key.to_owned());
+        while slots.order.len() > VISITOR_COOKIE_CAP {
+            let Some(oldest) = slots.order.pop_front() else {
+                break;
+            };
+            slots.map.remove(&oldest);
+        }
+        slot
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct UpstreamClient {
@@ -311,6 +358,7 @@ mod tests {
     use super::*;
     use axum::{Json, Router, body::to_bytes, extract::State, http::HeaderMap, routing::any};
     use std::sync::Mutex as StdMutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[derive(Clone, Debug)]
     struct Recorded {
@@ -318,6 +366,7 @@ mod tests {
         target: String,
         headers: HeaderMap,
         body: String,
+        issued: Option<String>,
     }
 
     type Requests = Arc<StdMutex<Vec<Recorded>>>;
@@ -325,47 +374,53 @@ mod tests {
     async fn upstream() -> (String, Requests) {
         let requests = Arc::new(StdMutex::new(Vec::new()));
         let state = requests.clone();
-        async fn capture(
-            State(state): State<Requests>,
-            request: axum::extract::Request,
-        ) -> (HeaderMap, Json<Value>) {
-            let method = request.method().to_string();
-            let target = request
-                .uri()
-                .path_and_query()
-                .map(|value| value.as_str().to_owned())
-                .unwrap_or_default();
-            let headers = request.headers().clone();
-            let body = String::from_utf8(
-                to_bytes(request.into_body(), 1024 * 1024)
-                    .await
-                    .unwrap()
-                    .to_vec(),
-            )
-            .unwrap();
-            state.lock().unwrap().push(Recorded {
-                method: method.clone(),
-                target: target.clone(),
-                headers,
-                body,
-            });
-            let mut response_headers = HeaderMap::new();
-            let body = match target.as_str() {
-                "/api/admin/invites" => {
-                    json!({"code":"invite-1","expiresAt":"2026-07-01T00:00:00.000Z"})
-                }
-                "/api/admin/waitlist" => json!({"entries":[{"email":"builder@example.com"}]}),
-                "/api/assistant" => {
-                    response_headers.insert(
-                        "set-cookie",
-                        "startfund-visitor=visitor-1; Path=/".parse().unwrap(),
-                    );
-                    json!({"ok":true})
-                }
-                _ => json!({"ok":true}),
-            };
-            (response_headers, Json(body))
-        }
+        let counter = Arc::new(AtomicUsize::new(0));
+        let capture = move |State(state): State<Requests>, request: axum::extract::Request| {
+            let counter = counter.clone();
+            async move {
+                let method = request.method().to_string();
+                let target = request
+                    .uri()
+                    .path_and_query()
+                    .map(|value| value.as_str().to_owned())
+                    .unwrap_or_default();
+                let headers = request.headers().clone();
+                let body = String::from_utf8(
+                    to_bytes(request.into_body(), 1024 * 1024)
+                        .await
+                        .unwrap()
+                        .to_vec(),
+                )
+                .unwrap();
+                let mut response_headers = HeaderMap::new();
+                let mut issued = None;
+                let response_body = match target.as_str() {
+                    "/api/admin/invites" => {
+                        json!({"code":"invite-1","expiresAt":"2026-07-01T00:00:00.000Z"})
+                    }
+                    "/api/admin/waitlist" => json!({"entries":[{"email":"builder@example.com"}]}),
+                    "/api/assistant" => {
+                        let cookie = format!(
+                            "startfund-visitor=visitor-{}",
+                            counter.fetch_add(1, Ordering::SeqCst) + 1
+                        );
+                        response_headers
+                            .insert("set-cookie", format!("{cookie}; Path=/").parse().unwrap());
+                        issued = Some(cookie);
+                        json!({"ok":true})
+                    }
+                    _ => json!({"ok":true}),
+                };
+                state.lock().unwrap().push(Recorded {
+                    method,
+                    target,
+                    headers,
+                    body,
+                    issued,
+                });
+                (response_headers, Json(response_body))
+            }
+        };
         let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
             .await
             .unwrap();
@@ -471,6 +526,92 @@ mod tests {
         );
         assert!(recorded[0].headers.get("cookie").is_none());
         assert_eq!(recorded[1].headers["cookie"], "startfund-visitor=visitor-1");
+    }
+
+    #[tokio::test]
+    async fn concurrent_sessions_keep_distinct_visitor_cookies() {
+        let (url, requests) = upstream().await;
+        let cookies = VisitorCookies::default();
+        let a = client(&url, cookies.slot(Some("session-a")));
+        let b = client(&url, cookies.slot(Some("session-b")));
+        let args_a = json!({"profile":{"name":"Acme A"},"id":"listing-1"});
+        let args_b = json!({"profile":{"name":"Acme B"},"id":"listing-1"});
+        let (first_a, first_b) = tokio::join!(
+            a.call_tool("draft_outreach", &args_a),
+            b.call_tool("draft_outreach", &args_b)
+        );
+        assert!(!first_a.is_error, "{first_a:?}");
+        assert!(!first_b.is_error, "{first_b:?}");
+        let (second_a, second_b) = tokio::join!(
+            a.call_tool("draft_outreach", &args_a),
+            b.call_tool("draft_outreach", &args_b)
+        );
+        assert!(!second_a.is_error, "{second_a:?}");
+        assert!(!second_b.is_error, "{second_b:?}");
+        let recorded = requests.lock().unwrap().clone();
+        assert_eq!(recorded.len(), 4);
+        let rounds = |name: &str| {
+            recorded
+                .iter()
+                .filter(|entry| entry.body.contains(name))
+                .collect::<Vec<_>>()
+        };
+        let alpha = rounds("Acme A");
+        let beta = rounds("Acme B");
+        assert_eq!(alpha.len(), 2);
+        assert_eq!(beta.len(), 2);
+        assert!(
+            alpha[0].headers.get("cookie").is_none(),
+            "session a starts without a visitor cookie"
+        );
+        assert!(
+            beta[0].headers.get("cookie").is_none(),
+            "session b starts without a visitor cookie"
+        );
+        let issued_alpha = alpha[0].issued.clone().expect("session a gets a cookie");
+        let issued_beta = beta[0].issued.clone().expect("session b gets a cookie");
+        assert_ne!(
+            issued_alpha, issued_beta,
+            "concurrent anonymous sessions receive distinct visitor identities"
+        );
+        assert_eq!(
+            alpha[1].headers["cookie"], issued_alpha,
+            "session a reuses its own visitor cookie"
+        );
+        assert_eq!(
+            beta[1].headers["cookie"], issued_beta,
+            "session b reuses its own visitor cookie"
+        );
+    }
+
+    #[test]
+    fn the_cookie_store_is_session_keyed_and_bounded() {
+        let cookies = VisitorCookies::default();
+        assert!(
+            !Arc::ptr_eq(&cookies.slot(None), &cookies.slot(None)),
+            "session-less callers get an ephemeral slot"
+        );
+        let a = cookies.slot(Some("session-a"));
+        let b = cookies.slot(Some("session-b"));
+        assert!(
+            Arc::ptr_eq(&a, &cookies.slot(Some("session-a"))),
+            "the same session reuses its slot"
+        );
+        assert!(!Arc::ptr_eq(&a, &b), "distinct sessions get distinct slots");
+        for index in 0..VISITOR_COOKIE_CAP {
+            cookies.slot(Some(&format!("session-fill-{index}")));
+        }
+        assert!(
+            !Arc::ptr_eq(&a, &cookies.slot(Some("session-a"))),
+            "the least recently used sessions are evicted at the cap"
+        );
+        let newest = format!("session-fill-{}", VISITOR_COOKIE_CAP - 1);
+        let last = cookies.slot(Some(&newest));
+        cookies.slot(Some("session-overflow"));
+        assert!(
+            Arc::ptr_eq(&last, &cookies.slot(Some(&newest))),
+            "recently used sessions survive the eviction"
+        );
     }
 
     #[tokio::test]

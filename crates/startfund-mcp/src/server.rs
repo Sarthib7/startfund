@@ -1,5 +1,3 @@
-use std::sync::{Arc, Mutex};
-
 use axum::{
     Json, Router,
     extract::State,
@@ -17,7 +15,7 @@ const BODY_LIMIT_BYTES: usize = 1024 * 1024;
 use crate::{
     auth::{AuthConfig, AuthGate, AuthOutcome, AuthRequest, Caller, METADATA_PATH},
     origin::valid_mcp_origin,
-    upstream::{self, UpstreamClient},
+    upstream::{self, UpstreamClient, VisitorCookies},
 };
 
 #[derive(Clone)]
@@ -25,7 +23,7 @@ pub struct HttpServerState {
     pub(crate) gate: AuthGate,
     pub(crate) upstream_url: String,
     pub(crate) service_key: Option<String>,
-    pub(crate) visitor_cookie: Arc<Mutex<Option<String>>>,
+    pub(crate) visitor_cookies: VisitorCookies,
     pub(crate) cancellation: CancellationToken,
     pub(crate) allowed_origins: Option<String>,
     pub(crate) resource_url: Option<String>,
@@ -45,7 +43,7 @@ impl HttpServerState {
             service_key: std::env::var("STARTFUND_API_KEY")
                 .ok()
                 .filter(|value| !value.is_empty()),
-            visitor_cookie: Arc::new(Mutex::new(None)),
+            visitor_cookies: VisitorCookies::default(),
             cancellation,
             allowed_origins: std::env::var("MCP_ALLOWED_ORIGINS")
                 .ok()
@@ -248,16 +246,16 @@ async fn mcp(State(state): State<HttpServerState>, request: axum::extract::Reque
 
     let caller = auth.caller.clone().unwrap_or(Caller::Open);
     let api_key = upstream::upstream_api_key(&caller, &auth, &state.service_key).map(str::to_owned);
-    let upstream =
-        match UpstreamClient::new(&state.upstream_url, api_key, state.visitor_cookie.clone()) {
-            Ok(client) => client,
-            Err(_) => {
-                return json_response(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    json!({"error":"Internal error"}),
-                );
-            }
-        };
+    let visitor_cookie = state.visitor_cookies.slot(header(&headers, "mcp-session-id"));
+    let upstream = match UpstreamClient::new(&state.upstream_url, api_key, visitor_cookie) {
+        Ok(client) => client,
+        Err(_) => {
+            return json_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                json!({"error":"Internal error"}),
+            );
+        }
+    };
     let admin = caller == Caller::Admin;
     let handler = crate::StartfundMcp::new(admin, Some(upstream));
     let mut service = crate::streamable_service(handler, state.cancellation.clone());
