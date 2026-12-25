@@ -75,7 +75,7 @@ test("Free plan strips citations and track-record sources belonging to locked ma
   report.citations = report.routes.flatMap(route => route.matches.map(m => ({ title: m.title, url: m.url, source: m.source })));
   report.citations.push({ title: "Evidence", url: "https://evidence.example/doc", source: "radar" });
   // give one locked match a track-record coverage source so sourcesConsulted would leak it
-  report.routes[2]!.matches[0]!.trackRecord = { ...trackRecord, coverage: { ...trackRecord.coverage, citations: [{ source: "locked-track-source", url: "https://example.com/venture-0" }] } };
+  report.routes[2]!.matches[0]!.trackRecord = { ...trackRecord, coverage: { ...trackRecord.coverage, citations: [{ source: "locked-track-source", url: "https://example.com/venture-0", asOf: "2026-01-01" }] } };
   report.coverage.sourcesConsulted = ["grants.gov", "locked-track-source"];
 
   const gated = visibleReport(report, "Free");
