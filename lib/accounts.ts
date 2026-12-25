@@ -146,7 +146,7 @@ async function initAuth(config:NonNullable<ReturnType<typeof authConfig>>){
     "/oauth2/authorize":{window:600,max:10},
    },
   },
-  disabledPaths:["/token"],
+  disabledPaths:["/token","/sign-in/magic-link"],
   user:{modelName:"auth_user",additionalFields:{registrationKey:{type:"string",required:false,input:false,returned:false}}},
   session:{modelName:"auth_session"},
   account:{modelName:"auth_account"},
