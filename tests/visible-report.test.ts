@@ -64,3 +64,26 @@ test("Free plan truncates matches round-robin, counts locked, and recomputes tot
   for (const id of ["venture-0", "accelerators-1", "grants-1", "venture-2"])
     assert.ok(!serialized.includes(id), `locked match ${id} leaked into routes`);
 });
+
+test("Free plan strips citations and track-record sources belonging to locked matches", t => {
+  const oldLimit = process.env.FREE_VISIBLE_OPPORTUNITIES;
+  process.env.FREE_VISIBLE_OPPORTUNITIES = "2";
+  t.after(() => { if (oldLimit === undefined) delete process.env.FREE_VISIBLE_OPPORTUNITIES; else process.env.FREE_VISIBLE_OPPORTUNITIES = oldLimit; });
+
+  const report = fullReport();
+  // citations for every match (including locked ones) plus one evidence citation
+  report.citations = report.routes.flatMap(route => route.matches.map(m => ({ title: m.title, url: m.url, source: m.source })));
+  report.citations.push({ title: "Evidence", url: "https://evidence.example/doc", source: "radar" });
+  // give one locked match a track-record coverage source so sourcesConsulted would leak it
+  report.routes[2]!.matches[0]!.trackRecord = { ...trackRecord, coverage: { ...trackRecord.coverage, citations: [{ source: "locked-track-source", url: "https://example.com/venture-0" }] } };
+  report.coverage.sourcesConsulted = ["grants.gov", "locked-track-source"];
+
+  const gated = visibleReport(report, "Free");
+  const gatedUrls = gated.citations.map(c => c.url);
+  assert.ok(gatedUrls.includes("https://example.com/accelerators-0"), "visible match citation dropped");
+  assert.ok(gatedUrls.includes("https://evidence.example/doc"), "evidence citation dropped");
+  for (const id of ["venture-0", "accelerators-1", "grants-1", "venture-2"])
+    assert.ok(!gatedUrls.includes(`https://example.com/${id}`), `locked match ${id} citation leaked`);
+  assert.ok(!gated.coverage.sourcesConsulted.includes("locked-track-source"), "locked track-record source leaked");
+  assert.ok(gated.coverage.sourcesConsulted.includes("grants.gov"), "static source dropped");
+});
