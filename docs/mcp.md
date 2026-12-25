@@ -103,6 +103,7 @@ Protocol notes for client authors:
 - The server returns `application/json`, never `text/event-stream` (`mcp-server/server.mjs:23-26`, `mcp-server/README.md:240-242`).
 - A foreign `Origin` header returns `403`. Requests without `Origin` pass. Browser origins pass only when they match `MCP_RESOURCE_URL`, `MCP_ALLOWED_ORIGINS`, or a local host origin. Matching the request `Host` is not enough.
 - A `401` challenge includes `resource_metadata` and `scope="mcp:tools"`, so clients know which scope to request.
+- When exchanging the authorization code for a token, send the RFC 8707 `resource` parameter set to the MCP resource (e.g. `resource=https://startfund.ironvale.llc/mcp`). With it you receive the ES256 JWT the MCP accepts; without it the token endpoint returns an opaque token that `/mcp` rejects with 401. Clients like Claude and Cursor send `resource` automatically.
 
 Start it locally with:
 
