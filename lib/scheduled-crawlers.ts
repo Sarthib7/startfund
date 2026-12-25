@@ -176,7 +176,7 @@ const groupNames=["crawl","funders","discovery","briefs"] as const;
 type TimedGroup={name:string;ms:number}&({ok:true;value:unknown}|{ok:false;error:string});
 async function timedGroup(name:string,work:()=>Promise<unknown>,now:()=>number):Promise<TimedGroup>{
  const started=now();
- try{return {name,ok:true,ms:now()-started,value:await work()};}
+ try{const value=await work();return {name,ok:true,ms:now()-started,value};}
  catch(reason){return {name,ok:false,ms:now()-started,error:String(reason).slice(0,500)};}
 }
 export async function runFullPipeline(deps:PipelineDeps={}){
