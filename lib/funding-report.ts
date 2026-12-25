@@ -206,6 +206,12 @@ export async function fundingReport(
 
 const number = (value: number) => new Intl.NumberFormat("en", { maximumFractionDigits: 0 }).format(value);
 
+// Untrusted listing/suggestion text must not break out of Markdown link or
+// list syntax: escape bracket/backslash in link labels and collapse newlines
+// everywhere untrusted text is inlined (audit SSRF #4).
+const mdLabel = (value: string) => value.replace(/[\[\]\\]/g, "\\$&").replace(/[\r\n]+/g, " ");
+const mdText = (value: string) => value.replace(/[\r\n]+/g, " ");
+
 const amountLabel = (amount: ReportAmount) => {
   if (amount.low === null) return `${amount.currency} ${number(amount.high)} published high`;
   if (amount.low === amount.high) return `${amount.currency} ${number(amount.high)} published`;
@@ -233,11 +239,11 @@ export function renderReportMarkdown(report: FundingReport): string {
     if (!route.matches.length) lines.push("No shortlisted source for this route.", "");
     for (const match of route.matches) {
       const amount = match.amount ? amountLabel(match.amount) : "no published amount";
-      lines.push(`- [${match.title}](${match.url}): ${match.kind}, ${match.source}, score ${match.score}, ${amount}.`);
-      lines.push(`  - ${match.reason}`);
+      lines.push(`- [${mdLabel(match.title)}](${match.url}): ${match.kind}, ${match.source}, score ${match.score}, ${amount}.`);
+      lines.push(`  - ${mdText(match.reason)}`);
       const {coverage,capitalDeployed,awardCount,investmentCount,outcomes,recency,commitments}=match.trackRecord;
       const cites=(m:NonNullable<TrackRecord["recency"]>["citations"])=>
-        m.map(c=>`[${c.label?`${c.source} · ${c.label}`:c.source}](${c.url}) (as of ${c.asOf})`).join(", ");
+        m.map(c=>`[${c.label?`${mdLabel(c.source)} · ${mdLabel(c.label)}`:mdLabel(c.source)}](${c.url}) (as of ${c.asOf})`).join(", ");
       const {score,band}=match.trackRecord;
       lines.push(score==null||!band?"  - Track record: insufficient evidence; no score.":
         `  - Deployment evidence score: ${score}/100; evidence band ${Math.round(band.low)}–${Math.round(band.high)}. Not a fit or success score.`);
@@ -269,7 +275,7 @@ export function renderReportMarkdown(report: FundingReport): string {
     "",
     "## Coverage",
     "",
-    `Sources consulted: ${report.coverage.sourcesConsulted.join(", ")}.`,
+    `Sources consulted: ${report.coverage.sourcesConsulted.map(mdText).join(", ")}.`,
     `Data stale: ${report.coverage.stale ? "yes" : "no"}.`,
     ...(report.coverage.warnings.length
       ? ["Warnings:", ...report.coverage.warnings.map((warning) => `- ${warning}`)]
@@ -280,7 +286,7 @@ export function renderReportMarkdown(report: FundingReport): string {
     ...(report.citations.length
       ? report.citations.map(
           (citation) =>
-            `- [${citation.title}](${citation.url}): ${citation.source}${
+            `- [${mdLabel(citation.title)}](${citation.url}): ${mdText(citation.source)}${
               citation.observedAt ? `, observed ${citation.observedAt}` : ""
             }`,
         )
