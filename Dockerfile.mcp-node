@@ -1,0 +1,11 @@
+# startfund MCP Node gateway (mcp-server/). Long-running Streamable-HTTP server.
+# Railway builds this via the mcp service's dockerfilePath; Railpack alone
+# misdetects the repo-root Cargo workspace and finds no start command.
+FROM node:24-slim
+WORKDIR /app
+ENV NODE_ENV=production
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+COPY . .
+EXPOSE 8080
+CMD ["node", "mcp-server/server.mjs"]
