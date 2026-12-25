@@ -12,7 +12,6 @@ export const metadata = { title: "Authorization decision - Startfund", robots: {
 export default async function ConsentDone() {
   const store = await cookies();
   const raw = store.get("consent_handoff")?.value;
-  store.set("consent_handoff", "", { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/consent", maxAge: 0 });
   let url: string | null = null;
   let accept = false;
   if (raw) {
@@ -29,7 +28,7 @@ export default async function ConsentDone() {
       ? "The app is now connected to your Startfund account. You can close this tab."
       : "No access was granted. You can close this tab.";
   return <div className="auth-shell">
-    {url && <meta httpEquiv="refresh" content={`2; url=${url}`} />}
+    {url && <meta httpEquiv="refresh" content={`3; url=${url}`} />}
     <header className="auth-nav"><Link href="/" className="brand"><BrandMark size={30} /> Startfund</Link></header>
     <main className="auth-main">
       <section className="auth-card" style={{ maxWidth: 460, margin: "0 auto", textAlign: "center" }}>
