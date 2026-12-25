@@ -22,7 +22,7 @@ const maxBlocks=32, maxBlockChars=262144, maxDescription=500, maxTitle=300, maxW
 const kinds=new Map<string,StructuredCandidate["kind"]>([
  ["grant","Grant"],["monetarygrant","Grant"],["educationaloccupationalprogram","Accelerator"],
 ]);
-const plain=(value:string)=>decodeHTML(value.replace(/<[^>]*>/g," ")).replace(/\s+/g," ").trim();
+const plain=(value:string)=>decodeHTML(value).replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
 const current=(date:string,at:string)=>{const age=Date.parse(at)-Date.parse(date);return age>=0&&age<=90*86400000;};
 const isNode=(value:unknown):value is Node=>typeof value==="object"&&value!==null&&!Array.isArray(value);
 

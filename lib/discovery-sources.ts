@@ -12,7 +12,7 @@ export function discoverySource(descriptor:SourceDescriptor):DiscoverySource{
 export const discoverySources:readonly DiscoverySource[]=sourceRegistry.map(discoverySource);
 
 type Link={url:string;date?:string};
-const plain=(value:string)=>decodeHTML(value.replace(/<[^>]*>/g," ")).replace(/\s+/g," ").trim();
+const plain=(value:string)=>decodeHTML(value).replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
 const current=(date:string,at:string)=>{const age=Date.parse(at)-Date.parse(date);return age>=0&&age<=90*86400000;};
 const excluded=/\b(?:cohorts?|class of|demo day|webinars?|fellowships?|procurement|tenders?|past winners|award winners|startup weekend)\b/i;
 const closedNotice=/\b(?:applications? (?:are |is )?closed|no longer accepting applications|not accepting applications)\b/i;

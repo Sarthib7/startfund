@@ -38,7 +38,7 @@ function usDeadline(value:string|null,today:string){
   return value&&value<=horizon?value:null;
 }
 export function cleanText(value:string|null|undefined, limit:number) {
-  const text=value && decodeHTML(value.replace(/<[^>]*>/g," ")).replace(/\s+/g," ").trim();
+  const text=value && decodeHTML(value).replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
   return !text ? null : text.length<=limit ? text : text.slice(0,limit+1).replace(/\s+\S*$/,"")+"…";
 }
 const nihCalendar="https://grants.nih.gov/grants-process/submit/submission-policies/standard-due-dates";
@@ -107,7 +107,9 @@ export function parseEu(raw:unknown,fetchedAt:string):Opportunity[] {
     const eic=identifier?.match(/^HORIZON-EIC-(20\d{2})-ACCELERATOR-/)?.[1];
     const title=competitive ? r.metadata.callTitle?.[0] ?? r.metadata.title[0] :
       eic ? `EIC Accelerator ${eic} — ${r.metadata.title[0]}` : r.metadata.title[0];
-    return [{id:`eu-${competitive?"competitive-":""}${key}`,title,kind:"Grant",region:"EU",source:"EU Funding & Tenders",url:listing,deadline,status,opensAt,programme,
+    const safeTitle=cleanText(title,300);
+    if(!safeTitle) return [];
+    return [{id:`eu-${competitive?"competitive-":""}${key}`,title:safeTitle,kind:"Grant",region:"EU",source:"EU Funding & Tenders",url:listing,deadline,status,opensAt,programme,
       description:cleanText((r.metadata.description ?? r.metadata.descriptionByte ?? []).join(" "),4500)??undefined,amount:null,currency:"EUR",eligibility:null,fetchedAt}];
   });
 }
@@ -116,7 +118,8 @@ export function parseHn(raw:unknown,fetchedAt:string):Opportunity[] {
   return z.object({hits:z.array(z.unknown())}).parse(raw).hits.flatMap(x => {
     const {data:r}=hnRow.safeParse(x);
     const postedAt=r?.created_at_i && r.created_at_i<=Date.parse(fetchedAt)/1000 ? new Date(r.created_at_i*1000).toISOString() : undefined;
-    return r ? [{id:`hn-${r.objectID}`, title:r.title,kind:"Market signal",region:"Global",source:"Hacker News",url:r.url && safeUrl(r.url) || `https://news.ycombinator.com/item?id=${r.objectID}`,deadline:null,amount:null,currency:"USD",eligibility:null,fetchedAt,postedAt,signal:true}] : [];
+    const title=cleanText(r?.title,200);
+    return r&&title ? [{id:`hn-${r.objectID}`, title,kind:"Market signal",region:"Global",source:"Hacker News",url:r.url && safeUrl(r.url) || `https://news.ycombinator.com/item?id=${r.objectID}`,deadline:null,amount:null,currency:"USD",eligibility:null,fetchedAt,postedAt,signal:true}] : [];
   });
 }
 export async function searchUs(at:string, read:Reader, keyword?:string) {
