@@ -382,7 +382,7 @@ impl AuthGate {
             return Err("Wrong token audience".to_owned());
         }
         if let Some(scope) = payload.get("scope") {
-            let granted = scope
+            let mut granted = scope
                 .as_str()
                 .ok_or_else(|| "Invalid token scope".to_owned())?
                 .split([' ', ','])
