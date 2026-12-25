@@ -81,6 +81,7 @@ User request: act as senior security expert / red team, attack the repo, then cr
 
 - *Vercel* = app + both crons + model features + Turso connection. *Railway* (`startfund-mcp`, production env) = **MCP servers only**: `mcp` (Node gateway), `mcp-rust`, `crawler` (Rust) — all Online. ‡Correction to older records that said the Rust crawler was undeployed: it runs on Railway (also recorded in `ARCHITECTURE.md`).
 - *Gateway upstream:* `MCP_UPSTREAM_URL` absent from Vercel prod → `app/mcp/route.ts` defaults to the **Node** upstream (`mcp-production-e2dfd411`; the red-team docs' `e2efd411` spelling is a typo that 404s). *Rust MCP cutover still pending*; runbook `docs/mcp-cutover-runbook.md`, smoke gate hardened by #112 (`--require-all` strict mode).
+- *Railway redeployed 2026-12-25:* `mcp` (Node gateway) and `mcp-rust` were redeployed (owner-authorized `railway up`) to activate the mjs/Rust security fixes from #167 (scope enforcement, JWKS eviction) and #169 (per-session visitor cookie). Both services healthy post-deploy (`/.well-known/oauth-protected-resource` 200, `/mcp` 405-on-GET). Live behavioral proof of the scope/cookie gates is not externally observable; they are proven by unit tests (`tests/mcp-auth.test.ts`, `tests/mcp-visitor-cookie.test.ts`, Rust `upstream::tests`).
 
 ## Blocked / parked (all need owner input)
 
