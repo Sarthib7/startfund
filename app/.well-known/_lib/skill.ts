@@ -76,12 +76,12 @@ The same session authorizes the MCP consent screen. After sign-in, the login pag
 | \`recommend\` | You have a confirmed profile and need a ranked shortlist with a funding check. |
 | \`builder_bundle\` | You need free tiers, startup credits, and builder perks. |
 | \`funding_report\` | You need the cited report with amounts, ranges, totals, and sources. |
-| \`get_funding_updates\` | You need the Pro update journal after a cursor. |
+| \`get_funding_updates\` | You need the funding update journal (new listings, deadline changes) after a cursor. Metered by plan; call \`get_account_state\` for your current limits. |
 | \`get_account_state\` | You need the signed-in account plan, analysis balance, and limits. |
-| \`draft_outreach\` | You have a ranked listing id and need an outreach draft for it. |
+| \`draft_outreach\` | You have a listing id (from \`recommend\` or \`search_funding\`) and need an outreach draft for it. |
 | \`share_report\` | You need a public read-only snapshot URL. Retry promptly with the same profile and credentials or visitor cookie. For a distinct snapshot, a later retry, or recovery without a visitor cookie, pass an optional UUID v4 requestId on creation and reuse it on retry. |
 | \`suggest_opportunity\` | You found an official funding page the catalog lacks. |
-| \`submit_feedback\` | You have user-consented feedback, a listing dispute, or a bug ticket to report; pass userConsent:true only after the user agrees. |
+| \`submit_feedback\` | You have user-consented feedback, a listing dispute, or a bug ticket to report; pass userConsent:true only after the user agrees. Metered 5/day Free, 20/day Pro. |
 | \`update_delivery_preferences\` | You manage digest and alert settings for a Premium account. |
 
 For a funding question, use this order:
