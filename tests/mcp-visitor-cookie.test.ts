@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { once } from "node:events";
+import { once, type EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import { createInterface, type Interface } from "node:readline";
@@ -14,7 +14,7 @@ type TestServer={port:number,child:ChildProcessWithoutNullStreams,stdout:Interfa
 type UpstreamHit={q:string|null,cookie:string|null,issued:string|null};
 type TestUpstream={url:string,hits:UpstreamHit[],close:()=>Promise<void>};
 
-const listenPort=async(server:{listen:(port:number,host:string)=>unknown,address:()=>unknown})=>{
+const listenPort=async(server:{listen:(port:number,host:string)=>unknown,address:()=>{port:number}|string|null}&EventEmitter)=>{
  server.listen(0,"127.0.0.1");
  await once(server,"listening");
  const address=server.address();
