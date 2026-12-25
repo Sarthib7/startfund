@@ -43,7 +43,8 @@ test("generateOutreach drafts from the model transport, memoizes, and falls back
  assert.deepEqual({why:first.why,subject:first.subject,body:first.body},draft);
  assert.equal(first.mode,"AI draft");
  assert.equal(calls.length,1);
- const sent=JSON.parse(calls[0].prompt) as {profile:Record<string,unknown>;opportunity:Match};
+ assert.ok(calls[0].prompt.startsWith("<untrusted_data>\n")&&calls[0].prompt.endsWith("\n</untrusted_data>"),"prompt must wrap untrusted data in delimiters");
+ const sent=JSON.parse(calls[0].prompt.replace(/^<untrusted_data>\n/,"").replace(/\n<\/untrusted_data>$/,"")) as {profile:Record<string,unknown>;opportunity:Match};
  assert.equal(sent.opportunity.id,"draft-ok");
  assert.equal(sent.profile.name,demo.name);
  assert.equal(sent.profile.email,undefined,"the profile email never reaches the model");

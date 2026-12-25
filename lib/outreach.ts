@@ -24,7 +24,7 @@ export async function generateOutreach(p:Profile,m:Match,clientId:string|null,ge
  active++;runs++;
  try{
   const signal=AbortSignal.timeout(25000);
-  const data=schema.safeParse(await generate({schema,system,prompt:JSON.stringify({profile,opportunity:m}),signal}));
+  const data=schema.safeParse(await generate({schema,system,prompt:`<untrusted_data>\n${JSON.stringify({profile,opportunity:m}).replaceAll("</untrusted_data>","<\\/untrusted_data>")}\n</untrusted_data>`,signal}));
   if(!data.success) return {...template(p,m),mode:"Template · agent unavailable"};
   const draft={...data.data,mode:"AI draft"};
   if(memo.size>=100) memo.delete(memo.keys().next().value!);
