@@ -381,6 +381,16 @@ impl AuthGate {
         if !audiences.contains(&expected_audience) {
             return Err("Wrong token audience".to_owned());
         }
+        if let Some(scope) = payload.get("scope") {
+            let granted = scope
+                .as_str()
+                .ok_or_else(|| "Invalid token scope".to_owned())?
+                .split([' ', ','])
+                .filter(|item| !item.is_empty());
+            if !self.scopes.is_empty() && !granted.any(|item| self.scopes.iter().any(|required| required == item)) {
+                return Err("Missing required scope".to_owned());
+            }
+        }
         Ok(payload)
     }
 
@@ -399,7 +409,7 @@ impl AuthGate {
                 return Ok(entry.jwk.clone());
             }
             self.refresh_keys_locked(&mut state).await?;
-            if let Some(entry) = state.keys.get(kid) {
+            if let Some(entry) = state.keys.get(kid).filter(|entry| entry.expires > (self.clock)()) {
                 return Ok(entry.jwk.clone());
             }
             return Err("Unknown signing key".to_owned());
@@ -454,15 +464,18 @@ impl AuthGate {
         let jwks_uri = self.discovery_locked(state).await?;
         let document = self.fetch_json(&jwks_uri, "JWKS").await?;
         let expires = (self.clock)() + KEY_TTL_MS;
+        let mut next = std::mem::take(&mut state.keys);
+        next.clear();
         if let Some(keys) = document.get("keys").and_then(Value::as_array) {
             for value in keys {
                 if let Ok(jwk) = serde_json::from_value::<Jwk>(value.clone())
                     && let Some(kid) = jwk.common.key_id.clone().filter(|kid| !kid.is_empty())
                 {
-                    state.keys.insert(kid, KeyEntry { jwk, expires });
+                    next.insert(kid, KeyEntry { jwk, expires });
                 }
             }
         }
+        state.keys = next;
         state.loaded_at = (self.clock)();
         Ok(())
     }
