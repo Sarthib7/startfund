@@ -165,3 +165,28 @@ test("no gate result or console line contains the token or the shared secret",as
  assert.equal(output.includes(signature),false,"no log line may contain the signature");
  assert.equal(output.includes(secret),false,"no log line may contain the shared secret");
 });
+
+test("oauth mode enforces the mcp:tools scope (audit auth #5)",async()=>{
+ const gate=createAuthGate({OAUTH_ISSUER:ISSUER,MCP_RESOURCE_URL:RESOURCE},{fetchImpl:fakeFetch([jwk]),now:()=>NOW});
+ assert.equal((await gate.authorize(req({authorization:`Bearer ${signToken(claims({scope:"openid"}))}`}))).ok,false,"a token without the MCP scope must be rejected");
+ assert.equal((await gate.authorize(req({authorization:`Bearer ${signToken(claims({scope:"mcp:tools"}))}`}))).ok,true);
+ assert.equal((await gate.authorize(req({authorization:`Bearer ${signToken(claims())}`}))).ok,true,"scope-less tokens remain accepted");
+});
+
+test("retired signing keys are evicted on JWKS refresh (audit auth #3)",async()=>{
+ let keys=[jwk];
+ let clock=NOW;
+ const mutable=async(url:unknown)=>{
+  const href=String(url);
+  if(href===`${ISSUER}/.well-known/openid-configuration`)return json({issuer:ISSUER,jwks_uri:`${ISSUER}/oauth2/jwks`});
+  if(href===`${ISSUER}/oauth2/jwks`)return json({keys});
+  throw new Error(`unexpected fetch ${href}`);
+ };
+ const gate=createAuthGate({OAUTH_ISSUER:ISSUER,MCP_RESOURCE_URL:RESOURCE},{fetchImpl:mutable,now:()=>clock});
+ const before=await gate.authorize(req({authorization:`Bearer ${signToken(claims())}`}));
+ assert.equal(before.ok,true);
+ keys=[otherJwk];
+ clock=NOW+11*60*1000;
+ const after=await gate.authorize(req({authorization:`Bearer ${signToken(claims({exp:Math.floor(clock/1000)+300}))}`}));
+ assert.equal(after.ok,false,"a token signed by a retired key must be rejected after refresh");
+});

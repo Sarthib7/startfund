@@ -107,9 +107,11 @@ export function createAuthGate(env=process.env,options={}){
     if(!response.ok)throw new Error(`JWKS HTTP ${response.status}`);
     const document=await response.json();
     const expires=now()+KEY_TTL_MS;
+    const next=new Map();
     for(const jwk of Array.isArray(document?.keys)?document.keys:[]){
-     if(jwk&&typeof jwk==="object"&&typeof jwk.kid==="string"&&jwk.kid)state.keys.set(jwk.kid,{jwk,expires});
+     if(jwk&&typeof jwk==="object"&&typeof jwk.kid==="string"&&jwk.kid)next.set(jwk.kid,{jwk,expires});
     }
+    state.keys=next;
     state.loadedAt=now();
     return state.keys;
    }finally{state.pending=null;}
@@ -133,7 +135,7 @@ export function createAuthGate(env=process.env,options={}){
   if(cached&&cached.expires>now())return cached.jwk;
   await refreshKeys();
   const refetched=state.keys.get(kid);
-  if(refetched)return refetched.jwk;
+  if(refetched&&refetched.expires>now())return refetched.jwk;
   throw new Error("Unknown signing key");
  };
  const verifyJwt=async(token,expectedAudience)=>{
@@ -165,6 +167,10 @@ export function createAuthGate(env=process.env,options={}){
   }
   const audiences=Array.isArray(payload.aud)?payload.aud:typeof payload.aud==="string"?[payload.aud]:[];
   if(!audiences.includes(expectedAudience))throw new Error("Wrong token audience");
+  if(payload.scope!==undefined){
+   if(typeof payload.scope!=="string")throw new Error("Invalid token scope");
+   if(!payload.scope.split(/[\s,]+/).filter(Boolean).includes(DEFAULT_SCOPE))throw new Error("Missing required scope");
+  }
   return payload;
  };
  const allow=(payload,token,caller)=>{

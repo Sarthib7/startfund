@@ -119,10 +119,12 @@ export function createMcpTokenVerifier(options: McpTokenVerifierOptions = {}) {
       try {
         const document = await readJwksDocument(auth, issuer, fetchImpl);
         const expires = now() + keyTtlMs;
+        const next = new Map<string, { jwk: Jwk; expires: number }>();
         for (const jwk of document.keys) {
           if (jwk && typeof jwk === "object" && typeof jwk.kid === "string" && jwk.kid)
-            entry.keys.set(jwk.kid, { jwk, expires });
+            next.set(jwk.kid, { jwk, expires });
         }
+        entry.keys = next;
         entry.loadedAt = now();
       } finally {
         entry.pending = null;
@@ -148,7 +150,8 @@ export function createMcpTokenVerifier(options: McpTokenVerifierOptions = {}) {
     const cached = entry.keys.get(kid);
     if (cached && cached.expires > now()) return cached.jwk;
     await refresh(entry, issuer, auth);
-    return entry.keys.get(kid)?.jwk ?? null;
+    const refreshed = entry.keys.get(kid);
+    return refreshed && refreshed.expires > now() ? refreshed.jwk : null;
   };
   const resolveAuth = async () => {
     const source = options.auth;
