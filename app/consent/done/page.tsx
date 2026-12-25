@@ -31,7 +31,7 @@ export default async function ConsentDone() {
     {url && <meta httpEquiv="refresh" content={`3; url=${url}`} />}
     <header className="auth-nav"><Link href="/" className="brand"><BrandMark size={30} /> Startfund</Link></header>
     <main className="auth-main">
-      <section className="auth-card" style={{ maxWidth: 460, margin: "0 auto", textAlign: "center" }}>
+      <section className="auth-card" style={{ gridColumn: "1 / -1", justifySelf: "center", width: "100%", maxWidth: 460, margin: "0 auto", textAlign: "center" }}>
         <div className="auth-card-head">
           <p className="eyebrow"><span className="live" /> AUTHORIZE</p>
           <h2>{heading}</h2>
