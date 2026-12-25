@@ -33,11 +33,17 @@ export function visibleReport(report:FundingReport,plan:Plan):FundingReport{
   else locked++;
  }
  for(const route of routes)route.ranges=publishedRanges(route.matches);
+ const visibleUrls=new Set(routes.flatMap(route=>route.matches.map(match=>match.url)));
+ const lockedUrls=new Set(report.routes.flatMap(route=>route.matches.map(match=>match.url)).filter(url=>!visibleUrls.has(url)));
+ const citations=report.citations.filter(citation=>!lockedUrls.has(citation.url));
+ const allTrackSources=new Set(report.routes.flatMap(route=>route.matches.flatMap(match=>match.trackRecord.coverage.citations?.map(row=>row.source)??[])));
+ const staticSources=report.coverage.sourcesConsulted.filter(source=>!allTrackSources.has(source));
+ const sourcesConsulted=[...new Set([...staticSources,...routes.flatMap(route=>route.matches.flatMap(match=>match.trackRecord.coverage.citations?.map(row=>row.source)??[]))])];
  const publishedHighByCurrency:Record<string,number>={};
  for(const route of routes)for(const match of route.matches){
   if(!match.amount)continue;
   publishedHighByCurrency[match.amount.currency]=Math.max(publishedHighByCurrency[match.amount.currency]??0,match.amount.high);
  }
  const matched=routes.reduce((total,route)=>total+route.matches.length,0);
- return {...report,routes,totals:{...report.totals,publishedHighByCurrency,matched,locked}};
+ return {...report,routes,citations,coverage:{...report.coverage,sourcesConsulted},totals:{...report.totals,publishedHighByCurrency,matched,locked}};
 }
