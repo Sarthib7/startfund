@@ -83,6 +83,8 @@ The same session authorizes the MCP consent screen. After sign-in, the login pag
 | \`suggest_opportunity\` | You found an official funding page the catalog lacks. |
 | \`submit_feedback\` | You have user-consented feedback, a listing dispute, or a bug ticket to report; pass userConsent:true only after the user agrees. Metered 5/day Free, 20/day Pro. |
 | \`update_delivery_preferences\` | You manage digest and alert settings for a Premium account. |
+| \`create_checkout\` | You need a Stripe-hosted checkout URL for the signed-in account; a human completes payment. |
+| \`get_billing_status\` | You need the account billing detail: plan, subscription status, prices, and whether payments are enabled. Read-only. |
 
 For a funding question, use this order:
 
