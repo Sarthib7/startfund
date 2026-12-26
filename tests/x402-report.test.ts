@@ -462,6 +462,33 @@ test("the proxy allowlists the exact payment path while /api/report stays gated"
   assert.equal(gated.status, 401);
 });
 
+// Security review follow-up: an unconsumed valid signature must not buy
+// unbounded JSON parsing on a 400-shaped request; the body is size-capped.
+test("an oversized body is refused with 413 and never settles", async () => {
+  resetFacilitator();
+  process.env.X402_PAY_TO_EVM = PAY_TO_EVM;
+  const signature = signatureFor(await acceptedRequirements());
+  const before = counters();
+  const response = await post({
+    rawBody: JSON.stringify({ pad: "x".repeat(120000) }),
+    headers: { "PAYMENT-SIGNATURE": signature },
+  });
+  assert.equal(response.status, 413);
+  assert.equal(counters().settle, before.settle, "a 413 handler never settles");
+});
+
+// Security review NIT: a misconfigured price fails inert, not absurd.
+test("an out-of-range X402_REPORT_PRICE leaves the route inert", async () => {
+  process.env.X402_PAY_TO_EVM = PAY_TO_EVM;
+  process.env.X402_REPORT_PRICE = "$99999999999999";
+  try {
+    const response = await post();
+    assert.equal(response.status, 404);
+  } finally {
+    delete process.env.X402_REPORT_PRICE;
+  }
+});
+
 test.after(() => {
   facilitator.close();
 });

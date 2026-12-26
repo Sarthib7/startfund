@@ -20,7 +20,7 @@ export type X402Config = {
 const evmAddress = /^0x[0-9a-fA-F]{40}$/;
 // Base58 shape used by the @x402/svm package itself (SVM_ADDRESS_REGEX).
 const solAddress = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-const usdPrice = /^\$\d+(?:\.\d+)?$/;
+const usdPrice = /^\$\d{1,6}(?:\.\d{1,2})?$/; // sane magnitude: a misconfigured price fails inert, not absurd
 
 export function x402Config(): X402Config | null {
   const price = process.env.X402_REPORT_PRICE?.trim() || "$2";
