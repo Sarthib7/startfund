@@ -1,14 +1,14 @@
 # Startfund MCP: client and auth guide
 
-Startfund exposes twelve public MCP tools and three operator-only tools over two transports. The stdio bridge runs in a local checkout. The remote HTTP server runs in a Railway container behind the app gateway. The public entrypoint is the app domain, and it is protected by OAuth.
+Startfund exposes fourteen public MCP tools and three operator-only tools over two transports. The stdio bridge runs in a local checkout. The remote HTTP server runs in a Railway container behind the app gateway. The public entrypoint is the app domain, and it is protected by OAuth.
 
-Written against `origin/main` at `bef4245` on 2026-12-02. Every repo claim cites `path:line`. Line references were re-checked against that commit on 2026-12-02. Behavior marked VERIFIED was recorded in this checkout on 2026-12-02; the MCP protocol, auth, and OAuth test subset was re-run for this correction (25 pass, 0 fail). Deployment facts are marked REPORTED or UNVERIFIED.
+Written against `origin/main` at `bef4245` on 2026-12-02. Every repo claim cites `path:line`. Line references were re-checked against that commit on 2026-12-02. Behavior marked VERIFIED was recorded in this checkout on 2026-12-02; the MCP protocol, auth, and OAuth test subset was re-run for this correction (25 pass, 0 fail). Deployment facts are marked REPORTED or UNVERIFIED. The two billing tools, `create_checkout` and `get_billing_status`, were documented on 2026-12-26 against the frozen contract; their implementation lands in the agent-payments branches after `0fbc06e`, so claims about them cite paths without line numbers and are marked CONTRACT until the code merges.
 
 The remote endpoint is published at the app domain: `https://startfund.ironvale.llc/mcp`. The app serves that path as a gateway and forwards each request to the Railway container. OAuth protects it, and the discovery files name the same public endpoint (`app/.well-known/_lib/discovery.ts:8`). See [OAuth status](#oauth-status) and [The public gateway](#the-public-gateway).
 
 ## Tools
 
-The server advertises twelve public tools (`scripts/mcp-protocol.mjs:62-73`, confirmed by `tests/mcp-protocol.test.ts:63-67`). The first seven are read tools; `draft_outreach`, `share_report`, `suggest_opportunity`, `submit_feedback`, and `update_delivery_preferences` are write tools added after the `bef4245` revision of this guide.
+The server advertises fourteen public tools (`scripts/mcp-protocol.mjs`, `publicSpecs`; the line citations in this guide predate the two billing tools added on 2026-12-26). The first seven are read tools; `draft_outreach`, `share_report`, `suggest_opportunity`, `submit_feedback`, and `update_delivery_preferences` are write tools added after the `bef4245` revision of this guide. `get_billing_status` is a read tool; `create_checkout` is a write tool that creates a Stripe-hosted checkout session and charges nothing itself (see [Billing tools](#billing-tools)).
 
 | Tool | Use it for | Upstream call |
 | --- | --- | --- |
@@ -24,12 +24,34 @@ The server advertises twelve public tools (`scripts/mcp-protocol.mjs:62-73`, con
 | `suggest_opportunity` | Submit an opportunity for operator review; pending means not yet listed. | `POST /api/suggestions` (`scripts/mcp-protocol.mjs:45-48`) |
 | `submit_feedback` | Submit user-consented product feedback, a listing dispute (`relatedUrl`), or a bug ticket (`severity`); relay the returned `ticketId` to the user. Free 5/day, Pro 20/day, burst 3/min. | `POST /api/feedback` |
 | `update_delivery_preferences` | Set newsletter and alert preferences for a Premium OAuth account. | `POST /api/digest` with `action: "preferences"` (`scripts/mcp-protocol.mjs:45-48`) |
+| `create_checkout` | Create a Stripe-hosted checkout URL for the signed-in account, for plan `Pro` (default) or `Premium`. Charges nothing itself; a human completes payment in the browser. Requires the account's OAuth access token; operator API keys are not account identities. Metered as a checkout attempt, burst 3/min. | `POST /api/account/checkout` (`app/api/account/checkout/route.ts`, `lib/billing.ts`) |
+| `get_billing_status` | Read the account's billing detail: plan, subscription status and tier, customer and Pro-key flags, prices, and whether payments are enabled. Read-only, no secrets and no Stripe IDs. Same account-identity requirement as `create_checkout`. | `GET /api/account/billing` (`app/api/account/billing/route.ts`, `lib/account-state.ts` `billingStatus`) |
 
 For the question "what funding fits this project", call `recommend` with a confirmed profile. It ranks opportunities and returns a project funding check (`scripts/mcp-protocol.mjs:15`). If you need the cited report with published amounts, per-currency ranges, totals, and sources, call `funding_report` next (`scripts/mcp-protocol.mjs:10`). If you only have a company URL, call `analyze_company` first. `get_funding_updates` is metered by plan (Free: 10/day, Pro: 500/day); the shared-key adapter path needs a Pro agency key (`scripts/mcp-protocol.mjs:4`). To act on a match, call `draft_outreach` with the same profile and the listing id, or publish a snapshot with `share_report`. `update_delivery_preferences` writes only for a Premium account reached through an OAuth access token; API keys and billing keys have no account identity and receive a 403 (`app/api/digest/route.ts:43-49`).
 
 The tool schemas are the `inputSchema` values returned by `tools/list` (`scripts/mcp-protocol.mjs:62-73`). A successful tool call puts the upstream JSON in `result.content[0].text` as a string (`scripts/mcp-protocol.mjs:146`). A failed tool call returns HTTP 200 with `result.isError: true` and the error text in `result.content[0].text` (`scripts/mcp-protocol.mjs:147`).
 
-The server has fifteen tools in total: the twelve public ones above, and three that only an operator can use. The remote HTTP server returns only the tools the authenticated caller may use. Public remote callers receive twelve tools. Admin remote callers receive all fifteen. The local stdio bridge lists all fifteen because it is a single-user local process; the upstream admin routes still enforce the operator credential.
+### Billing tools
+
+CONTRACT, documented 2026-12-26; the code lands in the agent-payments branches. `create_checkout` and `get_billing_status` both require a verified account identity: the account's own OAuth access token. Operator API keys (service or agency keys) and visitor cookies are not account identities and are rejected. The error shapes echo `lib/account-state.ts`.
+
+| Check | Rule |
+| --- | --- |
+| Anonymous caller | `401`. Sign in through the OAuth flow above and retry with the account's access token. |
+| Non-account credential (service key, agency key, visitor) | `403`. Operator API keys are not account identities. |
+| Payments not yet enabled | `create_checkout` answers `503` with a do-not-retry message. This is non-retryable: retrying cannot succeed until the operator side changes. |
+| Account already paid, or an open session belongs to another account | `create_checkout` answers `409`. |
+| Rate limit | `create_checkout` is metered as a checkout attempt with a burst of 3 per minute (`lib/usage.ts`, action `checkout`). |
+
+`create_checkout` input schema: `{type: "object", properties: {plan: {type: "string", enum: ["Pro", "Premium"]}}, additionalProperties: false}`. No field is required; `plan` defaults to `Pro`. A successful call returns `{url}`: the Stripe-hosted checkout URL. The call itself charges nothing and creates no subscription; a human must open the URL and complete payment in the browser.
+
+`get_billing_status` input schema: `{type: "object", properties: {}, additionalProperties: false}`. It is read-only and makes no Stripe API calls. It returns `{plan, subscription: {status, tier} | null, customer, issued, prices: {Pro: 9, Premium: 19}, premiumEnabled, enabled}`: the plan, the subscription status and tier or `null`, whether a customer record exists, whether a Pro API key was issued, the plan prices in USD, whether Premium purchase is open, and whether payments are enabled at all. The response contains no secrets and no Stripe customer or account IDs.
+
+The two tools overlap `get_account_state`'s billing block by design. `get_account_state` stays the account overview (plan, analysis balance, limits); `get_billing_status` is the billing detail.
+
+Stripe context: live keys are configured, and checkout session creation is blocked account-side until Stripe identity verification passes (`charges_enabled: false`). Until then `create_checkout` returns the `503` above. No code change is needed when verification clears.
+
+The server has seventeen tools in total: the fourteen public ones above, and three that only an operator can use. The remote HTTP server returns only the tools the authenticated caller may use. Public remote callers receive fourteen tools. Admin remote callers receive all seventeen. The local stdio bridge lists all seventeen because it is a single-user local process; the upstream admin routes still enforce the operator credential.
 
 | Operator-only tool | What it does | Upstream call |
 | --- | --- | --- |
@@ -336,7 +358,7 @@ npm run dev
 STARTFUND_URL=http://127.0.0.1:3100 node mcp-server/server.mjs
 ```
 
-Checks, all VERIFIED against the local adapter:
+Checks, all VERIFIED against the local adapter on 2026-12-02, before the billing tools landed; the current `/health` tools list also contains `create_checkout` and `get_billing_status` after `update_delivery_preferences`:
 
 ```sh
 curl -s http://127.0.0.1:8080/health
@@ -372,6 +394,7 @@ A request with no `x-mcp-token` returns the `401` shown in [401 challenge shape]
 | Tool result has `isError: true` after about 30 seconds | `scripts/mcp-protocol.mjs:47` | Upstream is slow or unreachable. The fetch has a 30 second timeout | Check `/health` for `upstream`, then request that origin from the adapter host. |
 | Connection refused, or no reply at all | `mcp-server/server.mjs:7`, `mcp-server/server.mjs:75-79` | Server is not running, the port is wrong, or the URL is stale | Start the adapter. Check `/health` on the expected port. Default is 8080. |
 | `405`, `415`, `413`, or `404` | `mcp-server/server.mjs:9`, `mcp-server/server.mjs:28-41`, `mcp-server/server.mjs:48-57` | Wrong method (`GET /mcp`), wrong `content-type`, body over 1 MiB, or wrong path | Use `POST /mcp` with `content-type: application/json`, a body under 1 MiB, and the exact `/mcp` path. |
+| Tool result has `isError: true` with a payments-disabled message from `create_checkout` | `app/api/account/checkout/route.ts`, `lib/billing.ts` | Stripe checkout is blocked account-side until identity verification passes | Do not retry. Report the message; it clears with no code change once Stripe verification completes. |
 
 ## What is not implemented
 
@@ -380,7 +403,7 @@ State plainly, because these gaps decide client compatibility:
 - No server-sent events and no streaming. Every `POST /mcp` answer is one JSON body (`mcp-server/server.mjs:23-26`, `mcp-server/server.mjs:71-73`). `GET /mcp` returns `405` with `Allow: POST` (`mcp-server/server.mjs:52`). VERIFIED locally.
 - JSON responses only. The server never sends `text/event-stream` (`mcp-server/README.md:240-242`).
 - No per-client rate limit or quota at the MCP layer. `mcp-server/server.mjs` and `mcp-server/auth.mjs` contain no rate-limit state. The MCP-layer limits are the 1 MiB body cap (`mcp-server/server.mjs:9`, `mcp-server/server.mjs:28-41`), the 10 second discovery and JWKS timeouts (`mcp-server/auth.mjs:83`, `mcp-server/auth.mjs:100`), and the 30 second upstream timeout (`scripts/mcp-protocol.mjs:47`). Upstream Startfund quotas still apply: Pro keys get 500 update requests per UTC day with an 8 per minute burst (`README.md:76`, `scripts/mcp-protocol.mjs:4`). Infrastructure in front of the deployment may add limits. That is outside this repo and UNVERIFIED.
-- No fine-grained public-tool authorization at the MCP layer. The remote server does separate public tools from operator tools, but any accepted non-admin credential can call every public tool. Plan gating happens upstream (Free 10/day, Pro 500/day), so an exhausted or unauthorized credential gets an `isError` result from `get_funding_updates`.
+- No fine-grained public-tool authorization at the MCP layer. The remote server does separate public tools from operator tools, but any accepted non-admin credential can call every public tool. Plan gating happens upstream (Free 10/day, Pro 500/day), so an exhausted or unauthorized credential gets an `isError` result from `get_funding_updates`. The billing tools tighten this upstream instead: `create_checkout` and `get_billing_status` answer a `403` error result for any non-account credential, including operator API keys.
 - No OAuth scope enforcement. `OAUTH_SCOPES` is advertised in metadata only. The gate does not check a `scope` claim (`mcp-server/auth.mjs:133-162`, `mcp-server/README.md:144-146`).
 - No agent-token rejection by `sub_profile`. The WorkOS guide recommends that check and the gate does not implement it (`mcp-server/README.md:147-149`).
 - No session state. Every `POST` is independent, and the server does not issue or read `Mcp-Session-Id`. There is no occurrence of that header in `mcp-server/` or `scripts/` (VERIFIED by search).
@@ -398,7 +421,7 @@ Production facts, kept separate from repo facts:
 
 - REPORTED: the remote MCP server runs on Railway in project `startfund-mcp`, service `mcp`. The project and service names are not recorded in the repo, so this was not re-checked.
 - The gateway default upstream is that Railway container (`app/mcp/route.ts:6`). That is the repo-level record of the host.
-- UNVERIFIED: the live commit, the current Railway environment variables, and the deployed tool count. The repo defines twelve public tools and three operator tools (`scripts/mcp-protocol.mjs:62-73`) and the variables the code reads (`mcp-server/server.mjs:6-12`); a deployment can set them differently.
+- UNVERIFIED: the live commit, the current Railway environment variables, and the deployed tool count. The repo defines fourteen public tools and three operator tools (`scripts/mcp-protocol.mjs`) and the variables the code reads (`mcp-server/server.mjs:6-12`); a deployment can set them differently.
 
 The deployed endpoint is `https://startfund.ironvale.llc/mcp`, published in `app/.well-known/_lib/discovery.ts:8` and in the discovery documents. The same URL is the fallback resource URL at `lib/mcp-oauth-options.ts:8`, and the gateway default upstream is the Railway container (`app/mcp/route.ts:6`). The Railway host still appears as a test fixture at `tests/oauth-as.test.ts:9`.
 
