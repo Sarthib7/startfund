@@ -17,7 +17,21 @@ const body = z.object({
 // buyer paid for this single response, so it gets Pro-level full visibility.
 // No sec-fetch-site/origin gate: the payment header is the gate.
 async function report(request: NextRequest) {
-  const input = body.safeParse(await request.json().catch(() => null));
+  // An unconsumed valid payment signature must not buy unbounded JSON parsing;
+  // the payment stays unconsumed at 413 exactly as it does at 400.
+  const MAX_BODY_BYTES = 65536;
+  if (Number(request.headers.get("content-length") ?? "0") > MAX_BODY_BYTES)
+    return NextResponse.json({ error: "Request body too large." }, { status: 413 });
+  const text = await request.text();
+  if (text.length > MAX_BODY_BYTES)
+    return NextResponse.json({ error: "Request body too large." }, { status: 413 });
+  let json: unknown = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = null;
+  }
+  const input = body.safeParse(json);
   if (!input.success)
     return NextResponse.json({ error: "Check the funding report profile." }, { status: 400 });
   const funded = visibleReport(await fundingReport(input.data), "Pro");
