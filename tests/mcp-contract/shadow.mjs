@@ -169,13 +169,13 @@ async function compareAdminPrecedence(leftBase, rightBase, testCase) {
   const rustAdminSummary = summarize(rustAdmin, "admin.rust");
   if (nodeUserSummary && rustUserSummary) {
     diffValues(stable(nodeUserSummary), stable(rustUserSummary), "$.user", differences);
-    if (nodeUserSummary.toolCount !== 11) {
+    if (nodeUserSummary.toolCount !== 14) {
       differences.push({ path: "$.user.toolCount", node: nodeUserSummary.toolCount, rust: rustUserSummary.toolCount });
     }
   }
   if (nodeAdminSummary && rustAdminSummary) {
     diffValues(stable(nodeAdminSummary), stable(rustAdminSummary), "$.admin", differences);
-    if (nodeAdminSummary.toolCount !== 14) {
+    if (nodeAdminSummary.toolCount !== 17) {
       differences.push({ path: "$.admin.toolCount", node: nodeAdminSummary.toolCount, rust: rustAdminSummary.toolCount });
     }
   }
