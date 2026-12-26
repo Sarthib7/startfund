@@ -1,15 +1,21 @@
 import {analysisBalance} from "./analysis-allowance";
-import {billingAccount,billingConfig} from "./billing-state";
+import {billingAccount,billingConfig,type StripeMode} from "./billing-state";
 import {db} from "./database";
-import {plans} from "./plans";
+import {paidPrices,plans,type Plan} from "./plans";
 import {usageIdentity} from "./usage";
 
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{"Cache-Control":"no-store"}});
 
-export async function accountState(request:Request){
+// Structural view of billingConfig()'s result; billing-state owns the value.
+type BillingConfigState={mode:StripeMode;prices:{Pro:string;Premium:string|undefined}}|null;
+type AccountBilling={accountId:string;config:BillingConfigState;
+ account:{customer:string;plan:Plan;issued:boolean}|null;plan:Plan;
+ subscription:{status:string;tier:string}|null};
+
+async function accountBilling(request:Request):Promise<{error:Response}|AccountBilling>{
  const identity=await usageIdentity(request);
- if(!identity||identity.actor.startsWith("visitor:"))return json({error:"Sign in to read account state."},401);
- if(!identity.accountId)return json({error:"This endpoint requires a signed-in account."},403);
+ if(!identity||identity.actor.startsWith("visitor:"))return {error:json({error:"Sign in to read account state."},401)};
+ if(!identity.accountId)return {error:json({error:"This endpoint requires a signed-in account."},403)};
  const config=billingConfig();
  const account=config?await billingAccount(config.mode,identity.accountId):null;
  const plan=account?.plan??"Free";
@@ -20,16 +26,37 @@ export async function accountState(request:Request){
    ORDER BY (tier=? AND status IN ('active','trialing')) DESC,event_created DESC,id DESC LIMIT 1`,config.mode,account.customer,plan);
   if(row)subscription={status:String(row.status),tier:String(row.tier)};
  }
+ return {accountId:identity.accountId,config,account,plan,subscription};
+}
+
+export async function accountState(request:Request){
+ const state=await accountBilling(request);
+ if("error" in state)return state.error;
  return json({
   authenticated:true,
-  plan,
+  plan:state.plan,
   billing:{
-   enabled:Boolean(config),
-   customer:Boolean(account),
-   issued:account?.issued??false,
-   subscription,
+   enabled:Boolean(state.config),
+   customer:Boolean(state.account),
+   issued:state.account?.issued??false,
+   subscription:state.subscription,
   },
-  analysis:await analysisBalance(identity.accountId,plan),
-  limits:plans[plan],
+  analysis:await analysisBalance(state.accountId,state.plan),
+  limits:plans[state.plan],
+ });
+}
+
+export async function billingStatus(request:Request){
+ const state=await accountBilling(request);
+ if("error" in state)return state.error;
+ const premiumEnabled=Boolean(state.config?.prices.Premium);
+ return json({
+  plan:state.plan,
+  subscription:state.subscription,
+  customer:Boolean(state.account),
+  issued:state.account?.issued??false,
+  prices:{Pro:paidPrices.Pro,Premium:premiumEnabled?paidPrices.Premium:null},
+  premiumEnabled,
+  enabled:Boolean(state.config),
  });
 }

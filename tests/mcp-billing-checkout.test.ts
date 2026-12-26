@@ -85,7 +85,7 @@ test("create_checkout dispatch posts the args to /api/account/checkout with the 
  assert.deepEqual(JSON.parse(reply.result?.content?.[0]?.text??"null"),{url:"https://checkout.stripe.com/pay/cs_test_x"});
  assert.deepEqual(calls,[{href:"https://startfund.test/api/account/checkout",method:"POST",
   authorization:"Bearer caller-token",contentType:"application/json",body:{plan:"Premium"}}]);
- assert.equal(publicSpecs[publicSpecs.length-1].name,"create_checkout","create_checkout must be appended at the end of publicSpecs");
+ assert.deepEqual(publicSpecs.slice(-2).map((tool:{name:string})=>tool.name),["create_checkout","get_billing_status"],"the billing tools must stay appended at the end of publicSpecs in contract order");
 });
 
 test("agent checkout returns a Stripe-hosted URL for the account's plan without charging",async()=>{
