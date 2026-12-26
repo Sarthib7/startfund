@@ -124,7 +124,7 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
     }
     const portal=await stripe.billingPortal.sessions.create({customer:account.customer,return_url:`${siteOrigin(request)}/pricing?billing=portal`});
     return json({url:portal.url});
-   }catch{
+   }catch(err){const e=err as {raw?:{message?:string};message?:string};console.error("billing_browser_error",e.raw?.message||e.message||String(err));
     return failed();
    }
   },
