@@ -4,8 +4,8 @@ export const origin = "https://startfund.ironvale.llc";
 
 // The public agent-facing entrypoint: the MCP subdomain, gateway-served by this
 // app (path routing is host-agnostic). The OAuth audience stays the canonical
-// app URL below until MCP_RESOURCE_URL/OAUTH_AUDIENCE are retargeted together.
-export const mcpEndpoint = "https://mcp.startfund.ironvale.llc/mcp";
+// app URL until MCP_RESOURCE_URL/OAUTH_AUDIENCE are retargeted together; proxy.ts rewrites /v1 to the gateway on that host.
+export const mcpEndpoint = "https://mcp.startfund.ironvale.llc/v1";
 export const mcpCanonicalResource = "https://startfund.ironvale.llc/mcp";
 
 // Health stays on the internal server. The gateway only proxies /mcp.

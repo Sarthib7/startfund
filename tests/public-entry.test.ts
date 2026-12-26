@@ -202,8 +202,8 @@ test("both root skill URLs serve byte-identical markdown and the index digest st
 
 test("published discovery puts the MCP endpoint on the MCP subdomain and the guide on the app origin", async () => {
  assert.equal(discovery.origin, "https://startfund.ironvale.llc");
- assert.equal(discovery.mcpEndpoint, discovery.mcpCanonicalResource.replace("https://startfund.", "https://mcp.startfund."));
- assert.equal(discovery.mcpEndpoint, "https://mcp.startfund.ironvale.llc/mcp");
+ assert.equal(discovery.mcpEndpoint, discovery.mcpCanonicalResource.replace("https://startfund.ironvale.llc/mcp", "https://mcp.startfund.ironvale.llc/v1"));
+ assert.equal(discovery.mcpEndpoint, "https://mcp.startfund.ironvale.llc/v1");
  assert.equal(discovery.guideUrl, `${discovery.origin}/SKILL.md`);
  assert.equal(discovery.guideUrl, "https://startfund.ironvale.llc/SKILL.md");
  assert.equal(new URL(discovery.mcpEndpoint).origin, "https://mcp.startfund.ironvale.llc", discovery.mcpEndpoint);
@@ -230,13 +230,17 @@ test("published discovery puts the MCP endpoint on the MCP subdomain and the gui
  assert.ok(ai.entries.some((entry: { url: string }) => entry.url === discovery.guideUrl), "the AI catalog must list the root skill");
 });
 
-test("proxy lets /mcp and both skill paths through and still gates /app", async () => {
+test("proxy lets /mcp, the subdomain /v1, and both skill paths through and still gates /app", async () => {
  for (const path of ["/mcp", "/SKILL.md", "/SKILLS.md"]) {
   const response = await proxy(new NextRequest(`${discovery.origin}${path}`));
   assert.equal(response.status, 200, path);
   assert.equal(response.headers.get("x-middleware-next"), "1", `${path} must reach its route`);
   assert.equal(response.headers.get("location"), null, `${path} must not redirect`);
  }
+ const v1 = await proxy(new NextRequest("https://mcp.startfund.ironvale.llc/v1", { method: "POST" }));
+ assert.equal(v1.headers.get("x-middleware-rewrite"), "https://mcp.startfund.ironvale.llc/mcp", "the subdomain /v1 serves the gateway without naming mcp twice");
+ const v1AppHost = await proxy(new NextRequest("https://startfund.ironvale.llc/v1", { method: "POST" }));
+ assert.equal(v1AppHost.status, 307, "/v1 on the app host is not rewritten; it stays default-denied behind the beta login redirect");
  const app = await proxy(new NextRequest(`${discovery.origin}/app`));
  assert.equal(app.status, 307);
  const login = new URL(app.headers.get("location")!);

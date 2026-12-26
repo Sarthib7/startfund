@@ -27,6 +27,10 @@ function loginRedirect(request:NextRequest){
 
 export default async function proxy(request:NextRequest){
  const path=request.nextUrl.pathname;
+ // The MCP subdomain serves the gateway at /v1 so the published URL never says
+ // "mcp" twice; /mcp keeps working there and on the app origin unchanged.
+ if(request.nextUrl.hostname==="mcp.startfund.ironvale.llc"&&(path==="/v1"||path==="/mcp"))
+  return NextResponse.rewrite(new URL("/mcp",request.url));
  // RFC 8414 and RFC 9728 documents live at the domain root, outside the
  // /api/auth base path that Next forwards to the auth handler. Hand only those
  // documents to the same handler in-process. Other /.well-known paths fall

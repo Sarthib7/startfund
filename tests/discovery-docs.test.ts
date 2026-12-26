@@ -75,7 +75,7 @@ test("the server card follows the SEP-2127 schema and matches the live MCP serve
  assert.equal(others.length, 0);
  assert.equal(remote.type, "streamable-http");
  assert.equal(remote.url, discovery.mcpEndpoint);
- assert.equal(remote.url, "https://mcp.startfund.ironvale.llc/mcp");
+ assert.equal(remote.url, "https://mcp.startfund.ironvale.llc/v1");
  assert.equal(new URL(remote.url).origin, "https://mcp.startfund.ironvale.llc", "the published endpoint lives on the MCP subdomain");
  for (const protocolVersion of remote.supportedProtocolVersions) {
   const probe = await respond(initialize(protocolVersion), offline);
@@ -99,7 +99,7 @@ test("the API catalog linkset anchors the MCP endpoint and names documented rela
  assert.equal(catalog.linkset.length, 1);
  const [entry] = catalog.linkset;
  assert.equal(entry.anchor, discovery.mcpEndpoint);
- assert.equal(entry.anchor, "https://mcp.startfund.ironvale.llc/mcp");
+ assert.equal(entry.anchor, "https://mcp.startfund.ironvale.llc/v1");
  assert.deepEqual(entry["service-doc"], [{ href: discovery.guideUrl, type: "text/markdown" }]);
  assert.deepEqual(entry.status, [{ href: discovery.mcpHealthUrl, type: "application/json" }]);
  // No OpenAPI document is served, so no service-desc relation is claimed.

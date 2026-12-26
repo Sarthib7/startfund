@@ -41,7 +41,7 @@ Follow the sign-in link from your client. Sign in by email and approve access. Y
 <summary>JSON configuration and setup screenshot</summary>
 
 ```json
-{"mcpServers":{"startfund":{"type":"http","url":"https://mcp.startfund.ironvale.llc/mcp"}}}
+{"mcpServers":{"startfund":{"type":"http","url":"https://mcp.startfund.ironvale.llc/v1"}}}
 ```
 
 <p align="center">
