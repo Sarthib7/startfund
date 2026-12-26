@@ -56,6 +56,7 @@ export function buildSubscribeTool(ctx:SubscribeToolContext):SubscribeTool{
    if(!state.signedIn)return "The user isn't signed in to Startfund. They need to sign in on the pricing page before subscribing.";
    if(state.pro)return `The user is already subscribed to ${state.plan}. No new checkout is needed.`;
    const plan=args?.plan??"Pro";
+   if(plan!=="Pro"&&plan!=="Premium")return "Unsupported plan. The only Startfund plans are \"Pro\" and \"Premium\".";
    if(plan==="Premium"&&!state.premiumEnabled)return "Premium upgrades are not available on this deployment yet. Only Pro can be purchased right now.";
    const confirmed=await ctx.requestConfirm(plan);
    if(!confirmed)return `The user cancelled the upgrade to ${plan}. Nothing was charged.`;

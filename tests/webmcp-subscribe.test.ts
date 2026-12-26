@@ -123,3 +123,12 @@ test("execute surfaces a checkout error string",async()=>{
  const result=await tool.execute({plan:"Pro"});
  assert.match(result,/No valid payment method types/);
 });
+
+test("an unsupported plan string never reaches the confirm card",async()=>{
+ const {tool,confirmCalls,checkoutCalls}=await registered(readyState);
+ const injected={plan:"Enterprise; DROP TABLE"} as unknown as {plan:"Pro"};
+ const result=await tool.execute(injected);
+ assert.match(result,/Unsupported plan/i);
+ assert.deepEqual(confirmCalls,[],"requestConfirm must not run for an unsupported plan");
+ assert.deepEqual(checkoutCalls,[],"startCheckout must not run for an unsupported plan");
+});
