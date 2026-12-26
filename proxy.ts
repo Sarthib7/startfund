@@ -9,7 +9,8 @@ const wantsMarkdown=(request:NextRequest)=>(request.headers.get("accept")??"").t
 const oauthWellKnown=(path:string)=>path.startsWith("/.well-known/oauth-authorization-server")||path==="/.well-known/openid-configuration"||path.startsWith("/.well-known/oauth-protected-resource");
 // The MCP gateway has its own OAuth gate, and the skill documents are meant to
 // be readable by any agent, so the beta session must not cover these paths.
-const publicPaths=new Set(["/mcp","/SKILL.md","/SKILLS.md","/openapi-v1.yaml"]);
+// /api/x402/report gates on the x402 PAYMENT-SIGNATURE header instead of a session: a paying agent sends no Authorization header and no beta cookie, so the exact path is allowlisted to keep session auth from shadowing the payment.
+const publicPaths=new Set(["/mcp","/SKILL.md","/SKILLS.md","/openapi-v1.yaml","/api/x402/report"]);
 function internalNext(request:NextRequest){
  const path=request.nextUrl.pathname;
  if(!path.startsWith("/")||path.startsWith("//")||path.includes("\\"))return "/";
