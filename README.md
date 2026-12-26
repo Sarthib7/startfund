@@ -90,7 +90,7 @@ A connected agent can start an upgrade for the signed-in account. `create_checko
 
 In Chrome's WebMCP origin trial, the [pricing page](https://startfund.ironvale.llc/pricing) registers `startfund_subscribe`, so a browser agent can offer the same upgrade. The browser shows its own confirmation for the tool, the page renders a confirmation card, and nothing happens until the human confirms. The tool opens the same Stripe-hosted checkout.
 
-Agents without an account can buy a single funding report over [x402](docs/x402.md), paid in USDC per response. The payment buys that one response; it never grants a plan or subscription. The adapter targets the Base Sepolia testnet and stays inert until the operator sets a payout address.
+Agents without an account can buy a single funding report over [x402](docs/x402.md), paid in USDC per response. The payment buys that one response; it never grants a plan or subscription. The adapter targets the Base Sepolia and Solana devnet testnets and stays inert until the operator sets a payout address.
 
 Stripe live keys are configured. Checkout session creation is blocked account-side until Stripe identity verification passes, and no code change is needed when that clears.
 
