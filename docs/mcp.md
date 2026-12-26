@@ -4,7 +4,7 @@ Startfund exposes fourteen public MCP tools and three operator-only tools over t
 
 Written against `origin/main` at `bef4245` on 2026-12-02. Every repo claim cites `path:line`. Line references were re-checked against that commit on 2026-12-02. Behavior marked VERIFIED was recorded in this checkout on 2026-12-02; the MCP protocol, auth, and OAuth test subset was re-run for this correction (25 pass, 0 fail). Deployment facts are marked REPORTED or UNVERIFIED. The two billing tools, `create_checkout` and `get_billing_status`, were documented on 2026-12-26 against the frozen contract; their implementation lands in the agent-payments branches after `0fbc06e`, so claims about them cite paths without line numbers and are marked CONTRACT until the code merges.
 
-The remote endpoint is published at the app domain: `https://startfund.ironvale.llc/mcp`. The app serves that path as a gateway and forwards each request to the Railway container. OAuth protects it, and the discovery files name the same public endpoint (`app/.well-known/_lib/discovery.ts:8`). See [OAuth status](#oauth-status) and [The public gateway](#the-public-gateway).
+The remote endpoint is published at the MCP subdomain: `https://mcp.startfund.ironvale.llc/mcp` (alias: `https://startfund.ironvale.llc/mcp`). The app serves that path as a gateway and forwards each request to the Railway container. OAuth protects it, and the discovery files name the same public endpoint (`app/.well-known/_lib/discovery.ts:8`). See [OAuth status](#oauth-status) and [The public gateway](#the-public-gateway).
 
 ## Tools
 
@@ -106,7 +106,7 @@ Exact host config:
   "mcpServers": {
     "startfund": {
       "type": "http",
-      "url": "https://startfund.ironvale.llc/mcp"
+      "url": "https://mcp.startfund.ironvale.llc/mcp"
     }
   }
 }
@@ -423,7 +423,7 @@ Production facts, kept separate from repo facts:
 - The gateway default upstream is that Railway container (`app/mcp/route.ts:6`). That is the repo-level record of the host.
 - UNVERIFIED: the live commit, the current Railway environment variables, and the deployed tool count. The repo defines fourteen public tools and three operator tools (`scripts/mcp-protocol.mjs`) and the variables the code reads (`mcp-server/server.mjs:6-12`); a deployment can set them differently.
 
-The deployed endpoint is `https://startfund.ironvale.llc/mcp`, published in `app/.well-known/_lib/discovery.ts:8` and in the discovery documents. The same URL is the fallback resource URL at `lib/mcp-oauth-options.ts:8`, and the gateway default upstream is the Railway container (`app/mcp/route.ts:6`). The Railway host still appears as a test fixture at `tests/oauth-as.test.ts:9`.
+The published endpoint is `https://mcp.startfund.ironvale.llc/mcp` (app-domain alias `https://startfund.ironvale.llc/mcp`), set in `app/.well-known/_lib/discovery.ts` as `mcpEndpoint` and used by the discovery documents; `mcpCanonicalResource` keeps the OAuth audience on the app URL until `MCP_RESOURCE_URL`/`OAUTH_AUDIENCE` are retargeted together. The canonical URL is the fallback resource URL at `lib/mcp-oauth-options.ts:8`, and the gateway default upstream is the Railway container (`app/mcp/route.ts:6`). The Railway host still appears as a test fixture at `tests/oauth-as.test.ts:9`.
 
 Direct upstream access needs this rollout order:
 
