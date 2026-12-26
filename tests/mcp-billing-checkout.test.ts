@@ -128,6 +128,33 @@ test("a hostile Origin header cannot steer the checkout return URLs",async()=>{
  assert.equal(JSON.stringify(created[0].params).includes("evil.example"),false);
 });
 
+test("agent checkout fails closed instead of trusting the request URL when no origin is configured",async()=>{
+ // Host/URL steering must not reach the Stripe return URLs (security review #193/#194).
+ const saved=process.env.RADAR_PUBLIC_ORIGIN;
+ delete process.env.RADAR_PUBLIC_ORIGIN;
+ try{
+  const config=billingConfig();
+  assert.ok(config,"billing stays configured without a public origin, so only the origin may be missing");
+  const token=await seedAccount("acct_steered","steered@example.test");
+  const {stripe,created}=fakeStripe();
+  const beforeCreate=created.length;
+  const request=new Request("https://evil.example/api/account/checkout",{method:"POST",
+   headers:{authorization:`Bearer ${token}`,"content-type":"application/json"},
+   body:JSON.stringify({plan:"Pro"})});
+  const response=await billingHandlers(config,stripe).agent(request);
+  assert.equal(response.status,502);
+  assert.equal(created.length,beforeCreate,"no Stripe session may be created with an unconfigured origin");
+ }finally{
+  if(saved!==undefined)process.env.RADAR_PUBLIC_ORIGIN=saved;
+ }
+});
+
+test("agent checkout rejects an oversized body with 413 before parsing or charging",async()=>{
+ const token=await seedAccount("acct_dispatch","dispatch@example.test");
+ const response=await checkoutRoute(checkoutRequest(token,{},{"content-length":"70000"}));
+ assert.equal(response.status,413);
+});
+
 test("agent checkout rejects anonymous callers and non-account credentials",async()=>{
  assert.equal((await checkoutRoute(checkoutRequest(undefined))).status,401);
  process.env.RADAR_API_KEYS="operator-service-key-24chars-minimum";

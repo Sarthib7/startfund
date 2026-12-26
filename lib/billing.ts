@@ -25,8 +25,15 @@ function resolveOrigin(request:Request,browserOrigin:string|null){
  return url.origin;
 }
 function siteOrigin(request:Request){return resolveOrigin(request,request.headers.get("origin"));}
-// Agent callers must not steer return URLs through a request header.
-function agentSiteOrigin(request:Request){return resolveOrigin(request,null);}
+// Agent callers must not steer return URLs through a request header. Unlike
+// the browser path, an unconfigured deployment fails closed here instead of
+// falling back to the request URL (whose host an attacker controls).
+function agentSiteOrigin(){
+ const configured=process.env.RADAR_PUBLIC_ORIGIN||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL?`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`:null);
+ if(!configured)throw new Error("Billing origin is not configured");
+ return resolveOrigin(new Request(configured),null);
+}
 
 async function accountEmail(accountId:string){
  const [row]=await (await db()).all("SELECT email FROM auth_user WHERE id=?",accountId);
@@ -143,14 +150,15 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
   },
   async agent(request:Request){
    if(!config||!stripe)return unavailable();
-   const input=await request.json().catch(()=>null) as {plan?:unknown}|null;
    try{
     return await withUsage(request,"checkout","billing_checkout",async identity=>{
      if(identity.actor.startsWith("visitor:"))return json({error:"Sign in to start checkout."},401);
      if(!identity.accountId)return json({error:"This endpoint requires a signed-in account."},403);
+     if(Number(request.headers.get("content-length")??"0")>65536)return json({error:"Checkout request too large."},413);
+     const input=await request.json().catch(()=>null) as {plan?:unknown}|null;
      const email=await accountEmail(identity.accountId);
      if(!email){console.error("billing_agent_error","missing auth_user row for "+identity.accountId);return failed();}
-     return checkoutCore(stripe,config,input,identity.accountId,email,()=>agentSiteOrigin(request));
+     return checkoutCore(stripe,config,input,identity.accountId,email,()=>agentSiteOrigin());
     });
    }catch(err){
     const e=err as {raw?:{code?:string;message?:string};message?:string};
