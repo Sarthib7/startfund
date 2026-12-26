@@ -246,7 +246,9 @@ async fn mcp(State(state): State<HttpServerState>, request: axum::extract::Reque
 
     let caller = auth.caller.clone().unwrap_or(Caller::Open);
     let api_key = upstream::upstream_api_key(&caller, &auth, &state.service_key).map(str::to_owned);
-    let visitor_cookie = state.visitor_cookies.slot(header(&headers, "mcp-session-id"));
+    let visitor_cookie = state
+        .visitor_cookies
+        .slot(header(&headers, "mcp-session-id"));
     let upstream = match UpstreamClient::new(&state.upstream_url, api_key, visitor_cookie) {
         Ok(client) => client,
         Err(_) => {
