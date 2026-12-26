@@ -552,7 +552,7 @@ mod tests {
         assert_eq!(accepted.status(), reqwest::StatusCode::OK);
         assert_eq!(accepted.headers()["x-content-type-options"], "nosniff");
         let reply = accepted.json::<serde_json::Value>().await.unwrap();
-        assert_eq!(reply["result"]["tools"].as_array().unwrap().len(), 11);
+        assert_eq!(reply["result"]["tools"].as_array().unwrap().len(), 13);
         assert!(!reply.to_string().contains(secret));
 
         cancellation.cancel();
@@ -738,7 +738,7 @@ mod tests {
         assert_eq!(replies[0]["id"], 1);
         assert_eq!(replies[0]["result"]["serverInfo"]["name"], "startfund");
         assert_eq!(replies[1]["id"], 2);
-        assert_eq!(replies[1]["result"]["tools"].as_array().unwrap().len(), 11);
+        assert_eq!(replies[1]["result"]["tools"].as_array().unwrap().len(), 13);
         assert_eq!(replies[2]["id"], serde_json::Value::Null);
         assert_eq!(replies[2]["error"]["code"], -32600);
 
@@ -796,7 +796,7 @@ mod tests {
         assert_eq!(health.status(), reqwest::StatusCode::OK);
         let body = health.json::<serde_json::Value>().await.unwrap();
         assert_eq!(body["ok"], true);
-        assert_eq!(body["tools"].as_array().unwrap().len(), 14);
+        assert_eq!(body["tools"].as_array().unwrap().len(), 16);
         let mut keys = body.as_object().unwrap().keys().collect::<Vec<_>>();
         keys.sort();
         assert_eq!(keys, vec!["ok", "tools"]);
@@ -864,7 +864,7 @@ mod tests {
             vec!["tools"],
             "{body}"
         );
-        assert_eq!(names.len(), 11, "{body}");
+        assert_eq!(names.len(), 13, "{body}");
         assert_eq!(names[0], "search_funding");
         assert!(!names.contains(&"admin_create_invites"));
         let source: serde_json::Value =
