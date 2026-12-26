@@ -15,6 +15,10 @@
 
 [![Startfund homepage with the Install MCP and Copy agent prompt actions](docs/assets/readme/landing-hero.png)](https://startfund.ironvale.llc)
 
+<p align="center">
+<a href="docs/assets/startfund-launch.mp4">Watch the 20-second launch video</a>
+</p>
+
 ## Connect your agent
 
 Paste this command into an agent that can run shell commands:
