@@ -278,7 +278,7 @@ async function run(url, { probe = false, allowWrite = false, requireAll = false,
         const result = await rpc(url, { jsonrpc: "2.0", id: 2, method: "tools/list" }, userToken);
         const failure = rpcFailed(result) || (result.status !== 200 ? `http_${result.status}` : null);
         const tools = result.body?.result?.tools?.map((tool) => tool.name) ?? [];
-        if (!failure && tools.length !== 11) return { failure: `tool_count_${tools.length}`, ms: result.ms };
+        if (!failure && tools.length !== 13) return { failure: `tool_count_${tools.length}`, ms: result.ms };
         return { failure, hash: hash(tools), ms: result.ms };
       }),
     );
@@ -343,7 +343,7 @@ async function run(url, { probe = false, allowWrite = false, requireAll = false,
         const result = await rpc(url, { jsonrpc: "2.0", id: 5, method: "tools/list" }, adminToken);
         const failure = rpcFailed(result) || (result.status !== 200 ? `http_${result.status}` : null);
         const tools = result.body?.result?.tools?.map((tool) => tool.name) ?? [];
-        if (!failure && tools.length !== 14) return { failure: `tool_count_${tools.length}`, ms: result.ms };
+        if (!failure && tools.length !== 16) return { failure: `tool_count_${tools.length}`, ms: result.ms };
         return { failure, hash: hash(tools), ms: result.ms };
       }),
     );

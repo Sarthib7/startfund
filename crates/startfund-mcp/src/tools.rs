@@ -49,7 +49,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn public_callers_see_the_twelve_public_tools_in_order() {
+    fn public_callers_see_the_thirteen_public_tools_in_order() {
         let names = public_specs()
             .into_iter()
             .map(|tool| tool.name.into_owned())
@@ -69,6 +69,7 @@ mod tests {
                 "suggest_opportunity",
                 "submit_feedback",
                 "update_delivery_preferences",
+                "create_checkout",
             ]
         );
     }
@@ -79,9 +80,9 @@ mod tests {
             .into_iter()
             .map(|tool| tool.name.into_owned())
             .collect::<Vec<_>>();
-        assert_eq!(names.len(), 15);
+        assert_eq!(names.len(), 16);
         assert_eq!(
-            &names[12..],
+            &names[13..],
             [
                 "admin_create_invites",
                 "admin_list_applications",

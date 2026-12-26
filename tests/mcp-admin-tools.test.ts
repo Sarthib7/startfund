@@ -157,8 +157,8 @@ test("a non-admin OAuth token cannot see or call an admin tool",async()=>{
  assert.equal(reply?.error.code,-32602);
 });
 
-test("the specs list the twelve public tools plus the three admin tools and the copies stay identical",async()=>{
- const publicTools=["search_funding","analyze_company","recommend","builder_bundle","funding_report","get_account_state","get_funding_updates","draft_outreach","share_report","suggest_opportunity","submit_feedback","update_delivery_preferences"];
+test("the specs list the thirteen public tools plus the three admin tools and the copies stay identical",async()=>{
+ const publicTools=["search_funding","analyze_company","recommend","builder_bundle","funding_report","get_account_state","get_funding_updates","draft_outreach","share_report","suggest_opportunity","submit_feedback","update_delivery_preferences","create_checkout"];
  const adminTools=["admin_create_invites","admin_list_applications","admin_whitelist_candidate"];
  assert.deepEqual(specs.map(tool=>tool.name),[...publicTools,...adminTools]);
  assert.deepEqual(adminSpecs.map(tool=>tool.name),adminTools);
