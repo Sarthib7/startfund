@@ -945,6 +945,15 @@
         },
         "additionalProperties": false
       }
+    },
+    {
+      "name": "get_billing_status",
+      "description": "Read the signed-in account's billing status: current plan, subscription state, whether a Pro API key was issued, the published plan prices, and whether Premium is offered. Requires the account's OAuth access token; operator API keys are not account identities. Read-only: it queries the app database, calls no payment provider, charges nothing, and returns no customer or account identifiers.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
     }
   ],
   "admin": [

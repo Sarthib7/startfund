@@ -53,6 +53,9 @@ const deliverySpec={name:"update_delivery_preferences",description:"Set the sign
 const createCheckoutSpec={name:"create_checkout",description:"Create a Stripe-hosted checkout URL for the signed-in account's monthly subscription; plan defaults to Pro. This call charges nothing itself: a human must open the returned url and complete payment in the browser before the plan changes. Requires the account's OAuth access token; operator API keys are not account identities. A 409 means the account already has a paid plan or an unfinished checkout. When payments are disabled the call returns a 503 with a do-not-retry message; do not retry until the operator enables payments.",inputSchema:{
  type:"object",properties:{plan:{type:"string",enum:["Pro","Premium"]}},additionalProperties:false
 }};
+const getBillingStatusSpec={name:"get_billing_status",description:"Read the signed-in account's billing status: current plan, subscription state, whether a Pro API key was issued, the published plan prices, and whether Premium is offered. Requires the account's OAuth access token; operator API keys are not account identities. Read-only: it queries the app database, calls no payment provider, charges nothing, and returns no customer or account identifiers.",inputSchema:{
+ type:"object",properties:{},additionalProperties:false
+}};
 // Write tools whose upstream is not the assistant action dispatch. The body
 // mapper shapes the upstream JSON; everything else posts {...args,action}.
 const postOverrides={
@@ -87,6 +90,7 @@ export const publicSpecs=[spec,
  feedbackSpec,
  deliverySpec,
  createCheckoutSpec,
+ getBillingStatusSpec,
 ];
 export const specs=[...publicSpecs,...adminSpecs];
 const visibleSpecs=config=>config?.admin?specs:publicSpecs;
@@ -212,19 +216,19 @@ export async function respond(message,config){
    const args=given??{};
    if(!validSchema(args,tool.inputSchema))return error(-32602,"Invalid params");
    if(adminSpecs.some(tool=>tool.name===name))return result(await adminCall(name,args,config));
-   const catalog=name===spec.name, updates=name===updateSpec.name, report=name===reportSpec.name, account=name===accountStateSpec.name;
+   const catalog=name===spec.name, updates=name===updateSpec.name, report=name===reportSpec.name, account=name===accountStateSpec.name, billing=name===getBillingStatusSpec.name;
    const override=postOverrides[name];
    try{
-    const target=new URL(account?"/api/account/state":report?"/api/report":updates?"/api/agent/updates":catalog?"/api/catalog":override?.path??"/api/assistant",config.url);
+    const target=new URL(billing?"/api/account/billing":account?"/api/account/state":report?"/api/report":updates?"/api/agent/updates":catalog?"/api/catalog":override?.path??"/api/assistant",config.url);
     if(catalog)for(const k of ["q","source","limit"])if(args[k]!==undefined)target.searchParams.set(k,String(args[k]));
     if(updates)for(const k of ["cursor","limit","type"])if(args[k]!==undefined)target.searchParams.set(k,String(args[k]));
     const headers={"x-startfund-client":"mcp"};
     if(config.apiKey)headers.authorization=`Bearer ${config.apiKey}`;
     const cookie=config.visitorCookieRef?.value;
     if(cookie)headers.cookie=cookie;
-    if(!catalog&&!updates&&!account)headers["content-type"]="application/json";
+    if(!catalog&&!updates&&!account&&!billing)headers["content-type"]="application/json";
     const r=await (config.fetchImpl??fetch)(target,{signal:AbortSignal.timeout(30000),headers,
-     ...(catalog||updates||account?{}:{method:"POST",body:JSON.stringify(report?args:override?override.body(args):{...args,action:name})})});
+     ...(catalog||updates||account||billing?{}:{method:"POST",body:JSON.stringify(report?args:override?override.body(args):{...args,action:name})})});
     const setCookie=r.headers.getSetCookie().find(value=>value.startsWith("startfund-visitor="))?.split(";")[0];
     if(setCookie&&config.visitorCookieRef)config.visitorCookieRef.value=setCookie;
     if(!r.ok){
