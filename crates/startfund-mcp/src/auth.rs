@@ -387,7 +387,9 @@ impl AuthGate {
                 .ok_or_else(|| "Invalid token scope".to_owned())?
                 .split([' ', ','])
                 .filter(|item| !item.is_empty());
-            if !self.scopes.is_empty() && !granted.any(|item| self.scopes.iter().any(|required| required == item)) {
+            if !self.scopes.is_empty()
+                && !granted.any(|item| self.scopes.iter().any(|required| required == item))
+            {
                 return Err("Missing required scope".to_owned());
             }
         }
@@ -409,7 +411,11 @@ impl AuthGate {
                 return Ok(entry.jwk.clone());
             }
             self.refresh_keys_locked(&mut state).await?;
-            if let Some(entry) = state.keys.get(kid).filter(|entry| entry.expires > (self.clock)()) {
+            if let Some(entry) = state
+                .keys
+                .get(kid)
+                .filter(|entry| entry.expires > (self.clock)())
+            {
                 return Ok(entry.jwk.clone());
             }
             return Err("Unknown signing key".to_owned());
