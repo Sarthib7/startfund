@@ -16,6 +16,7 @@ Startfund is a private beta served from this repo at https://startfund.ironvale.
 - `/.well-known/agent-skills/startfund-funding-report/SKILL.md` (`app/.well-known/agent-skills/startfund-funding-report/SKILL.md/route.ts`): the skill document the index describes, served as `text/markdown`.
 - `/.well-known/ai-catalog.json` (`app/.well-known/ai-catalog.json/route.ts`): AI Catalog 0.9 manifest with one entry for the MCP server and one entry for the guide. Its `documentationUrl` and guide entry use the `/SKILL.md` URL, and both URLs come from the shared discovery constants. Served with `Access-Control-Allow-Origin: *`.
 - OAuth discovery: `proxy.ts` hands `/.well-known/oauth-authorization-server*`, `/.well-known/openid-configuration`, and `/.well-known/oauth-protected-resource*` to the Better Auth handler. The issuer path is `<app origin>/api/auth` (`lib/accounts.ts:55-57`). Every discovery route above uses `Cache-Control: public, max-age=300`.
+- WebMCP `registerTool` on `/pricing` (`app/pricing/webmcp.ts`): registers `startfund_subscribe` only when `document.modelContext.registerTool` exists (Chrome origin trial; `navigator.modelContext` was removed in Chrome 152), with `consequentialHint: true` so the browser shows its own confirmation before the page's own confirm card and checkout call. Shipped 2026-12-26 with the agent-payments branches.
 
 ## Proxy routing for /.well-known
 
@@ -49,7 +50,6 @@ Previously verified when the routes were added, not re-run for this correction: 
 
 | Surface | Why it is deferred |
 | --- | --- |
-| WebMCP `registerTool` | WebMCP is experimental. |
 | DNS-AID records | DNS lives outside this repo and no AID records are published. |
 | `/.well-known/ard.json` | ARD v0.91 prefers this path. This task specified `ai-catalog.json`; the newer path can be added later. |
 | Homepage `Link` header for the API catalog | Next applies header rules for the same source with `setHeader`, so a second `Link` value replaces the markdown alternate. The catalog stays discoverable at its well-known path. |

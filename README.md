@@ -80,8 +80,19 @@ These examples show how to compare terms. Check the current deadline and eligibi
 | Draft outreach or create a public report link | `draft_outreach`, `share_report` |
 | Check your plan, follow changes and manage alerts | `get_account_state`, `get_funding_updates`, `update_delivery_preferences` |
 | Suggest a listing or send feedback with consent | `suggest_opportunity`, `submit_feedback` |
+| Upgrade the signed-in account or read billing detail | `create_checkout`, `get_billing_status` |
 
 Anyone with a shared report link can read it. Review the report before you publish it. Access and usage limits vary by [plan](https://startfund.ironvale.llc/pricing).
+
+### Pay from your agent
+
+A connected agent can start an upgrade for the signed-in account. `create_checkout` returns a Stripe-hosted payment URL and charges nothing itself; a human opens the URL and completes payment in the browser. `get_billing_status` reads the plan, the subscription state and the prices, and returns no secrets or Stripe IDs. Both tools need the account's OAuth access token. Operator API keys are not account identities and receive a 403.
+
+In Chrome's WebMCP origin trial, the [pricing page](https://startfund.ironvale.llc/pricing) registers `startfund_subscribe`, so a browser agent can offer the same upgrade. The browser shows its own confirmation for the tool, the page renders a confirmation card, and nothing happens until the human confirms. The tool opens the same Stripe-hosted checkout.
+
+Agents without an account can buy a single funding report over [x402](docs/x402.md), paid in USDC per response. The payment buys that one response; it never grants a plan or subscription. The adapter targets the Base Sepolia testnet and stays inert until the operator sets a payout address.
+
+Stripe live keys are configured. Checkout session creation is blocked account-side until Stripe identity verification passes, and no code change is needed when that clears.
 
 ### Use Startfund in your browser
 
@@ -158,7 +169,7 @@ The nightly pipeline refreshes listings, checks funder records and proposes new 
 | [mcp-server/](mcp-server/) | Node MCP server and tool definitions |
 | [crates/](crates/) | Rust MCP server and crawler |
 | [scripts/](scripts/) | Local stdio bridge, evaluation and pipeline jobs |
-| [docs/](docs/) | [MCP tools](docs/mcp.md#tools), [operator guide](docs/admin-via-mcp.md) and deployment notes |
+| [docs/](docs/) | [MCP tools](docs/mcp.md#tools), [operator guide](docs/admin-via-mcp.md), [x402 report purchases](docs/x402.md) and deployment notes |
 
 For REST integrations, see the [Agency API specification](public/openapi-v1.yaml).
 
