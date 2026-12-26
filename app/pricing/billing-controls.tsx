@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import {useEffect,useState,type FormEvent} from "react";
-import type {Plan} from "../../lib/plans";
+import {useEffect,useRef,useState,type FormEvent} from "react";
+import {paidPrices,type PaidPlan,type Plan} from "../../lib/plans";
+import {registerSubscribeTool,webmcpAvailable,type SubscribeState} from "./webmcp";
 import {shouldRetryBillingStatus} from "./billing-refresh";
 
 type BillingStatus={enabled:boolean;signedIn:boolean;plan:Plan;pro:boolean;issued:boolean;customer:boolean;premiumEnabled:boolean;legacyRestore:boolean};
@@ -16,6 +17,9 @@ export function BillingControls({success=false}:{success?:boolean}){
  const [key,setKey]=useState("");
  const [waiting,setWaiting]=useState(success);
  const [attempt,setAttempt]=useState(0);
+ const [confirm,setConfirm]=useState<{plan:PaidPlan;resolve:(ok:boolean)=>void}|null>(null);
+ const confirmRef=useRef<{resolve:(ok:boolean)=>void}|null>(null);
+ const statusRef=useRef<SubscribeState|undefined>(undefined);
 
  useEffect(()=>{
   const controller=new AbortController();
@@ -72,7 +76,36 @@ export function BillingControls({success=false}:{success?:boolean}){
   };
  },[success,attempt]);
 
- async function act(action:"checkout"|"portal"|"restore"|"claim",input:object={}){
+ useEffect(()=>{
+  statusRef.current=status?{enabled:status.enabled,signedIn:status.signedIn,pro:status.pro,premiumEnabled:status.premiumEnabled,plan:status.plan}:undefined;
+ },[status]);
+ useEffect(()=>{
+  if(!webmcpAvailable(document))return;
+  const controller=new AbortController();
+  void registerSubscribeTool(document.modelContext,{
+   getState:()=>statusRef.current,
+   requestConfirm:plan=>{
+    const {promise,resolve}=Promise.withResolvers<boolean>();
+    confirmRef.current={resolve};
+    setConfirm({plan,resolve});
+    return promise;
+   },
+   startCheckout:async plan=>{
+    const data=await act("checkout",{plan},false);
+    if(data?.error)return data;
+    if(data?.url){window.location.assign(data.url);return {url:data.url};}
+    return {error:"Billing is temporarily unavailable."};
+   },
+  },{signal:controller.signal});
+  return ()=>{
+   controller.abort();
+   confirmRef.current?.resolve(false);
+   confirmRef.current=null;
+   setConfirm(null);
+  };
+ },[]);
+
+ async function act(action:"checkout"|"portal"|"restore"|"claim",input:object={},navigate=true){
   setBusy(true);setError("");
   try{
    const response=await fetch(`/api/billing/${action}`,{
@@ -80,12 +113,15 @@ export function BillingControls({success=false}:{success?:boolean}){
    });
    const data=await response.json();
    if(!response.ok)throw new Error(data.error??"Billing is temporarily unavailable.");
-   if(data.url)window.location.assign(data.url);
+   if(navigate&&data.url)window.location.assign(data.url);
    if(action==="claim"){setKey(data.key);setStatus(previous=>previous&&({...previous,issued:true}));}
    if(action==="restore"){setRestore(false);setAttempt(previous=>previous+1);}
+   return data;
   }catch(e){
-   setError(e instanceof Error?e.message:"Billing is temporarily unavailable.");
+   const message=e instanceof Error?e.message:"Billing is temporarily unavailable.";
+   setError(message);
    if(action==="claim")setAttempt(previous=>previous+1);
+   return {error:message};
   }
   finally{setBusy(false);}
  }
@@ -122,6 +158,13 @@ export function BillingControls({success=false}:{success?:boolean}){
     <button className="secondary" type="button" disabled={busy} onClick={()=>void act("restore")}>Restore from original browser instead</button>
    </form>}
   </>}
+  {confirm&&<div className="panel" role="dialog" aria-label="Confirm subscription" style={{maxWidth:"34rem",margin:"1.5rem auto",textAlign:"center"}}>
+   <p>Subscribe to {confirm.plan} for ${paidPrices[confirm.plan]} per month? Payment happens on Stripe’s hosted checkout page.</p>
+   <div className="action-strip">
+    <button className="primary" onClick={()=>{confirm.resolve(true);confirmRef.current=null;setConfirm(null);}}>Confirm {confirm.plan}</button>
+    <button className="secondary" onClick={()=>{confirm.resolve(false);confirmRef.current=null;setConfirm(null);}}>Cancel</button>
+   </div>
+  </div>}
   {error&&<p className="error" role="alert">{error}</p>}
  </>;
 }
