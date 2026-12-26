@@ -928,6 +928,23 @@
         ],
         "additionalProperties": false
       }
+    },
+    {
+      "name": "create_checkout",
+      "description": "Create a Stripe-hosted checkout URL for the signed-in account's monthly subscription; plan defaults to Pro. This call charges nothing itself: a human must open the returned url and complete payment in the browser before the plan changes. Requires the account's OAuth access token; operator API keys are not account identities. A 409 means the account already has a paid plan or an unfinished checkout. When payments are disabled the call returns a 503 with a do-not-retry message; do not retry until the operator enables payments.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "string",
+            "enum": [
+              "Pro",
+              "Premium"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
     }
   ],
   "admin": [

@@ -50,12 +50,16 @@ const deliverySpec={name:"update_delivery_preferences",description:"Set the sign
   regions:{type:"array",items:{enum:["US","DE","UK","EU","Other"]},maxItems:5},
  },required:["weeklyDigest","alertFrequency","topics","regions"],additionalProperties:false
 }};
+const createCheckoutSpec={name:"create_checkout",description:"Create a Stripe-hosted checkout URL for the signed-in account's monthly subscription; plan defaults to Pro. This call charges nothing itself: a human must open the returned url and complete payment in the browser before the plan changes. Requires the account's OAuth access token; operator API keys are not account identities. A 409 means the account already has a paid plan or an unfinished checkout. When payments are disabled the call returns a 503 with a do-not-retry message; do not retry until the operator enables payments.",inputSchema:{
+ type:"object",properties:{plan:{type:"string",enum:["Pro","Premium"]}},additionalProperties:false
+}};
 // Write tools whose upstream is not the assistant action dispatch. The body
 // mapper shapes the upstream JSON; everything else posts {...args,action}.
 const postOverrides={
  [suggestionSpec.name]:{path:"/api/suggestions",body:args=>args},
  [feedbackSpec.name]:{path:"/api/feedback",body:args=>args},
  [deliverySpec.name]:{path:"/api/digest",body:args=>({action:"preferences",preferences:args})},
+ [createCheckoutSpec.name]:{path:"/api/account/checkout",body:args=>args},
 };
 // Operator-only tools. The remote gate accepts the admin bearer from
 // MCP_ADMIN_TOKEN and forwards it upstream, where the admin routes check it.
@@ -82,6 +86,7 @@ export const publicSpecs=[spec,
  suggestionSpec,
  feedbackSpec,
  deliverySpec,
+ createCheckoutSpec,
 ];
 export const specs=[...publicSpecs,...adminSpecs];
 const visibleSpecs=config=>config?.admin?specs:publicSpecs;

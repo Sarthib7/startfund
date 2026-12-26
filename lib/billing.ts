@@ -4,6 +4,7 @@ import {
  billingAccount,billingConfig,billingEventSeen,billingOwner,
  claimProKey,hasBillingSubscription,recordBillingEvent,rememberBillingCustomer,restorableTestCustomer,restoreTestSubscription,
 } from "./billing-state";
+import {db} from "./database";
 import {paidPrices,type PaidPlan} from "./plans";
 import {legacyOwnerVisitor,withUsage} from "./usage";
 
@@ -16,13 +17,56 @@ const canCheckout=(status:string)=>status==="canceled"||status==="incomplete_exp
 type Config=NonNullable<ReturnType<typeof billingConfig>>;
 type BrowserAction="checkout"|"confirm"|"portal"|"restore"|"claim";
 
-function siteOrigin(request:Request){
- const browserOrigin=request.headers.get("origin");
+function resolveOrigin(request:Request,browserOrigin:string|null){
  const configured=browserOrigin || process.env.RADAR_PUBLIC_ORIGIN ||
   (process.env.VERCEL_PROJECT_PRODUCTION_URL?`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`:request.url);
  const url=new URL(configured);
  if(url.protocol!=="https:"&&!(url.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(url.hostname)))throw new Error("Invalid billing origin");
  return url.origin;
+}
+function siteOrigin(request:Request){return resolveOrigin(request,request.headers.get("origin"));}
+// Agent callers must not steer return URLs through a request header.
+function agentSiteOrigin(request:Request){return resolveOrigin(request,null);}
+
+async function accountEmail(accountId:string){
+ const [row]=await (await db()).all("SELECT email FROM auth_user WHERE id=?",accountId);
+ return row?String(row.email):null;
+}
+
+async function checkoutCore(stripe:Stripe,config:Config,input:{plan?:unknown}|null,id:string,email:string,originOf:()=>string){
+ const {mode,prices}=config;
+ const tier:PaidPlan=(input?.plan as PaidPlan)??"Pro";
+ if(tier!=="Pro"&&tier!=="Premium")return invalid();
+ const priceId=prices[tier];
+ if(!priceId)return unavailable();
+ const origin=originOf();
+ const account=await billingAccount(mode,id);
+ if(account&&account.plan!=="Free")return json({error:"You already have a paid plan. Use Manage billing."},409);
+ const price=await stripe.prices.retrieve(priceId);
+ if(price.livemode!==(mode==="live")||!price.active||price.currency!=="usd"||price.unit_amount!==paidPrices[tier]*100||
+  price.recurring?.interval!=="month"||price.recurring.interval_count!==1)return failed();
+ const customer=account?.customer??await rememberBillingCustomer(mode,id,(await stripe.customers.create({
+  email,metadata:{startfund_account:id},
+ },{idempotencyKey:`startfund-account-${mode}-${id}`})).id);
+ const [latest]=(await stripe.checkout.sessions.list({customer,limit:1})).data;
+ const subscriptions=await stripe.subscriptions.list({customer,status:"all",limit:100});
+ if(subscriptions.data.some(s=>!canCheckout(s.status))||subscriptions.has_more)
+  return json({error:"You already have a subscription. Use Manage billing."},409);
+ if(latest?.status==="open"){
+  if(latest.client_reference_id!==id)return json({error:"Finish the other checkout before starting a new one."},409);
+  if(latest.metadata?.startfund_price===priceId)return latest.url?json({url:latest.url}):failed();
+  await stripe.checkout.sessions.expire(latest.id);
+ }
+ const session=await stripe.checkout.sessions.create({
+  mode:"subscription",customer,client_reference_id:id,line_items:[{price:priceId,quantity:1}],
+  metadata:{startfund_price:priceId},
+  success_url:`${origin}/pricing/success?session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${origin}/pricing`,
+ },{idempotencyKey:`startfund-checkout-${mode}-${customer}-${latest?.id??"first"}`});
+ if((await billingAccount(mode,id))?.customer!==customer){
+  await stripe.checkout.sessions.expire(session.id);
+  return json({error:"Your billing account changed. Try again."},409);
+ }
+ return session.url?json({url:session.url}):failed();
 }
 
 export function billingHandlers(config:Config|null=billingConfig(),stripe=config?new Stripe(config.secretKey,{timeout:8000,maxNetworkRetries:1}):null){
@@ -47,38 +91,7 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
     const input=await request.json().catch(()=>null);
     if(action==="checkout")return await withUsage(request,"checkout","billing_checkout",async identity=>{
      if(identity.accountId!==id)return invalid();
-     const tier:PaidPlan=input?.plan??"Pro";
-     if(tier!=="Pro"&&tier!=="Premium")return invalid();
-     const priceId=prices[tier];
-     if(!priceId)return unavailable();
-     const origin=siteOrigin(request);
-     const account=await billingAccount(mode,id);
-     if(account&&account.plan!=="Free")return json({error:"You already have a paid plan. Use Manage billing."},409);
-     const price=await stripe.prices.retrieve(priceId);
-     if(price.livemode!==(mode==="live")||!price.active||price.currency!=="usd"||price.unit_amount!==paidPrices[tier]*100||
-      price.recurring?.interval!=="month"||price.recurring.interval_count!==1)return failed();
-     const customer=account?.customer??await rememberBillingCustomer(mode,id,(await stripe.customers.create({
-      email:user.email,metadata:{startfund_account:id},
-     },{idempotencyKey:`startfund-account-${mode}-${id}`})).id);
-     const [latest]=(await stripe.checkout.sessions.list({customer,limit:1})).data;
-     const subscriptions=await stripe.subscriptions.list({customer,status:"all",limit:100});
-     if(subscriptions.data.some(s=>!canCheckout(s.status))||subscriptions.has_more)
-      return json({error:"You already have a subscription. Use Manage billing."},409);
-     if(latest?.status==="open"){
-      if(latest.client_reference_id!==id)return json({error:"Finish the other checkout before starting a new one."},409);
-      if(latest.metadata?.startfund_price===priceId)return latest.url?json({url:latest.url}):failed();
-      await stripe.checkout.sessions.expire(latest.id);
-     }
-     const session=await stripe.checkout.sessions.create({
-      mode:"subscription",customer,client_reference_id:id,line_items:[{price:priceId,quantity:1}],
-      metadata:{startfund_price:priceId},
-      success_url:`${origin}/pricing/success?session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${origin}/pricing`,
-     },{idempotencyKey:`startfund-checkout-${mode}-${customer}-${latest?.id??"first"}`});
-     if((await billingAccount(mode,id))?.customer!==customer){
-      await stripe.checkout.sessions.expire(session.id);
-      return json({error:"Your billing account changed. Try again."},409);
-     }
-     return session.url?json({url:session.url}):failed();
+     return checkoutCore(stripe,config,input,id,user.email,()=>siteOrigin(request));
     });
     if(action==="restore"){
      if(mode!=="test")return json({error:"This subscription can’t be restored."},401);
@@ -125,6 +138,27 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
     const portal=await stripe.billingPortal.sessions.create({customer:account.customer,return_url:`${siteOrigin(request)}/pricing?billing=portal`});
     return json({url:portal.url});
    }catch(err){const e=err as {raw?:{message?:string};message?:string};console.error("billing_browser_error",e.raw?.message||e.message||String(err));
+    return failed();
+   }
+  },
+  async agent(request:Request){
+   if(!config||!stripe)return unavailable();
+   const input=await request.json().catch(()=>null) as {plan?:unknown}|null;
+   try{
+    return await withUsage(request,"checkout","billing_checkout",async identity=>{
+     if(identity.actor.startsWith("visitor:"))return json({error:"Sign in to start checkout."},401);
+     if(!identity.accountId)return json({error:"This endpoint requires a signed-in account."},403);
+     const email=await accountEmail(identity.accountId);
+     if(!email){console.error("billing_agent_error","missing auth_user row for "+identity.accountId);return failed();}
+     return checkoutCore(stripe,config,input,identity.accountId,email,()=>agentSiteOrigin(request));
+    });
+   }catch(err){
+    const e=err as {raw?:{code?:string;message?:string};message?:string};
+    console.error("billing_agent_error",e.raw?.message||e.message||String(err));
+    // Stripe rejects checkout sessions while the account's payments are
+    // disabled (identity verification pending). The raw text stays server-side.
+    if(/no valid payment method/i.test(e.raw?.message??e.message??"")||/payment_method/i.test(e.raw?.code??""))
+     return json({error:"Agent payments are disabled while the operator completes payment verification. Do not retry this call."},503);
     return failed();
    }
   },
