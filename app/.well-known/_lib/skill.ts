@@ -1,4 +1,4 @@
-import { mcpEndpoint, origin, skillName } from "./discovery";
+import { mcpCanonicalResource, mcpEndpoint, origin, skillName } from "./discovery";
 
 // The index description and the SKILL.md frontmatter description must match.
 export const skillDescription =
@@ -35,7 +35,7 @@ The first call answers \`401\`. Read \`resource_metadata\` from the \`WWW-Authen
 2. Register the client: use dynamic client registration (\`registration_endpoint\` in discovery) or a Client ID Metadata Document if your client supports CIMD.
 3. Request an authorization code with PKCE \`S256\`.
 4. Sign in at \`https://startfund.ironvale.llc/login\` and accept the OAuth consent screen.
-5. Exchange the code for an audience-bound token for \`${mcpEndpoint}\`.
+5. Exchange the code for an audience-bound token for \`${mcpCanonicalResource}\` (the OAuth audience; connect via the endpoint URL above).
 6. Retry the call with \`Authorization: Bearer <token>\`.
 
 The remote path needs no Startfund API key. The adapter forwards the caller's token upstream.
