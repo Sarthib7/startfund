@@ -25,11 +25,11 @@ export function BriefsPanel({signedIn}:{signedIn:boolean}){
  if(!signedIn)return null;
  return <section className="panel" aria-label="Latest funding briefs">
   <div className="section-kicker">BRIEFS</div>
-  <div className="result-title"><h2>Funding briefs</h2></div>
-  <p className="meta">Auto-generated summaries of new opportunities — verify before applying.</p>
+  <div className="result-title"><h2>New funding</h2></div>
+  <p className="meta">Short AI summaries of newly found funding. Check the official page before you apply.</p>
   {error&&<p className="error" role="alert">{error}</p>}
-  {!error&&briefs===null&&<p className="muted">Loading briefs…</p>}
-  {!error&&briefs!==null&&briefs.length===0&&<p className="muted">No briefs yet — new ones are generated nightly as opportunities are discovered.</p>}
+  {!error&&briefs===null&&<p className="muted">Loading…</p>}
+  {!error&&briefs!==null&&briefs.length===0&&<p className="muted">Nothing new yet. Summaries appear here when we find new funding.</p>}
   {!error&&briefs!==null&&briefs.length>0&&<ul className="rows">{briefs.map(brief=>{
    const url=brief.opportunity?.url;
    const safeUrl=typeof url==="string"&&url.startsWith("https://")?url:null;
