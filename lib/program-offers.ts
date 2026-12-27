@@ -35,7 +35,7 @@ export const programOffers:Readonly<Record<string,readonly Offer[]>>={
  microsoft:[credits(null,150_000,"USD","Access up to $150K USD in Startup credits to build, test, and scale on Azure","https://www.microsoft.com/en-us/startups","You get up to $5,000 after a business check. The rest comes as you use more Azure.")],
  "vercel-startups":[backed(null,30_000,"USD","Vercel for Startups gives eligible teams up to $30,000 in Flexible Commitment Amount","https://vercel.com/startups","Needs a Vercel partner such as an investor or accelerator.")],
  "devin-startups":[credits(15_000,15_000,"USD","$15K in free credits hit your account.","https://devin.ai/startups","Devin also matches what you spend, up to $50K. That isn’t counted here. Without an investor you need many customers already.")],
- "databricks-startups":[credits(null,200_000,"USD","Qualifying startups can receive up to $200K in credits for Databricks and Neon.","https://www.databricks.com/product/startups")],
+ "databricks-startups":[backed(null,200_000,"USD","Qualifying startups can receive up to $200K in credits for Databricks and Neon.","https://www.databricks.com/product/startups")],
  "posthog-startups":[credits(50_000,50_000,"USD","$50,000 in PostHog credits for 12 months","https://posthog.com/startups")],
  "datadog-startups":[backed(null,100_000,"USD","A year of Datadog (up to $100k in credits)","https://www.datadoghq.com/partner/datadog-for-startups/","Needs a referral from a Datadog partner.")],
  "mongodb-startups":[backed(null,15_000,"USD","Accepted startups receive up to $15,000 in MongoDB Atlas credits.","https://www.mongodb.com/solutions/startups","The amount depends on your stage and your investor or accelerator.")],
