@@ -247,6 +247,49 @@ test("proxy lets /mcp, the subdomain /v1, and both skill paths through and still
  assert.equal(login.searchParams.get("next"), "/app");
 });
 
+test("proxy bypasses /mcp and /mcp/ without a nonce, nonces the rest of the subtree, and still gates /pricing", async () => {
+ const scriptNonce = (csp: string, label: string) => {
+  const directive = csp
+   .split(";")
+   .map((part) => part.trim())
+   .find((part) => part.startsWith("script-src"));
+  assert.ok(directive, `${label} must carry a script-src directive`);
+  assert.equal(directive.includes("'unsafe-inline'"), false, `${label} script-src must not allow inline scripts`);
+  assert.equal(directive.includes("'strict-dynamic'"), true, `${label} script-src must rely on strict-dynamic`);
+  const match = /'nonce-([^']+)'/.exec(directive);
+  assert.ok(match, `${label} script-src must carry a nonce`);
+  return match[1];
+ };
+
+ for (const path of ["/mcp/x", "/mcp/server-card"]) {
+  const response = await proxy(new NextRequest(`${discovery.origin}${path}`));
+  assert.equal(response.status, 200, path);
+  assert.equal(response.headers.get("x-middleware-next"), "1", `${path} must reach Next`);
+  assert.equal(response.headers.get("location"), null, `${path} must not redirect`);
+  const nonce = scriptNonce(response.headers.get("content-security-policy") ?? "", path);
+  assert.equal(response.headers.get("x-middleware-request-x-nonce"), nonce, `${path} must forward its nonce`);
+  const overridden = (response.headers.get("x-middleware-override-headers") ?? "")
+   .split(",")
+   .map((header) => header.trim());
+  assert.ok(overridden.includes("x-nonce"), `${path} must override x-nonce`);
+ }
+
+ for (const path of ["/mcp", "/mcp/"]) {
+  const response = await proxy(new NextRequest(`${discovery.origin}${path}`));
+  assert.equal(response.status, 200, path);
+  assert.equal(response.headers.get("x-middleware-next"), "1", `${path} must reach Next`);
+  assert.equal(response.headers.get("location"), null, `${path} must not redirect`);
+  assert.equal(response.headers.get("content-security-policy"), null, `${path} must not receive a nonce CSP`);
+  assert.equal(response.headers.get("x-middleware-request-x-nonce"), null, `${path} must not receive a nonce`);
+ }
+
+ const pricing = await proxy(new NextRequest(`${discovery.origin}/pricing`));
+ assert.equal(pricing.status, 307);
+ const login = new URL(pricing.headers.get("location")!);
+ assert.equal(login.pathname, "/login");
+ assert.equal(login.searchParams.get("next"), "/pricing");
+});
+
 test("proxy challenges unauthenticated v1 API callers with Bearer", async () => {
  const v1 = await proxy(new NextRequest(`${discovery.origin}/api/v1/search`));
  assert.equal(v1.status, 401);
