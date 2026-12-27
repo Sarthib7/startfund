@@ -7,7 +7,7 @@ import { POST as logoutRoute } from "../app/api/auth/logout/route";
 import { GET as confirmRoute,POST as verifyRoute } from "../app/api/auth/magic-link/verify/route";
 import { POST as scanRoute } from "../app/api/radar/route";
 import { POST as shareRoute } from "../app/api/share/route";
-import { accountCallback,issueAccountLink,readAccount,readRadarProfileId,takeCapturedAccountLink,validAccountOrigin } from "../lib/accounts";
+import { accountCallback,issueAccountLink,radarProfileId,readAccount,readRadarProfileId,signedProfileId,takeCapturedAccountLink,validAccountOrigin } from "../lib/accounts";
 import { createBetaInvite } from "../lib/beta-auth";
 import { db } from "../lib/database";
 import { demo } from "../lib/domain";
@@ -24,6 +24,7 @@ delete process.env.STARTER_CREDITS;
 
 const cookie=(response:Response)=>response.headers.getSetCookie()
  .find(value=>value.includes("startfund-account.session_token="))?.split(";")[0];
+const signedProfileCookie=(id:string)=>`startfund-profile=${signedProfileId(id)!}`;
 
 test("account redirects remain relative after URL normalization",()=>{
  for(const next of ["//outside.test","/\\outside.test","/a/..//outside.test","/%2e%2e//outside.test"])
@@ -102,7 +103,7 @@ test("invite registration verifies mail, atomically grants credits, and supports
  assert.equal(await issueAccountLink({email},new Headers()),"accepted");
  const returning=takeCapturedAccountLink(email);
  assert.ok(returning);
- const signedIn=await submitLink(returning,{cookie:firstCookie+"; startfund-profile=old-profile"});
+ const signedIn=await submitLink(returning,{cookie:firstCookie+"; "+signedProfileCookie(randomUUID())});
  const secondCookie=cookie(signedIn);
  assert.ok(secondCookie);
  assert.notEqual(secondCookie,firstCookie);
@@ -143,7 +144,7 @@ test("invite mode requires a code for new accounts, open mode does not, and a li
   assert.equal(founder,"accepted");
   const existing=await verify("founder@example.test");
   assert.ok(cookie(existing));
-  const response=await submitLink(link,{cookie:cookie(existing)+"; startfund-profile=old-profile"});
+  const response=await submitLink(link,{cookie:cookie(existing)+"; "+signedProfileCookie(randomUUID())});
   assert.equal(response.headers.get("location"),"/app");
   assert.ok(cookie(response));
   assert.ok(response.headers.getSetCookie().some(value=>value.startsWith("startfund-profile=;")&&value.includes("Max-Age=0")));
@@ -179,7 +180,7 @@ test("account scans survive logout and follow the account, not the legacy profil
  const profile={...demo,name:"Private account company"},radar={matches:[],warnings:[],scannedAt:new Date().toISOString()};
  await save(legacyId,demo,{...radar,scanId:legacyScanId});
  await completedRadar(profile,accountId,async()=>radar);
- const headers={origin,cookie:signedIn+"; startfund-profile="+legacyId,"content-type":"application/json"};
+ const headers={origin,cookie:signedIn+"; "+signedProfileCookie(legacyId),"content-type":"application/json"};
  const scan=await scanRoute(new Request(origin+"/api/radar",{method:"POST",headers,body:JSON.stringify(profile)}));
  assert.equal(scan.status,200);
  assert.ok(!scan.headers.getSetCookie().some(value=>value.startsWith("startfund-profile=")));
@@ -195,6 +196,58 @@ test("account scans survive logout and follow the account, not the legacy profil
   method:"POST",headers:{origin,cookie,"content-type":"application/json"},body:JSON.stringify({scanId}),
  }));
  assert.equal((await publish(fresh,scanId)).status,201);
- assert.equal((await publish(fresh+"; startfund-profile="+legacyId,legacyScanId)).status,409);
+ assert.equal((await publish(fresh+"; "+signedProfileCookie(legacyId),legacyScanId)).status,409);
  assert.equal((await publish("startfund-profile="+accountId,scanId)).status,404);
+});
+
+test("profile cookies must be UUIDs signed with the auth secret",async()=>{
+ const id=randomUUID(),other=randomUUID();
+ const signed=signedProfileId(id);
+ assert.ok(signed);
+ assert.match(signed,/^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/);
+ const idFor=(value:string)=>radarProfileId(new Headers({cookie:`startfund-profile=${value}`}));
+ assert.equal(await idFor(signed),id);
+ assert.equal(await radarProfileId(new Headers({cookie:`startfund-profile=${signed}`}),"account-owner"),"account:account-owner");
+ assert.equal(await idFor(id),undefined);
+ assert.equal(await idFor(`wrong.${signed.split(".")[1]}`),undefined);
+ const mac=signed.split(".")[1]!;
+ assert.equal(await idFor(`${id}.${mac.slice(0,-1)}${mac.endsWith("A")?"B":"A"}`),undefined);
+ assert.equal(await idFor(signed.slice(0,-1)),undefined);
+ assert.equal(await idFor(signed+".extra"),undefined);
+ assert.equal(await idFor(signedProfileId(other)!.replace(other,id)),undefined);
+ assert.equal(await idFor("not-a-uuid"),undefined);
+});
+
+test("the radar route sets a signed profile cookie that identifies the saved profile",async()=>{
+ const scan=await scanRoute(new Request(origin+"/api/radar",{method:"POST",
+  headers:{"content-type":"application/json"},body:JSON.stringify(demo)}));
+ assert.equal(scan.status,200);
+ const header=scan.headers.getSetCookie().find(value=>value.startsWith("startfund-profile="));
+ assert.ok(header);
+ const value=header.slice("startfund-profile=".length).split(";")[0]!;
+ const [id,mac,extra]=value.split(".");
+ assert.ok(id&&mac&&extra===undefined);
+ assert.match(id,/^[0-9a-f-]{36}$/);
+ assert.match(mac,/^[A-Za-z0-9_-]{43}$/);
+ assert.equal(await radarProfileId(new Headers({cookie:`startfund-profile=${value}`})),id);
+});
+
+test("profile cookies fail closed in production without the auth secret",async()=>{
+ const secret=process.env.BETTER_AUTH_SECRET,nodeEnv=process.env.NODE_ENV,testContext=process.env.NODE_TEST_CONTEXT;
+ Object.assign(process.env,{NODE_ENV:"production"});
+ delete process.env.BETTER_AUTH_SECRET;
+ delete process.env.NODE_TEST_CONTEXT;
+ try{
+  const id=randomUUID();
+  assert.equal(signedProfileId(id),undefined);
+  assert.equal(await radarProfileId(new Headers({cookie:`startfund-profile=${id}.${"a".repeat(43)}`})),undefined);
+  const scan=await scanRoute(new Request(origin+"/api/radar",{method:"POST",
+   headers:{"content-type":"application/json"},body:JSON.stringify(demo)}));
+  assert.equal(scan.status,200);
+  assert.ok(!scan.headers.getSetCookie().some(value=>value.startsWith("startfund-profile=")));
+ }finally{
+  if(secret===undefined)delete process.env.BETTER_AUTH_SECRET;else process.env.BETTER_AUTH_SECRET=secret;
+  if(nodeEnv===undefined)Reflect.deleteProperty(process.env,"NODE_ENV");else Object.assign(process.env,{NODE_ENV:nodeEnv});
+  if(testContext===undefined)delete process.env.NODE_TEST_CONTEXT;else process.env.NODE_TEST_CONTEXT=testContext;
+ }
 });

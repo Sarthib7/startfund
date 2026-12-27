@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { profileCookie,radarProfileId } from "../../../lib/accounts";
+import { profileCookie,radarProfileId,signedProfileId } from "../../../lib/accounts";
 import { profileSchema } from "../../../lib/domain";
 import { newProduct,productHeader } from "../../../lib/product-keys";
 import { addProduct,listProducts,productGone,productLimitReached,rememberProduct,saveProduct } from "../../../lib/products";
@@ -27,7 +27,8 @@ export async function POST(request:Request){
   }
   if(accountId)return await saveProduct(accountId,id,profile.data,result)?response:productGone();
   await save(id,profile.data,result);
-  response.cookies.set(profileCookie,id,{httpOnly:true,sameSite:"lax",path:"/",secure:request.headers.get("x-forwarded-proto")==="https" || new URL(request.url).protocol==="https:",maxAge:60*60*24*90});
+  const signed=signedProfileId(id);
+  if(signed)response.cookies.set(profileCookie,signed,{httpOnly:true,sameSite:"lax",path:"/",secure:request.headers.get("x-forwarded-proto")==="https" || new URL(request.url).protocol==="https:",maxAge:60*60*24*90});
   return response;
  },adding?{
   // Before the search is counted, so a full plan doesn't cost one.
