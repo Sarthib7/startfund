@@ -57,9 +57,11 @@ On schedule: fetch+parse the source (`observeSource`), read `priorRows`, then in
 1. `reopenStatements` — un-archive items that returned and are no longer Closed (`lib/archive.ts`, `lib/store.ts:64-70`).
 2. `archiveStatements` — archive dropped (`delisted`) / now-Closed (`expired`) items (`lib/archive.ts`).
 3. `DELETE FROM opportunities WHERE source=?` + reinsert current rows.
-4. Per-item signal INSERT (`Newly observed` / `Deadline changed`) + `sources` blob rewrite.
+4. Signals for new listings and moved deadlines (`Newly observed` / `Deadline changed`), compared with the stored `sources` blob inside the batch + `sources` blob rewrite.
 
-A returning item is re-signalled by the existing per-item logic; the archive row deletion durably records the reopen. No separate event type (keeps the MCP `get_funding_updates` contract unchanged). `listingStatus` derives Open/Rolling/Late/Forthcoming/Closed at read time (`lib/domain.ts:191-196`); Closed is hidden from catalog/radar (`lib/store.ts:229`, `lib/domain.ts:219`).
+Steps 3 and 4 are one statement per table, whatever the number of listings. Every listing is rewritten daily because `fetchedAt` is shown as "last checked".
+
+A returning item is re-signalled by step 4; the archive row deletion durably records the reopen. No separate event type (keeps the MCP `get_funding_updates` contract unchanged). `listingStatus` derives Open/Rolling/Late/Forthcoming/Closed at read time (`lib/domain.ts:191-196`); Closed is hidden from catalog/radar (`lib/store.ts:229`, `lib/domain.ts:219`).
 
 ### Jobs (`lib/scheduled-crawlers.ts`, `lib/funders.ts`, `lib/store.ts`)
 Pure TypeScript data jobs (no LLM): `runScheduledCrawlers` (`:123`), `runKnownFundingCrawlers` (`:107`), `runFundingOutcomes` (`:144`), `runFundingDiscovery` (`:148`), `syncFunders` (`lib/funders.ts:740`), `catalog` (`lib/store.ts:212`). Each source is gated by `crawler_state.next_run` (daily cadence), so repeat/concurrent runs are idempotent and cheap.

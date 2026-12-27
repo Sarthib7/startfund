@@ -79,34 +79,41 @@ export async function sourceRows(name: Source) {
       const german=name==="Förderdatenbank" ? await germanGrantRun(read,stored,at,process.env.RADAR_SOURCE_CONTACT) : null;
       const {items:found,writes:evidenceWrites,warning} = await observeSource(name,at,german?.read??read);
       const items=german?.merge(found)??found;
-      const priorRows=await store.all("SELECT id,program_id,data FROM opportunities WHERE source=?",name) as PriorOpportunityRow[];
-      const archivedRows=await store.all("SELECT id FROM opportunity_archive WHERE source=?",name) as {id:string}[];
+      const [priorRows,archivedRows]=await Promise.all([
+        store.all("SELECT id,program_id,data FROM opportunities WHERE source=?",name) as Promise<PriorOpportunityRow[]>,
+        store.all("SELECT id FROM opportunity_archive WHERE source=?",name) as Promise<{id:string}[]>,
+      ]);
       // Un-archiving runs in the same batch as archiving: a returning not-Closed item is
       // deleted from the archive here and skipped by archiveStatements below, so the two
       // never fight. The existing per-item signal INSERT re-signals it ("Newly observed"
       // for delisted returns, "Deadline changed" for expired ones) with no new event type.
       const reopen=reopenStatements(name,archivedRows.map(row=>row.id),items,at);
       const writes:Statement[]=[...evidenceWrites,...reopen.statements,...archiveStatements(name,priorRows,items,at),{sql:"DELETE FROM opportunities WHERE source=?",args:[name]}];
-      for(const item of items){
-        if(item.programId) writes.push({sql:"INSERT INTO programs VALUES (?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name",args:[item.programId,item.title]});
-        writes.push({sql:"INSERT INTO opportunities VALUES (?,?,?,?)",args:[item.id,name,item.programId??null,JSON.stringify(item)]});
-        const id=item.signal ? item.id : `${item.id}-${at}-${randomUUID()}`;
-        const observed=item.postedAt??at;
-        const signal={id,title:item.title,source:name,url:item.url,observed,postedAt:item.postedAt,fetchedAt:at,rights:rights[name],
-          region:item.region,countries:item.countries,topicText:[item.kind,...(item.focusTopics??[]),item.description??""].join(" ").slice(0,1500),
-          opportunityId:item.id,deliveryDeadline:item.deadline,deliveryClosed:item.status==="Closed"||item.sourceClosed===true};
-        if(item.signal){
-          writes.push({sql:"INSERT INTO signals VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET observed=excluded.observed,data=excluded.data",
-            args:[id,name,observed,signalJson({...signal,kind:"Market signal"})]});
-        }else{
-          writes.push({sql:`INSERT INTO signals
-            SELECT ?,?,CASE WHEN prior.key IS NULL THEN ? ELSE ? END,CASE WHEN prior.key IS NULL THEN ? ELSE ? END
-            FROM sources LEFT JOIN json_each(sources.data) AS prior ON json_extract(prior.value,'$.id')=?
-            WHERE sources.name=? AND (prior.key IS NULL OR json_extract(prior.value,'$.deadline') IS NOT ?)`,
-            args:[id,name,observed,at,signalJson({...signal,kind:"Newly observed"}),
-              signalJson({...signal,kind:"Deadline changed",observed:at,deadline:item.deadline}),item.id,name,item.deadline]});
-        }
-      }
+      // One statement per table, whatever the number of listings.
+      const insert=(sql:string,rows:unknown[][],...args:string[])=>{if(rows.length)writes.push({sql,args:[JSON.stringify(rows),...args]});};
+      insert(`INSERT INTO programs SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?) WHERE true
+        ON CONFLICT(id) DO UPDATE SET name=excluded.name WHERE programs.name<>excluded.name`,items.flatMap(item=>item.programId?[[item.programId,item.title]]:[]));
+      insert("INSERT INTO opportunities SELECT json_extract(value,'$[0]'),?2,json_extract(value,'$[1]'),json_extract(value,'$[2]') FROM json_each(?1)",
+        items.map(item=>[item.id,item.programId??null,JSON.stringify(item)]),name);
+      const signal=(item:Opportunity,id:string,kind:object)=>signalJson({id,title:item.title,source:name,url:item.url,observed:item.postedAt??at,postedAt:item.postedAt,fetchedAt:at,rights:rights[name],
+        region:item.region,countries:item.countries,topicText:[item.kind,...(item.focusTopics??[]),item.description??""].join(" ").slice(0,1500),
+        opportunityId:item.id,deliveryDeadline:item.deadline,deliveryClosed:item.status==="Closed"||item.sourceClosed===true,...kind} as Signal);
+      insert(`INSERT INTO signals SELECT json_extract(value,'$[0]'),?2,json_extract(value,'$[1]'),json_extract(value,'$[2]') FROM json_each(?1) WHERE true
+        ON CONFLICT(id) DO UPDATE SET observed=excluded.observed,data=excluded.data`,
+        items.filter(item=>item.signal).map(item=>[item.id,item.postedAt??at,signal(item,item.id,{kind:"Market signal"})]),name);
+      // Only listings that look new or moved are sent, and the database compares them once more with the
+      // listings it holds now, so two refreshes at the same time don't journal the same change twice.
+      const deadlines=new Map(stored.map(item=>[item.id,item.deadline??null]));
+      insert(`INSERT INTO signals WITH prior AS MATERIALIZED (
+         SELECT json_extract(p.value,'$.id') AS id,json_extract(p.value,'$.deadline') AS deadline FROM sources,json_each(sources.data) p WHERE sources.name=?2)
+        SELECT json_extract(n.value,'$[0]'),?2,CASE WHEN prior.id IS NULL THEN json_extract(n.value,'$[1]') ELSE ?3 END,
+         CASE WHEN prior.id IS NULL THEN json_extract(n.value,'$[2]') ELSE json_extract(n.value,'$[3]') END
+        FROM json_each(?1) n JOIN sources ON sources.name=?2 LEFT JOIN prior ON prior.id=json_extract(n.value,'$[4]')
+        WHERE prior.id IS NULL OR prior.deadline IS NOT json_extract(n.value,'$[5]')`,
+        (previous?items:[]).filter(item=>!item.signal&&(!deadlines.has(item.id)||deadlines.get(item.id)!==(item.deadline??null))).map(item=>{
+          const id=`${item.id}-${at}-${randomUUID()}`;
+          return [id,item.postedAt??at,signal(item,id,{kind:"Newly observed"}),signal(item,id,{kind:"Deadline changed",observed:at,deadline:item.deadline}),item.id,item.deadline];
+        }),name,at);
       writes.push({sql:"INSERT INTO sources VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET scanned=excluded.scanned,data=excluded.data",args:[name,at,JSON.stringify(items)]});
       await store.batch(writes);
       noteSource({found:items.length,...listingChanges(stored,items),...(warning&&{reason:warning})});
