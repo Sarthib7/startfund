@@ -1,10 +1,9 @@
 import { fitSignals } from "../lib/match-insights";
 import { seedFunders } from "../lib/funders";
-import { amountFigure, dateFigure, fitLabels, fitLevel, formatMoney, kindLabels, withCountedAmounts } from "../lib/match-copy";
+import { dateFigure, fitLabels, fitLevel, formatMoney, kindLabels, rowAmountFigure, withCountedAmounts } from "../lib/match-copy";
 import type { Offer } from "../lib/offers";
 import { potential, type Potential } from "../lib/potential";
-import { terms } from "../lib/project-check";
-import { publishedFigures } from "../lib/published-figures";
+import { figureOffer, isOffer, publishedFigures } from "../lib/published-figures";
 import { rank, shortlist, type Match, type Opportunity, type Profile } from "../lib/domain";
 import { FitMeter, SignalMark } from "./fit";
 import { FundingLogo } from "./funding-logo";
@@ -13,27 +12,24 @@ import { FundingLogo } from "./funding-logo";
 const example:Profile={name:"Example",sector:"Health",description:"Software that helps patients recover at home after surgery",stage:"Pre-seed",
  region:"US",companyCountry:"US",needs:["Grant","Accelerator","VC","Perks"]} as Profile;
 
-// The database isn't available here, so the amounts come straight from the figures it is filled with.
+// The database isn't available here, so an accelerator's or investor's own figures come straight from what's filled in by hand.
 function exampleOffers(){
  const offers=new Map<string,Offer[]>();
- for(const {funderId,kind,amount,amountMax,currency,bound,place,note,quote,checked,url} of publishedFigures){
-  if(kind!=="standard_deal"&&kind!=="first_cheque"||place||!amount||!currency)continue;
-  offers.set(funderId,[...(offers.get(funderId)??[]),{type:"cash",low:bound==="up_to"?null:amount,high:bound==="at_least"?null:amountMax??amount,currency,note,quote,checked,url}]);
- }
+ for(const figure of publishedFigures.filter(isOffer))offers.set(figure.funderId,[...(offers.get(figure.funderId)??[]),figureOffer(figure)]);
  return offers;
 }
-const nsf=terms["nsf-sbir"];
-const nsfOffer:Offer={type:"cash",low:nsf.low,high:nsf.high,currency:nsf.currency,note:nsf.note,quote:"",checked:"",url:nsf.url};
 
+// Program rows already carry their real offers, such as nsf-seed's own published phases, so nothing is invented here.
 export function landingExample(programs:Opportunity[],now:string):{matches:Match[];potential:Potential}{
- const at=Date.parse(now),matches=rank(programs.map(row=>row.id==="nsf-seed"&&!row.offers?.length?{...row,offers:[nsfOffer]}:row),example,at);
+ const at=Date.parse(now),matches=rank(programs,example,at);
  const result=potential({profile:example,matches,funders:seedFunders(),offers:exampleOffers(),now:at});
  return {matches:withCountedAmounts(shortlist(matches).slice(0,2),result),potential:result};
 }
 
 const partLabels={grants:"Grants",accelerator:"One accelerator",investor:"A first investor"};
 
-export function LandingShortlist({matches,potential:{main,parts},now}:{matches:Match[];potential:Potential;now:string}){
+export function LandingShortlist({matches,potential,now}:{matches:Match[];potential:Potential;now:string}){
+ const {main,parts}=potential;
  return <figure className="shortlist"><figcaption>Example: an invented health software startup in the US</figcaption>
   {main&&<div className="shortlist-total">
    <p>It could apply for up to <strong>{formatMoney(main.total,main.currency)}</strong></p>
@@ -41,7 +37,7 @@ export function LandingShortlist({matches,potential:{main,parts},now}:{matches:M
     {part.items.length===1?<a href={part.items[0].url} target="_blank" rel="noreferrer">{part.items[0].name}</a>:<span>{part.count} programs</span>}</dd></div>)}</dl>
    <p>Real amounts from the programs’ own pages. It isn’t a promise, and no company gets all of it.</p>
   </div>}
-  <ul>{matches.map(match=>{const amount=amountFigure(match),date=dateFigure(match,now);return <li key={match.id}>
+  <ul>{matches.map(match=>{const amount=rowAmountFigure(match,potential),date=dateFigure(match,now);return <li key={match.id}>
    <FundingLogo id={match.programId??match.id} url={match.url} size={36} compact/>
    <div><h3><a href={match.url} target="_blank" rel="noreferrer">{match.title}</a></h3>
     <p>{[kindLabels[match.kind],amount.known?`up to ${amount.value}`:null,date.known?date.value+(date.note?`, ${date.note}`:""):"dates on official page"].filter(Boolean).join(" · ")}</p>
