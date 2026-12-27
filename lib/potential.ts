@@ -54,9 +54,12 @@ const reasons={
  notOpen:"Not counted: not open yet",
  unconfirmed:"Not counted: we couldn’t confirm it’s open now",
  unclear:"Not counted: the listing doesn’t confirm this amount for a company like yours",
+ needsInvestor:"Not counted: for startups that already have an investor",
 };
+// Lowercases a reason clause's first letter, unless it starts with an acronym such as "NIH" or "EU".
+const lowerFirst=(text:string)=>/^[A-Z]{2,}\b/.test(text)?text:text.charAt(0).toLowerCase()+text.slice(1);
 type PartId=PotentialPart["id"];
-type Quote=Pick<Offer,"type"|"low"|"high"|"currency"|"countries"|"note"|"url">&{quote:string|null};
+type Quote=Pick<Offer,"type"|"low"|"high"|"currency"|"countries"|"note"|"url"|"needs">&{quote:string|null};
 type Program={key:string;name:string;kind:Match["kind"];urls:string[];score:number;listings:Match[];funder?:Funder};
 type Priced={program:Program;offer:Quote;value:number;why?:string};
 
@@ -85,7 +88,7 @@ function listingBlock(m:Match,p:Profile,asOf:string){
  const status=listingStatus(m,asOf);
  if(status==="Forthcoming")return reasons.notOpen;
  const first=(m.prerequisites??[]).filter(need=>!(need==="Requires prior NIH SBIR/STTR award"&&p.priorNihAward||need==="Clinical trial required"&&p.plansClinicalTrial));
- return locationBlock(m,p)??(m.kind==="Grant"&&researchOnly.test(`${m.title}\n${m.description??""}`)?reasons.research:undefined)??(first.length?`Not counted: you need something first (${first.join(", ").toLowerCase().replace("nih sbir/sttr","NIH SBIR/STTR")})`:undefined)??stageBlock(m.targetStages??[],p)??
+ return locationBlock(m,p)??(m.kind==="Grant"&&researchOnly.test(`${m.title}\n${m.description??""}`)?reasons.research:undefined)??(first.length?`Not counted: you need something first (${lowerFirst(first.join(", "))})`:undefined)??stageBlock(m.targetStages??[],p)??
   (m.kind!=="Accelerator"&&m.kind!=="VC"&&status!=="Open"&&status!=="Rolling"?reasons.unconfirmed:undefined);
 }
 const stageBlock=(stages:readonly string[],p:Profile)=>!stages.length||stageMatches(stages,p.stage)?undefined:p.stage==="Not sure"?reasons.addStage:reasons.otherStage;
@@ -121,6 +124,8 @@ const tally=(money:Money[],first?:string):Money[]=>{
 
 export function potential({profile:p,matches,funders,offers,now}:{profile:Profile;matches:Match[];funders:Funder[];offers:Map<string,Offer[]>;now:number}):Potential{
  const asOf=new Date(now).toISOString(),country=companyCountry(p),home=currencies[country??""]??(!country&&p.region==="EU"?"EUR":"USD");
+ // Before Seed, an offer that needs an investor doesn't count; its program's open tier does, if it has one.
+ const earlyStage=p.stage==="Idea"||p.stage==="Pre-seed"||p.stage==="Not sure";
  const open:Priced[][]=[],credits:Priced[][]=[],rejected:Priced[]=[];
  let unpublished=0;
 
@@ -142,6 +147,7 @@ export function potential({profile:p,matches,funders,offers,now}:{profile:Profil
    if(value===null||!https(offer.url))return [];
    const why=(kind==="Tender"?reasons.contract:kind==="Growth"?reasons.loan:undefined)??block??
     (offer.countries?.length&&!country?reasons.addCountry:offer.countries?.length&&!offer.countries.includes(country!)?reasons.otherCountry:undefined)??
+    (offer.needs==="investor"&&earlyStage?reasons.needsInvestor:undefined)??
     (offer.type==="cash"&&partOf(kind)==="grants"&&limitedCurrencies.has(offer.currency)&&value>grantLimits[p.stage]?p.stage==="Growth"?reasons.largeProject:reasons.laterStage:undefined);
    return [{program,offer,value,why}];
   });

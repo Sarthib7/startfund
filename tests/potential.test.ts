@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {profileSchema,rank,type Match,type Opportunity,type Profile} from "../lib/domain";
-import type {Funder} from "../lib/funders";
+import {seedFunders,type Funder} from "../lib/funders";
 import type {Offer} from "../lib/offers";
-import {grantLimits,potential} from "../lib/potential";
+import {curatedProgramRows} from "../lib/programs";
+import {grantLimits,potential,type Money} from "../lib/potential";
+import {figureOffer,isOffer,publishedFigures} from "../lib/published-figures";
 import {visibleRadar} from "../lib/visibility";
 
 const now=Date.parse("2026-12-01T12:00:00Z");
@@ -198,4 +200,42 @@ test("on Free the totals stay whole and nothing about a locked match is sent",()
   assert.deepEqual([free.credits.count,free.credits.locked,free.notCounted.count,free.notCounted.locked],[1,1,1,1]);
   assert.equal(visibleRadar(radar,"Pro",p).potential,full);
  }finally{if(before===undefined)delete process.env.FREE_VISIBLE_OPPORTUNITIES;else process.env.FREE_VISIBLE_OPPORTUNITIES=before;}
+});
+
+test("before Seed, an offer that needs an investor doesn't count unless its program has an open tier too",()=>{
+ const perk=(id:string,offers:Offer[])=>listing(id,{kind:"Perks",region:"Global",generic:true,offers});
+ const backedOnly=[perk("backed-only",[offer({type:"credits",high:200_000,needs:"investor"})])];
+ const withOpen=[perk("with-open",[offer({type:"credits",high:200_000,needs:"investor"}),offer({type:"credits",high:5_000})])];
+ for(const stage of ["Idea","Pre-seed","Not sure"] as const){
+  const onlyResult=work(company({stage}),backedOnly);
+  assert.equal(onlyResult.credits.count,0);
+  assert.match(reason(onlyResult,"backed-only")!,/already have an investor/);
+  const openResult=work(company({stage}),withOpen);
+  assert.equal(openResult.credits.count,1);
+  assert.equal(openResult.credits.items[0].counted,5_000,stage);
+ }
+ for(const stage of ["Seed","Growth"] as const)assert.equal(work(company({stage}),withOpen).credits.items[0].counted,200_000,stage);
+ // A cash offer that needs an investor follows the same rule.
+ const cashBacked=[listing("cash-backed",{offers:[offer({needs:"investor",high:50_000})]})];
+ assert.match(reason(work(company({stage:"Idea"}),cashBacked),"cash-backed")!,/already have an investor/);
+ assert.equal(part(work(company({stage:"Seed"}),cashBacked),"grants").count,1);
+});
+
+test("a prerequisite reason lowercases only its first letter, and never a leading acronym",()=>{
+ const p=company(),listings=[listing("req",{prerequisites:["Requires prior NIH SBIR/STTR award"],offers:[offer()]}),listing("eu",{prerequisites:["EU residency is required"],offers:[offer()]})];
+ const result=potential({profile:p,matches:rank(listings,p,now).map(match=>({...match,score:80})) as Match[],funders:[],offers:new Map(),now});
+ assert.equal(reason(result,"req"),"Not counted: you need something first (requires prior NIH SBIR/STTR award)");
+ assert.equal(reason(result,"eu"),"Not counted: you need something first (EU residency is required)");
+});
+
+test("for an idea-stage US company with real offers, the headline total is exactly the sum of what's shown",()=>{
+ const now="2026-12-27T12:00:00Z",idea=company({stage:"Idea",description:"AI software for developers, cloud infrastructure and deep tech",sector:"AI software"});
+ const offers=new Map<string,Offer[]>();
+ for(const figure of publishedFigures.filter(isOffer))offers.set(figure.funderId,[...(offers.get(figure.funderId)??[]),figureOffer(figure)]);
+ const matches=rank(curatedProgramRows(now),idea,Date.parse(now)) as Match[];
+ const result=potential({profile:idea,matches,funders:seedFunders(),offers,now:Date.parse(now)});
+ const sum=(items:{currency:string;counted:number}[],currency:string)=>items.filter(item=>item.currency===currency).reduce((total,item)=>total+item.counted,0);
+ const partItems=result.parts.flatMap(part=>part.items);
+ for(const money of [result.main,...result.others].filter((m):m is Money=>m!==null))assert.equal(money.total,sum(partItems,money.currency));
+ for(const money of result.credits.totals)assert.equal(money.total,sum(result.credits.items,money.currency));
 });
