@@ -1,8 +1,8 @@
 # Startfund MCP: client and auth guide
 
-Startfund exposes fourteen public MCP tools and three operator-only tools over two transports. The stdio bridge runs in a local checkout. The remote HTTP server runs in a Railway container behind the app gateway. The public entrypoint is the app domain, and it is protected by OAuth.
+Startfund exposes fourteen public MCP tools and three operator-only tools over two transports. The stdio bridge runs in a local checkout. The remote HTTP server runs in a Railway container behind the app gateway. The public entrypoint is `https://mcp.startfund.ironvale.llc/v1`, and it is protected by OAuth.
 
-Written against `origin/main` at `bef4245` on 2026-12-02. Every repo claim cites `path:line`. Line references were re-checked against that commit on 2026-12-02. Behavior marked VERIFIED was recorded in this checkout on 2026-12-02; the MCP protocol, auth, and OAuth test subset was re-run for this correction (25 pass, 0 fail). Deployment facts are marked REPORTED or UNVERIFIED. The two billing tools, `create_checkout` and `get_billing_status`, were documented on 2026-12-26 against the frozen contract; their implementation lands in the agent-payments branches after `0fbc06e`, so claims about them cite paths without line numbers and are marked CONTRACT until the code merges.
+Written against `origin/main` at `bef4245` on 2026-12-02. Every repo claim cites `path:line`. Line references were re-checked against that commit on 2026-12-02. Behavior marked VERIFIED was recorded in this checkout on 2026-12-02; the MCP protocol, auth, and OAuth test subset was re-run for this correction (25 pass, 0 fail). Deployment facts are marked REPORTED or UNVERIFIED. The two billing tools, `create_checkout` and `get_billing_status`, were documented 2026-12-26 against the frozen contract and shipped 2026-12-27 (PRs #193/#194; security hardening #196). Claims about them cite paths; the tool set and endpoint facts were re-verified against production on 2026-12-27.
 
 The remote endpoint is published at the MCP subdomain: `https://mcp.startfund.ironvale.llc/v1` (aliases: `https://mcp.startfund.ironvale.llc/mcp`, `https://startfund.ironvale.llc/mcp`). The app serves that path as a gateway and forwards each request to the Railway container. OAuth protects it, and the discovery files name the same public endpoint (`app/.well-known/_lib/discovery.ts:8`). See [OAuth status](#oauth-status) and [The public gateway](#the-public-gateway).
 
@@ -33,7 +33,7 @@ The tool schemas are the `inputSchema` values returned by `tools/list` (`scripts
 
 ### Billing tools
 
-CONTRACT, documented 2026-12-26; the code lands in the agent-payments branches. `create_checkout` and `get_billing_status` both require a verified account identity: the account's own OAuth access token. Operator API keys (service or agency keys) and visitor cookies are not account identities and are rejected. The error shapes echo `lib/account-state.ts`.
+SHIPPED 2026-12-27 (PRs #193/#194, #196), documented 2026-12-26 against this contract. `create_checkout` and `get_billing_status` both require a verified account identity: the account's own OAuth access token. Operator API keys (service or agency keys) and visitor cookies are not account identities and are rejected. The error shapes echo `lib/account-state.ts`.
 
 | Check | Rule |
 | --- | --- |
