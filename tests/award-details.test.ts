@@ -5,7 +5,7 @@ import {db} from "../lib/database";
 import {evidenceObservationWrite,evidenceSourceWrite} from "../lib/evidence-ingest";
 import {cordisProject} from "../lib/facts";
 import {funderMoney,moneyRow,rebuildFunderMoney} from "../lib/funder-money";
-import {importAwardBatch,recipientAttribution} from "../lib/funding-deployments";
+import {importAwardBatch} from "../lib/funding-deployments";
 import {recentRuns} from "../lib/pipeline-runs";
 import {runFullPipeline} from "../lib/scheduled-crawlers";
 import {SourceHttpError,type Reader} from "../lib/transport";
@@ -100,7 +100,7 @@ test("a slow source gets no second request",async()=>{
  assert.deepEqual(await importAwardBatch({read:slow,now:()=>clock,wait:async()=>{}}),{requests:1,awards:50});
 });
 
-test("imported awards split by sector and country, credit D&B and keep addresses out",async()=>{
+test("imported awards split by sector and country, and keep recipient names and addresses out",async()=>{
  await reset();
  const api=usaSpending({"075 grant":2,"075 contract":1,"049 grant":1});
  await api.run();await api.run(1);
@@ -109,13 +109,13 @@ test("imported awards split by sector and country, credit D&B and keep addresses
  assert.deepEqual(nih.byDirection.sector.map(row=>[row.value,row.amount,row.records]),[["Health",3000,3]]);
  assert.deepEqual(nih.byDirection.country.map(row=>[row.value,row.currency,row.amount]),[["US","USD",3000]]);
  assert.deepEqual(nih.byDirection.productType.map(row=>row.value),["unclassified"]);
- assert.deepEqual([nih.recent[0].recipient,nih.recent[0].sectorBasis],["PURE BIOMASS INC.","rule"]);
- assert.deepEqual(nih.coverage.attribution,[recipientAttribution]);
+ assert.equal(nih.recent[0].sectorBasis,"rule");
+ assert.ok(!api.calls.some(call=>call.fields.some(field=>/Recipient (Name|Location)/.test(field))));
  assert.ok(!JSON.stringify(nih).includes(uei));
  const nsf=await funderMoney("nsf-sbir");
  assert.deepEqual([nsf.byDirection.sector[0].value,nsf.recent[0].sectorBasis],["unclassified",null]);
  const stored=JSON.stringify(await (await db()).all("SELECT data FROM evidence_observations"));
- assert.ok(stored.includes('\\"state\\":\\"CA\\"')&&!/SAXONY|ENCINITAS|92024/.test(stored));
+ assert.ok(!/PURE BIOMASS|SAXONY|ENCINITAS|92024/.test(stored));
 });
 
 test("a failed batch is named in the run journal, stops nothing else and does not block the other programmes",async()=>{
@@ -140,9 +140,9 @@ test("awards stored before these details existed stay readable, and the batch ad
   material:{id,funderId:"nsf-sbir",agency:"049",type:"grant",recipient:uei,start:"2026-04-01",end:null,obligation:900,outlay:null,description:"SBIR"}})]);
  await rebuildFunderMoney();
  const before=await funderMoney("nsf-sbir");
- assert.deepEqual([before.awarded[0].amount,before.byDirection.country[0].value,before.recent[0].recipient],[900,"unclassified",null]);
+ assert.deepEqual([before.awarded[0].amount,before.byDirection.country[0].value],[900,"unclassified"]);
  await api.run();
  await rebuildFunderMoney();
  const after=await funderMoney("nsf-sbir");
- assert.deepEqual([after.awarded[0].amount,after.awarded[0].records,after.byDirection.country[0].value,after.recent[0].recipient],[1000,1,"US","PURE BIOMASS INC."]);
+ assert.deepEqual([after.awarded[0].amount,after.awarded[0].records,after.byDirection.country[0].value],[1000,1,"US"]);
 });

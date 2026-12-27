@@ -53,7 +53,7 @@ USAspending: per tracked funder, one filtered award search, pages at `limit` 100
 
 ## Licence and attribution
 
-USAspending: print `recipientAttribution` (`lib/funding-deployments.ts`; `funderMoney()` returns it in `coverage.attribution`) wherever recipient data renders. Store UEI, name, state and country only, not street address, and never export recipient rows ([D&B](https://www.usaspending.gov/db_info)). The API "do[es] not currently require any authorization" ([docs](https://api.usaspending.gov/docs/endpoints)). No attribution rule for the site's own data was found: UNVERIFIED.
+USAspending: recipient names and addresses are Dun & Bradstreet data with limits on bulk use ([D&B](https://www.usaspending.gov/db_info)), so the import does not request them. If they are ever shown, print "Recipient names and addresses: Dun & Bradstreet, Inc." The UEI is stored for matching only and never shown. The API "do[es] not currently require any authorization" ([docs](https://api.usaspending.gov/docs/endpoints)). No attribution rule for the site's own data was found: UNVERIFIED.
 
 IRS: "Content on this website that was created or maintained by federal employees in the course of their duties is not subject to copyright and may be freely copied. Credit is requested." ([Use of content](https://www.irs.gov/about-irs/use-of-content-from-irsgov)). Print "Source: IRS Form 990-PF e-file data". The same page bans implying IRS endorsement, so no IRS seal in branding.
 

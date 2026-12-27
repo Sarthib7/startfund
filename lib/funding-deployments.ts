@@ -7,9 +7,7 @@ import {post,reader,type Reader} from "./transport";
 
 export const deploymentSource="USAspending";
 const version="usaspending-sbir-v2";
-const rights="USAspending.gov federal award data; public figures only. Recipient identifiers are used for internal matching, not published. Recipient names and countries need the D&B credit and are not exported in bulk.";
-// Required by https://www.usaspending.gov/db_info wherever a recipient's name or place is shown.
-export const recipientAttribution="Recipient names and locations: Dun & Bradstreet, Inc.";
+const rights="USAspending.gov federal award data; public figures only. Recipient identifiers are used for internal matching, not published. Recipient names and addresses are Dun & Bradstreet data with limits on bulk use, so they are not requested.";
 export const usaSpendingOrigin="https://api.usaspending.gov";
 export const federalPrograms=[
  {id:"nsf-sbir",agency:"049",name:"National Science Foundation"},
@@ -20,14 +18,11 @@ const awardTypes={grant:["02","03","04","05"],contract:["A","B","C","D"]} as con
 type AwardType=keyof typeof awardTypes;
 const streams=federalPrograms.flatMap(program=>(Object.keys(awardTypes) as AwardType[]).map(type=>({key:program.id+" "+type,program,type})));
 const code=z.object({code:z.string().nullish()}).nullish();
-// The location object also holds the street address; parsing drops it, so it is never stored.
 const awardRow=z.object({
  generated_internal_id:z.string().regex(/^[A-Za-z0-9_./-]+$/),
  "Awarding Agency Code":z.string(),
  "Awarding Sub Agency":z.string().nullish(),
  "Recipient UEI":z.string().nullish(),
- "Recipient Name":z.string().nullish(),
- "Recipient Location":z.object({location_country_code:z.string().nullish(),state_code:z.string().nullish()}).nullish(),
  NAICS:code,
  PSC:code,
  primary_assistance_listing:z.object({cfda_number:z.string().nullish()}).nullish(),
@@ -43,7 +38,7 @@ type Award={
  id:string;funderId:string;agency:string;type:AwardType;recipient:string|null;start:string|null;end:string|null;
  obligation:number|null;outlay:number|null;description:string;
  // Not on awards stored before usaspending-sbir-v2.
- recipientName?:string|null;country?:string|null;state?:string|null;naics?:string|null;psc?:string|null;listing?:string|null;
+ country?:string;naics?:string|null;psc?:string|null;listing?:string|null;
 };
 const day=(value:string|null|undefined)=>value&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&
  new Date(value).toISOString().slice(0,10)===value?value:null;
@@ -58,8 +53,8 @@ async function awardPage(read:Reader,program:typeof federalPrograms[number],type
  const data=pageSchema.parse(await post(read,usaSpendingOrigin+"/api/v2/search/spending_by_award/",{
   filters:{time_period:[{start_date:from,end_date:through}],award_type_codes:awardTypes[type],keywords:["SBIR","STTR"],
    agencies:[{type:"awarding",tier:parent?"subtier":"toptier",name:program.name,...(parent?{toptier_name:parent}:{})}]},
-  fields:["Award ID","Awarding Agency Code","Awarding Sub Agency","Recipient Name",
-   "Recipient UEI","Recipient Location","NAICS","PSC","primary_assistance_listing","Start Date","End Date","Award Amount","Total Outlays","Description"],
+  fields:["Award ID","Awarding Agency Code","Awarding Sub Agency",
+   "Recipient UEI","NAICS","PSC","primary_assistance_listing","Start Date","End Date","Award Amount","Total Outlays","Description"],
   sort:"Award ID",...paging,
  }));
  const awards=data.results.flatMap((row):Award[]=>{
@@ -67,13 +62,11 @@ async function awardPage(read:Reader,program:typeof federalPrograms[number],type
    !/\b(?:SBIR|STTR|Small Business Innovation Research|Small Business Technology Transfer)\b/i.test(row.Description??""))return [];
   const start=day(row["Start Date"]),end=day(row["End Date"]);
   if(start&&(start<from||start>through))return [];
-  const uei=row["Recipient UEI"],recipient=uei&&/^[A-Z0-9]{12}$/.test(uei)?uei:null,place=row["Recipient Location"];
+  const uei=row["Recipient UEI"],recipient=uei&&/^[A-Z0-9]{12}$/.test(uei)?uei:null;
   return [{id:row.generated_internal_id,funderId:program.id,agency:program.agency,type,recipient,start,end,
    obligation:amount(row["Award Amount"]),outlay:amount(row["Total Outlays"]),description:row.Description!,
-   // Without a UEI the name is a placeholder such as "MULTIPLE RECIPIENTS" or a redacted person.
-   recipientName:recipient&&(row["Recipient Name"]??null),
-   // SBIR and STTR firms must be based in the US, so no other country code is mapped.
-   country:place?.location_country_code==="USA"?"US":null,state:place?.state_code??null,
+   // Only firms based in the US can get SBIR and STTR awards.
+   country:"US",
    naics:row.NAICS?.code??null,psc:row.PSC?.code??null,listing:row.primary_assistance_listing?.cfda_number??null}];
  });
  return {awards,...data.page_metadata};

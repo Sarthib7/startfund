@@ -3,7 +3,7 @@ import test from "node:test";
 import {db} from "../lib/database";
 import {evidenceObservationWrite,evidenceSourceWrite} from "../lib/evidence-ingest";
 import {countOnce,funderMoney,moneyRow,rebuildFunderMoney,summarizeMoney,type MoneyRow,type MoneyTotal} from "../lib/funder-money";
-import {recipientAttribution,saveFederalDeployments} from "../lib/funding-deployments";
+import {saveFederalDeployments} from "../lib/funding-deployments";
 import {savePublishedTrackEvidence} from "../lib/published-track-evidence";
 
 process.env.RADAR_DB_PATH=":memory:";
@@ -45,7 +45,7 @@ test("federal awards keep missing amounts apart, and the newest version of a rec
  assert.deepEqual(amounts(view.awarded),[["obligation","USD",600,3,1]]);
  assert.deepEqual(view.byYear.map(r=>[r.year,r.amount,r.records]),[[2025,400,2],[null,200,1]]);
  assert.deepEqual(view.recent.map(r=>r.amount),[400,null,200]);
- assert.deepEqual(view.coverage,{level:"sample",records:3,recordsWithoutAmount:1,undatedRecords:1,sources:["USAspending"],attribution:[recipientAttribution]});
+ assert.deepEqual(view.coverage,{level:"sample",records:3,recordsWithoutAmount:1,undatedRecords:1,sources:["USAspending"]});
  assert.equal(view.updated,later);
  assert.ok(!JSON.stringify(view).includes(uei),"recipient identifiers stay out of the public view");
  await saveFederalDeployments([federal("a",null)],"2026-12-12T00:00:00.000Z");
