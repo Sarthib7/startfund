@@ -19,8 +19,48 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Holds the database key only to export the capped browser link target list. Never starts a browser.
+  export-links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: data-ingest
+    outputs:
+      ready: ${{ steps.secrets.outputs.ready }}
+    steps:
+      - id: secrets
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+        run: |
+          if [ -n "$TURSO_DATABASE_URL" ] && [ -n "$TURSO_AUTH_TOKEN" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::Link target export skipped: the data-ingest environment has no database secrets yet."; fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+        if: steps.secrets.outputs.ready == 'true'
+      - run: npx tsx scripts/export-link-targets.ts link-targets.json
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          name: link-targets
+          path: link-targets.json
+          if-no-files-found: error
+          retention-days: 7
+
   # Runs page code in a locked container. No secrets here, on purpose.
   render:
+    needs: export-links
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -37,7 +77,21 @@ jobs:
           path: render-state.json
           key: render-state-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: render-state-
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+        if: needs.export-links.outputs.ready == 'true'
+        with:
+          path: link-render-state.json
+          key: link-render-state-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: link-render-state-
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        if: needs.export-links.outputs.ready == 'true'
+        with:
+          name: link-targets
       - run: npx tsx scripts/render-pages.ts render render.json render-state.json
+        env:
+          RENDER_ENGINE: ${{ inputs.engine || vars.RENDER_ENGINE }}
+      - run: npx tsx scripts/render-pages.ts render-links link-targets.json link-render.json link-render-state.json
+        if: needs.export-links.outputs.ready == 'true'
         env:
           RENDER_ENGINE: ${{ inputs.engine || vars.RENDER_ENGINE }}
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
@@ -45,16 +99,28 @@ jobs:
         with:
           path: render-state.json
           key: render-state-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+        if: always() && hashFiles('link-render-state.json') != ''
+        with:
+          path: link-render-state.json
+          key: link-render-state-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: render
           path: render.json
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        if: needs.export-links.outputs.ready == 'true'
+        with:
+          name: link-render
+          path: link-render.json
+          if-no-files-found: error
+          retention-days: 7
 
   # Holds the database key and never starts a browser.
   ingest:
-    needs: render
+    needs: [export-links, render]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: data-ingest
@@ -81,8 +147,21 @@ jobs:
         if: steps.secrets.outputs.ready == 'true'
         with:
           name: render
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        if: steps.secrets.outputs.ready == 'true' && needs.export-links.outputs.ready == 'true'
+        with:
+          name: link-targets
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+        if: steps.secrets.outputs.ready == 'true' && needs.export-links.outputs.ready == 'true'
+        with:
+          name: link-render
       - run: npx tsx scripts/render-pages.ts ingest render.json
         if: steps.secrets.outputs.ready == 'true'
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+      - run: npx tsx scripts/render-pages.ts ingest-links link-render.json link-targets.json
+        if: steps.secrets.outputs.ready == 'true' && needs.export-links.outputs.ready == 'true'
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
