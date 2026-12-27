@@ -8,15 +8,16 @@ process.env.CRON_SECRET="test-cron-secret";
 import {runFullPipeline} from "../lib/scheduled-crawlers";
 import {GET} from "../app/api/cron/crawl-funding/route";
 
-test("runFullPipeline runs all four groups and isolates a failure via allSettled",async()=>{
+test("runFullPipeline runs every group and isolates a failure via allSettled",async()=>{
  const calls:string[]=[];
  const result=await runFullPipeline({
   crawl:async()=>{calls.push("crawl");return {crawl:"ok"};},
   funderScan:async()=>{calls.push("funders");throw new Error("funder boom");},
   discoveryScan:async()=>{calls.push("discovery");return {discovery:"ok"};},
   briefs:async()=>{calls.push("briefs");return {briefed:0};},
+  awards:async()=>{calls.push("awards");return {awards:0};},
  });
- assert.deepEqual(calls.sort(),["briefs","crawl","discovery","funders"],"all four groups run");
+ assert.deepEqual(calls.sort(),["awards","briefs","crawl","discovery","funders"],"all five groups run");
  assert.deepEqual(result.crawl,{crawl:"ok"});
  assert.deepEqual(result.discovery,{discovery:"ok"});
  assert.deepEqual(result.briefs,{briefed:0});
@@ -32,12 +33,13 @@ test("failing sources neither stop the other groups nor change the returned summ
   funderScan:async()=>{await new Promise(resolve=>setTimeout(resolve,5));calls.push("funders");return {known:{"Seedcamp portfolio":"failed"}};},
   discoveryScan:async()=>{calls.push("discovery");return {discovery:{}};},
   briefs:async()=>{calls.push("briefs");return {briefed:0};},
+  awards:async()=>{await new Promise(resolve=>setTimeout(resolve,10));calls.push("awards");return {awards:2};},
   money:async()=>{calls.push("money");return {records:0};},
   record:async()=>{},
  });
  assert.equal(calls.at(-1),"money","the money rebuild waits for the groups that store evidence");
- assert.deepEqual(calls.sort(),["briefs","crawl","discovery","funders","money"]);
- assert.deepEqual(result,{crawl,funders:{known:{"Seedcamp portfolio":"failed"}},discovery:{discovery:{}},briefs:{briefed:0},money:{records:0}});
+ assert.deepEqual(calls.sort(),["awards","briefs","crawl","discovery","funders","money"]);
+ assert.deepEqual(result,{crawl,funders:{known:{"Seedcamp portfolio":"failed"}},discovery:{discovery:{}},briefs:{briefed:0},awards:{awards:2},money:{records:0}});
 });
 
 test("the crawl cron rejects a missing or wrong CRON_SECRET before running any job",async()=>{

@@ -23,7 +23,7 @@ export class UsageError extends Error{}
 
 const liveDeps:JobDeps={syncFunders,runKnownFundingCrawlers,runFundingOutcomes,runFundingDiscovery,runScheduledCrawlers,runFullPipeline,catalog};
 const usage=`Usage: npx tsx scripts/agent-runner.ts --job <${jobNames.join("|")}>
-  all = the whole daily pipeline: crawl, funders, discovery, briefs`;
+  all = the whole daily pipeline: crawl, funders, discovery, briefs, awards, money`;
 
 // Pure name -> ordered steps mapping, mirroring agent/schedules/*.ts:
 // funder-scan = syncFunders, then both crawlers in parallel;

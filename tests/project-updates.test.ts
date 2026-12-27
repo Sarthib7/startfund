@@ -101,7 +101,7 @@ test("the last check is dated and honest about gaps",()=>{
  assert.equal(sourcesChecked([check(today,{ok:false,issues:[issue("A"),issue("B")]},{name:"funders",ok:false,issues:[issue("A","funders")]})],now),"Last checked today. 2 sources didn’t answer.");
  assert.equal(sourcesChecked([check("2026-12-26T23:50:00.000Z",{ok:false,issues:[issue("A")]})],now),"Last checked yesterday. 1 source didn’t answer.");
  assert.equal(sourcesChecked([check("2026-12-20T03:00:00.000Z",{},{name:"funders",ok:false,error:"boom"})],now),"Last checked on Dec 20, 2026. Part of the check didn’t finish.");
- for(const name of ["briefs","money"])assert.equal(sourcesChecked([check(today,{},{name,ok:false,error:"boom"})],now),"Last checked today.",`${name} is not a source`);
+ for(const name of ["briefs","awards","money"])assert.equal(sourcesChecked([check(today,{},{name,ok:false,error:"boom"})],now),"Last checked today.",`${name} is not a source`);
  assert.equal(sourcesChecked([check(today,{ok:false,error:"boom"}),check("2026-12-26T03:00:00.000Z",{})],now),"The latest check didn’t finish. Last checked yesterday.");
  assert.equal(sourcesChecked([check(today,{ok:false,error:"boom"})],now),"The last check of our sources didn’t finish.");
  assert.equal(sourcesChecked([],now),"We don’t have a record of a check yet.");

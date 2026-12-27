@@ -1,12 +1,13 @@
 import {randomUUID} from "node:crypto";
+import {setTimeout as delay} from "node:timers/promises";
 import {z} from "zod";
 import {db,type Statement} from "./database";
 import {evidenceObservationWrite,evidenceSourceWrite} from "./evidence-ingest";
-import {post,type Reader} from "./transport";
+import {post,reader,type Reader} from "./transport";
 
 export const deploymentSource="USAspending";
-const version="usaspending-sbir-v1";
-const rights="USAspending.gov federal award data; public figures only. Recipient identifiers are used for internal matching, not published.";
+const version="usaspending-sbir-v2";
+const rights="USAspending.gov federal award data; public figures only. Recipient identifiers are used for internal matching, not published. Recipient names and addresses are Dun & Bradstreet data with limits on bulk use, so they are not requested.";
 export const usaSpendingOrigin="https://api.usaspending.gov";
 export const federalPrograms=[
  {id:"nsf-sbir",agency:"049",name:"National Science Foundation"},
@@ -15,21 +16,29 @@ export const federalPrograms=[
 ] as const;
 const awardTypes={grant:["02","03","04","05"],contract:["A","B","C","D"]} as const;
 type AwardType=keyof typeof awardTypes;
+const streams=federalPrograms.flatMap(program=>(Object.keys(awardTypes) as AwardType[]).map(type=>({key:program.id+" "+type,program,type})));
+const code=z.object({code:z.string().nullish()}).nullish();
 const awardRow=z.object({
  generated_internal_id:z.string().regex(/^[A-Za-z0-9_./-]+$/),
  "Awarding Agency Code":z.string(),
  "Awarding Sub Agency":z.string().nullish(),
  "Recipient UEI":z.string().nullish(),
+ NAICS:code,
+ PSC:code,
+ primary_assistance_listing:z.object({cfda_number:z.string().nullish()}).nullish(),
  "Start Date":z.string().nullish(),
  "End Date":z.string().nullish(),
  Description:z.string().nullish(),
  "Award Amount":z.number().nullish(),
  "Total Outlays":z.number().nullish(),
 });
-const pageSchema=z.object({results:z.array(awardRow),page_metadata:z.object({hasNext:z.boolean()})});
+const pageSchema=z.object({results:z.array(awardRow),page_metadata:z.object({hasNext:z.boolean(),
+ last_record_unique_id:z.number().nullish(),last_record_sort_value:z.string().nullish()})});
 type Award={
  id:string;funderId:string;agency:string;type:AwardType;recipient:string|null;start:string|null;end:string|null;
  obligation:number|null;outlay:number|null;description:string;
+ // Not on awards stored before usaspending-sbir-v2.
+ country?:string;naics?:string|null;psc?:string|null;listing?:string|null;
 };
 const day=(value:string|null|undefined)=>value&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&
  new Date(value).toISOString().slice(0,10)===value?value:null;
@@ -37,38 +46,90 @@ const fiscalYear=(date:string)=>Number(date.slice(0,4))+(date.slice(5,7)>="10"?1
 const amount=(value:number|null|undefined)=>value&&value>0?value:null;
 const sourceUrl=(id:string)=>"https://www.usaspending.gov/award/"+encodeURIComponent(id);
 
+const windowStart=(through:string)=>`${fiscalYear(through)-3}-10-01`;
+
+async function awardPage(read:Reader,program:typeof federalPrograms[number],type:AwardType,through:string,paging:object){
+ const from=windowStart(through),parent="parent" in program?program.parent:undefined;
+ const data=pageSchema.parse(await post(read,usaSpendingOrigin+"/api/v2/search/spending_by_award/",{
+  filters:{time_period:[{start_date:from,end_date:through}],award_type_codes:awardTypes[type],keywords:["SBIR","STTR"],
+   agencies:[{type:"awarding",tier:parent?"subtier":"toptier",name:program.name,...(parent?{toptier_name:parent}:{})}]},
+  fields:["Award ID","Awarding Agency Code","Awarding Sub Agency",
+   "Recipient UEI","NAICS","PSC","primary_assistance_listing","Start Date","End Date","Award Amount","Total Outlays","Description"],
+  sort:"Award ID",...paging,
+ }));
+ const awards=data.results.flatMap((row):Award[]=>{
+  if(row["Awarding Agency Code"]!==program.agency||(parent&&row["Awarding Sub Agency"]!==program.name)||
+   !/\b(?:SBIR|STTR|Small Business Innovation Research|Small Business Technology Transfer)\b/i.test(row.Description??""))return [];
+  const start=day(row["Start Date"]),end=day(row["End Date"]);
+  if(start&&(start<from||start>through))return [];
+  const uei=row["Recipient UEI"],recipient=uei&&/^[A-Z0-9]{12}$/.test(uei)?uei:null;
+  return [{id:row.generated_internal_id,funderId:program.id,agency:program.agency,type,recipient,start,end,
+   obligation:amount(row["Award Amount"]),outlay:amount(row["Total Outlays"]),description:row.Description!,
+   // Only firms based in the US can get SBIR and STTR awards.
+   country:"US",
+   naics:row.NAICS?.code??null,psc:row.PSC?.code??null,listing:row.primary_assistance_listing?.cfda_number??null}];
+ });
+ return {awards,...data.page_metadata};
+}
+
 export async function collectFederalDeployments(read:Reader,asOf:string,maxPages=100){
  const through=day(asOf);
  if(!through||!Number.isInteger(maxPages)||maxPages<1)throw new Error("Invalid award query window or page budget");
- const from=`${fiscalYear(through)-3}-10-01`;
  const awards=new Map<string,Award>();
- for(const program of federalPrograms){
-  const parent="parent" in program?program.parent:undefined;
-  for(const [type,codes] of Object.entries(awardTypes) as [AwardType,readonly string[]][]){
-   for(let page=1;;page++){
-    const data=pageSchema.parse(await post(read,usaSpendingOrigin+"/api/v2/search/spending_by_award/",{
-     filters:{time_period:[{start_date:from,end_date:through}],award_type_codes:codes,keywords:["SBIR","STTR"],
-      agencies:[{type:"awarding",tier:parent?"subtier":"toptier",name:program.name,...(parent?{toptier_name:parent}:{})}]},
-     fields:["Award ID","Awarding Agency Code","Awarding Sub Agency",
-      "Recipient UEI","Start Date","End Date","Award Amount","Total Outlays","Description"],
-     sort:"Award ID",order:"asc",page,limit:100,
-    }));
-    for(const row of data.results){
-     if(row["Awarding Agency Code"]!==program.agency||(parent&&row["Awarding Sub Agency"]!==program.name)||
-      !/\b(?:SBIR|STTR|Small Business Innovation Research|Small Business Technology Transfer)\b/i.test(row.Description??""))continue;
-     const start=day(row["Start Date"]),end=day(row["End Date"]);
-     if(start&&(start<from||start>through))continue;
-     const uei=row["Recipient UEI"];
-     awards.set(row.generated_internal_id,{id:row.generated_internal_id,funderId:program.id,agency:program.agency,type,
-      recipient:uei&&/^[A-Z0-9]{12}$/.test(uei)?uei:null,start,end,
-      obligation:amount(row["Award Amount"]),outlay:amount(row["Total Outlays"]),description:row.Description!});
-    }
-    if(!data.page_metadata.hasNext)break;
-    if(page>=maxPages)throw new Error(`USAspending pagination cap reached for ${program.id} ${type}; no run written`);
-   }
+ for(const {program,type} of streams){
+  for(let page=1;;page++){
+   const result=await awardPage(read,program,type,through,{order:"asc",page,limit:100});
+   for(const award of result.awards)awards.set(award.id,award);
+   if(!result.hasNext)break;
+   if(page>=maxPages)throw new Error(`USAspending pagination cap reached for ${program.id} ${type}; no run written`);
   }
  }
  return [...awards.values()];
+}
+
+function awardWrites(awards:Award[],fetchedAt:string,run:string){
+ return [evidenceSourceWrite(deploymentSource,["US"],true,version,rights),...awards.map(award=>evidenceObservationWrite({
+  source:deploymentSource,id:award.id,url:sourceUrl(award.id),observed:award.start,fetchedAt,rights,version,run,material:award}))];
+}
+
+const batchSource="USAspending award batch";
+const batchState=z.object({last:z.number().int(),
+ streams:z.record(z.string(),z.union([z.literal("done"),z.object({id:z.number(),sort:z.string()})]))});
+// The daily step: at most 2 requests of 50 awards. No request starts after 5 s and one takes at most 14 s (6 s queue, 8 s fetch),
+// so a run stays within about 20 s. Requests take turns between the programmes, newest award first. Each page is stored together with
+// the position after it in crawler_state, and the next day continues there; when every programme is read, it starts again.
+export async function importAwardBatch({read,now=Date.now,wait=delay}:{read?:Reader;now?:()=>number;wait?:(ms:number)=>Promise<unknown>}={}){
+ const live=reader({contact:process.env.RADAR_SOURCE_CONTACT,maxBytes:1024*1024});
+ const load=read??((url,init)=>live(url,{...init,redirect:"error"}));
+ const store=await db(),started=now(),at=new Date(started).toISOString(),run=randomUUID(),done={requests:0,awards:0};
+ const [row]=await store.all("SELECT next_run,watermark FROM crawler_state WHERE source=?",batchSource);
+ if(Number(row?.next_run)>started)return done;
+ const state=batchState.safeParse(JSON.parse(String(row?.watermark??null))).data??{last:-1,streams:{}};
+ const save=(nextRun:number,success:number|null):Statement=>({sql:`INSERT INTO crawler_state VALUES (?,?,?,?) ON CONFLICT(source) DO UPDATE SET
+  next_run=excluded.next_run,last_success=coalesce(excluded.last_success,last_success),watermark=excluded.watermark`,
+  args:[batchSource,nextRun,success,JSON.stringify(state)]});
+ while(done.requests<2&&now()-started<5000){
+  if(done.requests)await wait(650);
+  if(streams.every(({key})=>state.streams[key]==="done"))state.streams={};
+  do state.last=(state.last+1)%streams.length;while(state.streams[streams[state.last].key]==="done");
+  const {key,program,type}=streams[state.last],after=state.streams[key];
+  done.requests++;
+  let page:Awaited<ReturnType<typeof awardPage>>;
+  try{
+   page=await awardPage(load,program,type,at.slice(0,10),{order:"desc",page:1,limit:50,
+    ...(after&&after!=="done"?{last_record_unique_id:after.id,last_record_sort_value:after.sort}:{})});
+   if(page.hasNext&&(page.last_record_unique_id==null||page.last_record_sort_value==null))throw new Error("USAspending gave no position to continue from");
+  }catch(error){
+   // The position is kept, but the next run begins with another programme, so one that keeps failing can't block the rest.
+   await store.batch([save(started,null)]);
+   throw new Error(`USAspending ${key}: ${error instanceof z.ZodError?"unexpected response":error instanceof Error?error.message:"failed"}`,{cause:error});
+  }
+  state.streams[key]=page.hasNext?{id:page.last_record_unique_id!,sort:page.last_record_sort_value!}:"done";
+  // Half a day, because the daily cron doesn't start at the same minute every day.
+  await store.batch([...awardWrites(page.awards,at,run),save(started+12*3600000,started)]);
+  done.awards+=page.awards.length;
+ }
+ return done;
 }
 
 type Rollup={
@@ -102,10 +163,7 @@ export async function saveFederalDeployments(awards:Award[],observedAt:string){
   const group=groups.get(key)??[];
   group.push(award);groups.set(key,group);
  }
- await store.batch([evidenceSourceWrite(deploymentSource,["US"],true,version,rights)]);
- for(let i=0;i<awards.length;i+=100)await store.batch(awards.slice(i,i+100).map(award=>evidenceObservationWrite({
-  source:deploymentSource,id:award.id,url:sourceUrl(award.id),observed:award.start,fetchedAt:observedAt,rights,version,run,material:award,
- })));
+ for(let i=0;i<awards.length;i+=100)await store.batch(awardWrites(awards.slice(i,i+100),observedAt,run));
  const writes:Statement[]=[{sql:"DELETE FROM funder_deployments WHERE source=?",args:[deploymentSource]}];
  for(const program of federalPrograms){
   writes.push({sql:"INSERT OR REPLACE INTO funder_identifiers VALUES (?,?,?,?)",
