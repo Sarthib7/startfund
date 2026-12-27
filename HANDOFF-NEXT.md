@@ -1,51 +1,64 @@
-# Startfund — session handoff (2026-12-27)
+# Startfund handoff, 27 December 2026 (evening)
 
-Previous handoff (2026-12-26, Stripe live-mode section) is superseded; its Stripe facts are restated below, identifiers redacted from this public file per the security standard. If you only read one thing, read Start here.
+This replaces the handoff from earlier the same day. Issue [#220](https://github.com/Sarthib7/startfund/issues/220) has the ranked list of everything that is left. Never put keys or Stripe IDs in this file: the repository is public.
 
-## Start here — owner steps, in order
+## State
 
-1. **Add the MCP subdomain in Vercel.** Optional since the published address became `https://startfund.ironvale.llc/mcp`. Cloudflare CNAME `mcp.startfund.ironvale.llc → 9a85fc5c192ee500.vercel-dns-017.com` exists (VERIFIED via Cloudflare API 2026-12-27). Vercel must list the domain or it answers unknown-host. Vercel CLI token on this host lacks scope; use the dashboard: Startfund project → Settings → Domains. Verify:
-   `curl -X POST https://mcp.startfund.ironvale.llc/v1 -H "content-type: application/json" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'` → expect 401 + `www-authenticate` naming `https://startfund.ironvale.llc/.well-known/oauth-protected-resource`.
-2. **Stripe identity review.** Owner uploaded ID + liveness 2026-12-26/27 (approval is Stripe-side; UNVERIFIED from here). Until `charges_enabled` flips, `create_checkout` answers a non-retryable 503 by design; after approval, real checkout URLs flow with no code change. Apple Pay + Link are the live payment methods on the hosted page.
-3. **x402 activation (optional, deliberate).** Set `X402_PAY_TO_SOL` (owner's Solana wallet) and/or `X402_PAY_TO_EVM` in Vercel production env. Until then `/api/x402/report` 404s (VERIFIED live). Defaults: Base Sepolia + Solana devnet, $2 USDC, x402.org facilitator. Mainnet = set the mainnet network + addresses; docs/x402.md has the table. Then smoke with the pay.sh CLI (`pay curl -X POST …/api/x402/report`).
-4. **Ego-browser E2E (merge-gate follow-up).** A logged-in session is owner-required (no auth automation). Walk: /pricing subscribe → confirm card → Stripe page (Apple Pay/Link) → webhook → entitlement; plus one MCP `create_checkout` round trip with a real account token.
+- `main` is deployed on Vercel at https://startfund.ironvale.llc. No pull requests from this round are open.
+- `npm test`: 705 pass, 0 fail on `b532977`. CI also runs the type check and the build.
+- Live payments don't work until Stripe has verified the business (#189).
 
-## What shipped this cycle (all merged to main, all CI-green on their heads)
+## Owner steps, in order
 
-| PR | Surface | Evidence |
-|---|---|---|
-| #193/#194 | MCP `create_checkout` + `get_billing_status` (14 public + 3 admin tools) | 457/457 tests at head; live `/health` shows 17 tools (VERIFIED 2026-12-27) |
-| #190 | WebMCP `startfund_subscribe` on /pricing, feature-detected, human-confirmed | 12 cases; browser-trial E2E pending (step 4) |
-| #192 | x402 one-shot report adapter, EVM + Solana, inert until configured | 16 cases vs spec test guide; live 404 (VERIFIED) |
-| #199/#200 | Published endpoint `https://mcp.startfund.ironvale.llc/v1` (host-scoped rewrite in proxy.ts; canonical OAuth audience unchanged) | api-catalog anchor live (VERIFIED) |
-| #196–198 | Security-review fixes: fail-closed agent origin, post-auth capped parse, x402 413 cap + price clamp, WebMCP runtime plan check | red-first + prove-it each |
-| #195 | rust.yml unblocked on main (fmt hunks + stale tool-count asserts) | rust workflow green on main (VERIFIED) |
-| #191 | docs/mcp.md billing sections, docs/x402.md, README, SKILL.md table, ARCHITECTURE | 444/444 at head |
+1. **Operator page.** Add `ADMIN_EMAILS` (comma-separated) in Vercel production and redeploy. Then sign in and open Profile > Operator, or `/admin/access`. Until then the page asks for `RADAR_ADMIN_TOKEN`.
+2. **MCP container.** From the repo root: `railway up --service mcp`. The tool texts changed in #288. The service builds `Dockerfile.mcp-node`.
+3. **Browser runner (#238).** In GitHub, Settings > Environments > data-ingest: add `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`.
+4. **Stripe verification (#189).** Finish it in the Stripe dashboard. No code change is needed. The app asks Stripe whether charges are on and opens the plan buttons by itself.
+5. **Stripe developer mode (#242).** Run `stripe login --project-name startfund-test`, then follow "Developer mode" in [STRIPE_INTEGRATION_TODO.md](STRIPE_INTEGRATION_TODO.md). It needs the `STRIPE_TEST_*` variables and `BILLING_TEST_EMAILS`.
+6. **Optional: x402.** One-off paid reports stay off until a payout address is set. See [docs/x402.md](docs/x402.md).
 
-Full-suite state on main after all merges: `npm test` 487/487, `npx tsc --noEmit` silent, `npm run build` clean (VERIFIED locally 2026-12-27), cargo fmt+test green via rust.yml and locally (the old #152 "cargo broken" note is stale — cargo works on this host).
+## What shipped in this round
 
-## Deploy state
+| PR | What changed |
+| --- | --- |
+| #283 | Published amounts per company for 32 programs, each with a quote, link and date |
+| #288 | My funding, the API and the MCP show how much a project could apply for |
+| #289 | One Stripe request key per plan, a calm state before payments open, developer mode |
+| #290 | Daily link checks, "Report a problem" on listings, link status for the operator |
+| #291 | Branded emails, waitlist counts, approvals, invite codes, operator accounts |
 
-- Vercel production: current main auto-deployed; billing/x402/401/404 shapes verified live 2026-12-27. Stripe live keys + v2 webhook (`checkout.session.completed`, `customer.subscription.created/updated/deleted`, `invoice.payment_failed`) remain as before; webhook secret rotated from v1 (2026-12-26).
-- Railway `mcp` (Node upstream): redeployed 2026-12-27, deployment `26c73c40` SUCCESS, `/health` → 17 tools, `auth:oauth`, `upstreamAuth:user-token`. Deploy method: `railway up --service mcp` **from the repo root** (the service builds `Dockerfile.mcp-node`, which lives at root — `docs/deploy-railway.md` referenced before does not exist).
-- Railway `mcp-rust`: unchanged; Rust cutover (issue #159) still paused and now also carries the 14/17 tool parity from this cycle.
+Earlier in the redesign: #273 to #280.
 
-## Known gaps and debts (deliberately not touched)
+## How the new parts work
 
-- `tests/mcp-contract/shadow.mjs` pins stale live-count constants (11/14) while shipping 14/17. Its harness test imports the constants, so a fix needs a harness re-run; attempted and reverted 2026-12-26 (commit df39700 on the old branch, merged). Ops-only script; runs only with explicit env URLs.
-- Stripe account/price/webhook identifiers were committed in earlier versions of this file; git history retains them. Not credentials (no secret values), but treat them as rotated-away public knowledge.
-- WebMCP registration is untested in a real origin-trial Chrome build; logic is unit-tested as a pure module.
-- Ego-browser E2E of checkout remains the pre-merge gate for the NEXT payment-touching PR (rule); this cycle's merges were owner-authorized wraps; step 4 closes it retroactively.
+- **Funding number** (`lib/potential.ts`). Counts only amounts published for one company. Grants count once, plus one accelerator and one first investor. Credits are separate. Loans and contracts never count. Offers that need an investor don't count before Seed. Currencies are never converted or added together. Always say "could apply for up to", never "will get".
+- **Hand-read amounts** (`lib/program-offers.ts`, `lib/published-figures.ts`). Grants listed by hand need a new check by 27 March 2027. After 90 days they stop counting as open.
+- **Link checks** (`lib/link-checks.ts`). Part of the 03:00 UTC run: up to 40 due links, reported ones first. Only a 404 or 410 on two different days hides a listing. Blocked pages and timeouts never do.
+- **Invite codes** (`lib/beta-auth.ts`). Stored hashed, so a code is shown once. Approving someone again makes a new code and ends the old one.
+- **Emails** (`lib/email-template.ts`). One template for all emails, sent through Resend.
 
-## Quick commands
+## Not verified yet
 
-- Tests: `npm test`; single file: `npx tsx --import ./scripts/test-env.mjs --test tests/<file>.test.ts`
-- Typecheck/build: `npx tsc --noEmit` / `npm run build`
-- Rust: `cd crates/startfund-mcp && cargo test` (works locally now; rust.yml mirrors on PR heads)
-- Add an MCP tool: eight sync sites — see `~/.omp/agent/memories/sharpshooter/*/architecture.md` "lockstep sync checklist" (scripts + mcp-server copies, extract-tool-specs, tools.rs, main.rs counts, smoke counts, extraction + count tests). Missing any one = red CI.
+- No real approval or sign-in email has been sent with the new template. Approve one address of your own first.
+- Billing has not run against a real Stripe account since #289, neither live nor test.
+- The link check has run on a local copy only. After the next 03:00 UTC run, look at Links on `/admin` and at `pipeline_runs`.
+- Feedback alerts by email may still not arrive (#151). The reports themselves are stored and shown on `/admin`.
 
-## Least confident decisions
+## Next work
 
-1. Publishing `/v1` while the OAuth audience stays on `startfund.ironvale.llc/mcp` — works because clients learn the audience from the challenge metadata; revisit if a client pins the audience to its configured URL.
-2. x402 replay relies on facilitator verdicts + on-chain single-use nonces, not a local settlements table — correct per spec test guide; swap to a dedicated facilitator before mainnet money.
-3. `shadow.mjs` counts left stale — chosen to keep #194's harness green; fix should update script + harness expectations together.
+1. #285: send pages that block plain requests to the browser runner. `link_checks.needs_browser` already marks them. The render job must not get database secrets.
+2. #214: EU Funding & Tenders and Techstars still need fixing.
+3. #275: open source standards (contributing guide, security policy, linter, moving internal files).
+4. #263, #151 and #130: small runner, alert and security follow-ups.
+5. #119 and #120: the funding agent and predicting when programs open again.
+
+Decisions for the owner: remove the old Railway crawler (#217, recommended), drop the Rust MCP server or finish it (#121, dropping it is recommended), and limit how far Free users can page through listings (#136).
+
+## Working notes
+
+- One test file: `npx tsx --import ./scripts/test-env.mjs --test tests/<file>.test.ts`
+- Vercel Hobby allows two cron jobs and both are used, so new scheduled work joins `runFullPipeline`. Tests that call it must stub every group.
+- Changing an MCP tool means changing `scripts/mcp-protocol.mjs`, its copy in `mcp-server/`, and the Rust tool specs. CI fails if they differ.
+- `tests/mcp-contract/shadow.mjs` has old tool counts. It only runs by hand.
+- `mcp.startfund.ironvale.llc` is optional. Clients use `https://startfund.ironvale.llc/mcp`.
+- The Stripe CLI on this machine is logged in to the live account. Don't use `--live` for tests.

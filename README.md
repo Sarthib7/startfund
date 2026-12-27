@@ -92,7 +92,7 @@ In Chrome's WebMCP origin trial, the [pricing page](https://startfund.ironvale.l
 
 Agents without an account can buy a single funding report over [x402](docs/x402.md), paid in USDC per response. The payment buys that one response; it never grants a plan or subscription. The adapter targets the Base Sepolia and Solana devnet testnets and stays inert until the operator sets a payout address.
 
-Stripe live keys are configured. Checkout session creation is blocked account-side until Stripe identity verification passes, and no code change is needed when that clears.
+Stripe live keys are configured. Payments open once Stripe has verified the business. Until then the plan buttons say so, and no code change is needed when that clears.
 
 ### Use Startfund in your browser
 
