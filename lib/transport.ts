@@ -2,6 +2,7 @@ import { outbound } from "./outbound";
 
 export type Reader = (url:string, init?:RequestInit)=>Promise<unknown>;
 export type Snapshot = { url:string; body:string; etag:string|null; modified:string|null };
+export const userAgent=(contact?:string)=>["Startfund/0.1",contact||"https://github.com/Sarthib7/startfund"].join(" ");
 export class SourceHttpError extends Error {
  constructor(readonly status:number,readonly retryAfter:string|null){
   super(`Source HTTP ${status}`);
@@ -12,7 +13,7 @@ export function reader(options:{contact?:string; maxBytes?:number; fetch?:typeof
   const headers=new Headers(init?.headers);
   if (!headers.has("accept")) headers.set("accept","application/json");
   const text=["text/html","text/plain","application/rss+xml","application/xml","text/xml"].includes(headers.get("accept")??"");
-  headers.set("user-agent",["Startfund/0.1", options.contact || "https://github.com/Sarthib7/startfund"].join(" "));
+  headers.set("user-agent",userAgent(options.contact));
   const previous=(!init?.method || init.method==="GET") ? await options.lookUp?.(url) : undefined;
   if(previous?.etag) headers.set("if-none-match",previous.etag);
   if(previous?.modified) headers.set("if-modified-since",previous.modified);
