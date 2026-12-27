@@ -2,11 +2,13 @@ import {createHash} from "node:crypto";
 import {z} from "zod";
 import {awardSector} from "./award-sectors";
 import {db,type Statement} from "./database";
+import {fundEntities,fundFiling,fundFilingSource} from "./fund-filings";
 import {deploymentSource} from "./funding-deployments";
 import {outcomeSources} from "./international-deployments";
 import {noteSource} from "./run-details";
 
 export type MoneyClass="announced"|"awarded";
+// fund_size: money a fund raised from its own investors, so it can invest it. Never money given to startups.
 // proposed_grants: selected, not yet awarded. programme_total: one published figure covering many awards.
 export type MoneyBasis="fund_size"|"programme_budget"|"call_budget"|"proposed_grants"|"programme_total"|"commitment"|
  "obligation"|"payment"|"investor_share"|"round_total";
@@ -60,7 +62,16 @@ function reviewed(data:unknown):Mapped|null{
  return Object.hasOwn(publications,id)?{funder_id:programId,amount_minor:minor(commitment?.amount??null),currency:commitment?.currency??null,
   dedup_key:id,...publications[id]}:null;
 }
+// One row per fund: a later filing replaces the earlier one, because each states the total sold so far. The list decides whose fund it is.
+const funds=new Map(fundEntities.map(row=>[row.cik,row]));
+function fund(data:unknown):Mapped|null{
+ const filing=fundFiling.parse(data),entity=funds.get(filing.cik);
+ return entity?{funder_id:entity.funderId,class:"announced",basis:"fund_size",amount_minor:minor(filing.sold),currency:"USD",
+  event_date:filing.filed,period_start:filing.firstSale,confidence:entity.atLeast?"lower_bound":"record",
+  dedup_key:"sec-form-d:"+filing.cik,coverage:"partial"}:null;
+}
 const mappers:Record<string,(data:unknown)=>Mapped|null>={
+ [fundFilingSource]:fund,
  [deploymentSource]:federal,
  "CORDIS program awards":programme(outcomeSources["CORDIS program awards"].currency,"cordis"),
  "UKRI GtR program awards":programme(outcomeSources["UKRI GtR program awards"].currency,"gtr"),
