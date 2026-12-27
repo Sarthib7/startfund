@@ -114,7 +114,8 @@ test("assistant draft_outreach and share_report run offline against fixture cata
  assert.equal(config.visitorCookieRef.value,undefined);
  const retry=await respond({...call,id:2},config);
  assert.equal(retry.result.isError,undefined);
- const {path}=JSON.parse(retry.result.content[0].text);
+ const {path,url}=JSON.parse(retry.result.content[0].text);
+ assert.equal(url,origin+path,"the reply holds a link that can be shared as it is");
  assert.ok(lostPath);
  assert.equal(path,lostPath);
  assert.match(path,/^\/s\/[\w-]{32}$/);

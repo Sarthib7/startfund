@@ -2,7 +2,7 @@ import { z } from "zod";
 import { analyzeCompany } from "../../../lib/company";
 import { profileSchema } from "../../../lib/domain";
 import { draftMatch,draftMissing } from "../../../lib/draft-match";
-import { fromMcp,invalidInput,shortListing } from "../../../lib/mcp-response";
+import { fromMcp,invalidInput,publicUrl,shortListing } from "../../../lib/mcp-response";
 import { generateOutreach } from "../../../lib/outreach";
 import { createShare, getShare, reportShareIds } from "../../../lib/shares";
 import { builderBundle, completedRadar } from "../../../lib/store";
@@ -17,7 +17,7 @@ const input=z.discriminatedUnion("action",[
  z.object({action:z.literal("share_report"),profile:profileSchema,requestId:z.uuidv4().optional()}),
 ]);
 const metering={analyze_company:"lookup",recommend:"scan",builder_bundle:"assistant",draft_outreach:"deferred-draft"} as const;
-const shareResponse=(id:string,status:number)=>Response.json({path:`/s/${id}`},{status,headers:{"Cache-Control":"no-store"}});
+const shareResponse=(request:Request,id:string,status:number)=>Response.json({path:`/s/${id}`,url:publicUrl(`/s/${id}`,request)},{status,headers:{"Cache-Control":"no-store"}});
 export async function POST(request:Request) {
  if (request.headers.get("sec-fetch-site")==="cross-site" || !request.headers.get("content-type")?.startsWith("application/json"))
   return Response.json({error:"Invalid request"},{status:403});
@@ -29,10 +29,10 @@ export async function POST(request:Request) {
   return withUsage(request,"scan","assistant:share_report",async identity=>{
    const [shareId]=await reportShareIds(value.profile,identity,value.requestId,now);
    const snapshot=await completedRadar(value.profile,identity.actor);
-   return shareResponse(await createShare(value.profile,snapshot,identity.plan,shareId),201);
+   return shareResponse(request,await createShare(value.profile,snapshot,identity.plan,shareId),201);
   },{recover:async identity=>{
    for(const shareId of await reportShareIds(value.profile,identity,value.requestId,now)){
-    if(await getShare(shareId))return shareResponse(shareId,200);
+    if(await getShare(shareId))return shareResponse(request,shareId,200);
    }
   }});
  }

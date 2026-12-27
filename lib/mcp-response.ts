@@ -22,3 +22,5 @@ export function invalidInput(request:Request,error:string,issues:readonly {path:
  const detail=fromMcp(request)?issues.slice(0,4).map(({path,message})=>`${path.join(".")||"input"}: ${message}`).join("; "):"";
  return Response.json({error:detail?`${error} ${detail}`:error},{status:400});
 }
+export const publicUrl=(path:string,request:Request)=>
+ (URL.parse(path,process.env.RADAR_PUBLIC_ORIGIN||process.env.BETTER_AUTH_URL||"")??new URL(path,request.url)).href;
