@@ -26,6 +26,13 @@ function hostOf(value:string|null){
  try{return new URL(value).host||value;}catch{return value;}
 }
 
+const scopeText:Record<string,string>={
+ openid:"Know which Startfund account is yours",
+ profile:"See your account name",
+ offline_access:"Stay connected after you close it",
+ "mcp:tools":"Use Startfund’s tools for you, within your plan’s limits",
+};
+
 function InvalidRequest(){
  return <div className="auth-shell">
   <header className="auth-nav"><Link href="/" className="brand"><BrandMark size={30}/> Startfund</Link></header>
@@ -66,7 +73,7 @@ export default async function Consent({searchParams}:{searchParams:Promise<Searc
    <section className="auth-intro">
     <p className="eyebrow"><span className="live"/> AUTHORIZE</p>
     <h1>Allow this app to act for you?</h1>
-    <p>{clientName} wants to connect to Startfund with your account. Review what it asks for before you decide.</p>
+    <p>{clientName} wants to connect to Startfund with your account. Check what it asks for before you decide.</p>
    </section>
    <section className="auth-card" aria-labelledby="consent-title">
     <div className="auth-card-head">
@@ -75,18 +82,19 @@ export default async function Consent({searchParams}:{searchParams:Promise<Searc
      <p>{hostOf(redirectUri)?<>Sends you back to <b>{hostOf(redirectUri)}</b>.</>:"No redirect target was provided."}</p>
      {clientId.startsWith("https://")&&hostOf(clientId)&&<p>Client identified by {hostOf(clientId)}.</p>}
     </div>
-    <ul className="meta" style={{listStyle:"none",padding:0}}>
-     {scopes.map(scope=><li key={scope}><code>{scope}</code></li>)}
+    <p>It’s asking to:</p>
+    <ul className="auth-scopes">
+     {scopes.map(scope=><li key={scope}>{scopeText[scope]??<code>{scope}</code>}</li>)}
     </ul>
     <form action={decideConsent}>
      <input type="hidden" name="oauth_query" value={query}/>
      <input type="hidden" name="scope" value={scopes.join(" ")}/>
-     <div style={{display:"flex",gap:"10px",marginTop:"18px"}}>
+     <div style={{display:"flex",gap:"10px"}}>
       <button className="primary" type="submit" name="decision" value="accept">Allow</button>
       <button className="secondary" type="submit" name="decision" value="deny">Deny</button>
      </div>
     </form>
-    <p className="auth-alt">You can revoke this access later from your account.</p>
+    <p className="auth-alt">Only allow apps you know and trust.</p>
    </section>
   </main>
  </div>;
