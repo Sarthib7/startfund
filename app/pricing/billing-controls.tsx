@@ -5,11 +5,12 @@ import {useEffect,useRef,useState,type FormEvent} from "react";
 import {paidPrices,type PaidPlan,type Plan} from "../../lib/plans";
 import {registerSubscribeTool,webmcpAvailable,type SubscribeState} from "./webmcp";
 import {shouldRetryBillingStatus} from "./billing-refresh";
+import {PlanCards,type PlanCard} from "./plan-cards";
 
 type BillingStatus={enabled:boolean;signedIn:boolean;plan:Plan;pro:boolean;issued:boolean;customer:boolean;premiumEnabled:boolean;legacyRestore:boolean};
 const statusError="Could not check billing status. Try refreshing this page.";
 
-export function BillingControls({success=false}:{success?:boolean}){
+export function BillingControls({success=false,cards,current}:{success?:boolean;cards?:readonly PlanCard[];current?:Plan}){
  const [status,setStatus]=useState<BillingStatus>();
  const [error,setError]=useState("");
  const [busy,setBusy]=useState(false);
@@ -131,20 +132,29 @@ export function BillingControls({success=false}:{success?:boolean}){
   void act("restore",{key:input});
  }
 
+ const active=status?.enabled&&status.signedIn?status.plan:current;
+ function planAction(plan:Plan){
+  if(plan==="Free"||(active&&active!=="Free")||status?.pro)return null;
+  if(status&&(!status.enabled||(plan==="Premium"&&!status.premiumEnabled)))return <p>Not available yet</p>;
+  return <button type="button" className={plan==="Pro"?"primary":"secondary"} disabled={busy||!status?.signedIn} onClick={()=>void act("checkout",{plan})}>Upgrade to {plan} ↗</button>;
+ }
+ // Under the cards this panel is only for people who have something to manage.
+ const manages=!cards||Boolean(key||(status?.enabled&&(!status.signedIn||status.pro||status.customer||status.legacyRestore)));
+
  return <>
-  {!status&&!error&&<p className="muted" role="status">Checking billing status…</p>}
-  {status&&!status.enabled&&<p className="badge">Coming soon</p>}
+  {cards&&<PlanCards cards={cards} current={active} action={planAction}/>}
+  {!cards&&!status&&!error&&<p className="muted" role="status">Checking billing status…</p>}
+  {!cards&&status&&!status.enabled&&<p className="badge">Coming soon</p>}
+  {manages&&<div className={cards?"panel ws-billing":undefined}>{cards&&<h2>Your subscription</h2>}
   {status?.enabled&&<>
    {!status.signedIn?<Link href="/login?next=/pricing" className="primary nav-link">Sign in to manage billing ↗</Link>:null}
-   {status.pro?<p className="badge" role="status">{status.plan} is active</p>:
+   {status.pro&&!cards?<p className="badge" role="status">{status.plan} is active</p>:
     success&&status.signedIn?<p className="muted" role="status">{waiting?"Waiting for Stripe to confirm your subscription…":"Your subscription hasn’t been confirmed yet."}</p>:null}
    {key&&<label>Save this API key now. It won’t be shown again.
     <input type="text" value={key} readOnly onFocus={event=>event.currentTarget.select()}/>
    </label>}
    {status.pro&&status.issued&&!key&&<p className="muted">Replacing your API key invalidates the old key.</p>}
    <div className="action-strip">
-    {!success&&status.signedIn&&!status.pro&&<button className="primary" disabled={busy} onClick={()=>void act("checkout",{plan:"Pro"})}>Upgrade to Pro ↗</button>}
-    {!success&&status.signedIn&&!status.pro&&status.premiumEnabled&&<button className="primary" disabled={busy} onClick={()=>void act("checkout",{plan:"Premium"})}>Upgrade to Premium ↗</button>}
     {success&&status.signedIn&&!status.pro&&!waiting&&<button className="secondary" onClick={()=>{setWaiting(true);setAttempt(previous=>previous+1);}}>Check again</button>}
     {status.pro&&!status.issued&&<button className="primary" disabled={busy} onClick={()=>void act("claim")}>Show my API key</button>}
     {status.pro&&status.issued&&!key&&<button className="secondary" disabled={busy} onClick={()=>void act("claim",{rotate:true})}>Replace API key</button>}
@@ -157,7 +167,7 @@ export function BillingControls({success=false}:{success?:boolean}){
     <button className="secondary" disabled={busy}>Attach to my account</button>
     <button className="secondary" type="button" disabled={busy} onClick={()=>void act("restore")}>Restore from original browser instead</button>
    </form>}
-  </>}
+  </>}</div>}
   {confirm&&<div className="panel" role="dialog" aria-label="Confirm subscription" style={{maxWidth:"34rem",margin:"1.5rem auto",textAlign:"center"}}>
    <p>Subscribe to {confirm.plan} for ${paidPrices[confirm.plan]} per month? Payment happens on Stripe’s hosted checkout page.</p>
    <div className="action-strip">

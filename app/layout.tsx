@@ -4,6 +4,7 @@ import { Geist, JetBrains_Mono } from "next/font/google";
 import "./style.css";
 import "./landing.css";
 import "./project-check-report.css";
+import "./plans.css";
 import "./track-record.css";
 
 const geist=Geist({subsets:["latin"],variable:"--font-geist"});
