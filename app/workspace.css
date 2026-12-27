@@ -319,10 +319,8 @@ body:has(.ws dialog[open]){overflow:hidden}
 .ws .explore-card{display:flex;flex-direction:column;gap:14px;padding:20px;border-radius:14px}
 .ws .explore-card>*{margin-top:0}
 .ws .explore-card:hover{border-color:var(--edge);box-shadow:none}
-.ws .explore-card-top{flex-wrap:nowrap;align-items:flex-start}
 .ws .explore-card .badge{flex:none;font-size:13px}
 .ws .explore-card .funding-card-identity h3{font-size:17px;letter-spacing:-.015em}
-.ws .explore-card .explore-description{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:15px;line-height:1.5}
 .ws .explore-card dl{margin-top:auto}
 .ws .explore-card :is(dt,small){font-size:13px}
 .ws .explore-card dd{font-size:14px;overflow-wrap:anywhere}
@@ -420,12 +418,10 @@ body:has(.ws dialog[open]){overflow:hidden}
 .ws .analytics-card{border-color:var(--line);background:none;padding:18px}
 .ws .funding-overview{margin:0}
 .ws .analytics-card h4{font-size:15px}
-.ws .analytics-grid{margin-top:16px}
-.ws :is(.overview-legend,.overview-stats dt,.overview-timeline small,.amount-coverage span,.amount-ranges small){color:var(--muted);font-size:13px}
+.ws :is(.overview-legend,.overview-stats dt,.overview-timeline small,.amount-coverage span){color:var(--muted);font-size:13px}
 /* Set on the panel itself, because style.css gives it light-only colors there. */
 .ws .funding-overview{--overview-ink:var(--ink);--overview-green:light-dark(#327457,#7fcaa0);--overview-line:var(--line);--overview-wash:var(--surface-soft)}
 .ws .overview-timeline time{color:var(--accent)}
-.ws .amount-ranges li{border-color:var(--line)}
 .ws .overview-controls [aria-pressed=true]{background:var(--surface);color:var(--ink)}
 .ws .project-check{border:0;margin:0;padding:0}
 .ws .project-check>*+*{margin-top:12px}
