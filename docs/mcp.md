@@ -2,7 +2,7 @@
 
 To set up Startfund, start with the published guide at `https://startfund.ironvale.llc/SKILL.md` (source: `app/.well-known/_lib/skill.ts`). It helps an agent choose between MCP with sign-in, an API key with the REST API, and the local bridge, and it covers saving the skill and running a weekly check. This document is the longer reference for the MCP server and its authentication.
 
-Startfund exposes fourteen public MCP tools and three operator-only tools over two transports. The stdio bridge runs in a local checkout. The remote HTTP server runs in a Railway container behind the app gateway. The public entrypoint is `https://startfund.ironvale.llc/mcp`, and it is protected by OAuth.
+Startfund exposes fourteen public MCP tools and three operator-only tools over two transports. The stdio bridge runs in a local checkout. The remote HTTP server is the Node implementation in `mcp-server/`, the only MCP implementation, and runs in a Railway container behind the app gateway. The gateway defaults to this Node upstream. The public entrypoint is `https://startfund.ironvale.llc/mcp`, and it is protected by OAuth.
 
 Written against `origin/main` at `bef4245` on 2026-12-02. Every repo claim cites `path:line`. Line references were re-checked against that commit on 2026-12-02. Behavior marked VERIFIED was recorded in this checkout on 2026-12-02; the MCP protocol, auth, and OAuth test subset was re-run for this correction (25 pass, 0 fail). Deployment facts are marked REPORTED or UNVERIFIED. The two billing tools, `create_checkout` and `get_billing_status`, were documented 2026-12-26 against the frozen contract and shipped 2026-12-27 (PRs #193/#194; security hardening #196). Claims about them cite paths; the tool set and endpoint facts were re-verified against production on 2026-12-27.
 
@@ -415,7 +415,7 @@ State plainly, because these gaps decide client compatibility:
 - No agent-token rejection by `sub_profile`. The WorkOS guide recommends that check and the gate does not implement it (`mcp-server/README.md:147-149`).
 - No session state. Every `POST` is independent, and the server does not issue or read `Mcp-Session-Id`. There is no occurrence of that header in `mcp-server/` or `scripts/` (VERIFIED by search).
 - No methods beyond `initialize`, `ping`, `tools/list`, and `tools/call`. Resources, prompts, logging, and completions return `-32601` (`scripts/mcp-protocol.mjs:28-58`). VERIFIED locally with `resources/list`.
-- No CORS headers. Browser-based MCP clients cannot call this server directly. Responses do carry browser hardening headers: CSP `default-src 'none'; frame-ancestors 'none'; base-uri 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Strict-Transport-Security: max-age=63072000`, and a restrictive permissions policy (`mcp-server/server.mjs`, `crates/startfund-mcp/src/server.rs`).
+- No CORS headers. Browser-based MCP clients cannot call this server directly. Responses do carry browser hardening headers: CSP `default-src 'none'; frame-ancestors 'none'; base-uri 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Strict-Transport-Security: max-age=63072000`, and a restrictive permissions policy (`mcp-server/server.mjs`).
 - No batch support in the stdio bridge. It handles one JSON-RPC object per line, so a batch array is answered with `-32600 Invalid request` (`scripts/mcp.mjs:12-30`, `scripts/mcp-protocol.mjs`). The HTTP adapter does support batches (`mcp-server/server.mjs:64-70`).
 - No OAuth end-to-end proof. See [OAuth status](#oauth-status).
 - No shared-secret rotation or revocation beyond changing the environment variable and restarting.
@@ -436,7 +436,7 @@ Direct upstream access needs this rollout order:
 
 1. Generate one random `MCP_GATEWAY_SECRET` with at least 32 bytes of entropy.
 2. Set it in the Vercel production environment first. The gateway then sends `x-startfund-gateway`, while upstreams that do not yet have the variable keep accepting requests.
-3. Set the same value on the Node upstream deployment and on the Rust upstream deployment.
-4. Redeploy or restart each service. Verify `POST /mcp` through `https://startfund.ironvale.llc/mcp` and verify that a direct upstream request without the header answers `401`.
+3. Set the same value on the Node upstream deployment, which is the only MCP implementation.
+4. Redeploy or restart the service. Verify `POST /mcp` through `https://startfund.ironvale.llc/mcp` and verify that a direct upstream request without the header answers `401`.
 
 Until those environment changes are deployed, direct upstream access remains available to anyone who has a valid bearer credential. The trust secret is not a replacement for OAuth. It only proves that the request passed through the app gateway.

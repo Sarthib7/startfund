@@ -52,13 +52,12 @@ Earlier in the redesign: #273 to #280.
 4. #263, #151 and #130: small runner, alert and security follow-ups.
 5. #119 and #120: the funding agent and predicting when programs open again.
 
-Decisions for the owner: remove the old Railway crawler (#217, recommended), drop the Rust MCP server or finish it (#121, dropping it is recommended), and limit how far Free users can page through listings (#136).
+Decisions for the owner: limit how far Free users can page through listings (#136). Owner approved retiring the old Railway crawler (#217) and the Rust MCP server (#121); the Rust code is removed, while Railway services remain in place until the owner removes them.
 
 ## Working notes
 
 - One test file: `npx tsx --import ./scripts/test-env.mjs --test tests/<file>.test.ts`
 - Vercel Hobby allows two cron jobs and both are used, so new scheduled work joins `runFullPipeline`. Tests that call it must stub every group.
-- Changing an MCP tool means changing `scripts/mcp-protocol.mjs`, its copy in `mcp-server/`, and the Rust tool specs. CI fails if they differ.
-- `tests/mcp-contract/shadow.mjs` has old tool counts. It only runs by hand.
+- Changing an MCP tool means changing `scripts/mcp-protocol.mjs` and its copy in `mcp-server/`. CI fails if they differ.
 - `mcp.startfund.ironvale.llc` is optional. Clients use `https://startfund.ironvale.llc/mcp`.
 - The Stripe CLI on this machine is logged in to the live account. Don't use `--live` for tests.

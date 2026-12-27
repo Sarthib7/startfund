@@ -1,6 +1,6 @@
-# MCP shadow write fixture cleanup
+# MCP write-test fixture cleanup
 
-Use after an authenticated shadow run with `MCP_SHADOW_WRITE=1`.
+Use after an authenticated smoke run with `--write` (or `MCP_SHADOW_WRITE=1`).
 
 ## Fixture
 
@@ -20,8 +20,7 @@ Each successful write case submits:
 }
 ```
 
-Pre-cutover matrix: exactly two pending rows for the run (one via Node, one via Rust).
-Post-cutover smoke: exactly one pending row for a separate `MCP_CUTOVER_WRITE_TOKEN` run id.
+A smoke run creates one pending row for its run id. Reject it after the check.
 
 ## Find rows (read-only)
 
@@ -44,6 +43,5 @@ Do not approve the fixtures. Do not delete rows directly unless the owner explic
 ## Quota budget
 
 - Dedicated Free write accounts submit nothing else that UTC day.
-- Pre-cutover consumes exactly two submissions from `MCP_CONTRACT_WRITE_TOKEN`.
-- Post-cutover smoke consumes exactly one from `MCP_CUTOVER_WRITE_TOKEN`.
+- A write smoke run consumes exactly one submission from its write token.
 - Daily soak probes are read-only and must not call `suggest_opportunity`.
