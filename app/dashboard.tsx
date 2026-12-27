@@ -1,11 +1,13 @@
 "use client";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { kinds, regions, type Match, type Opportunity, type Profile, type Radar } from "../lib/domain";
 import { countryName } from "../lib/countries";
 import { amountFigure, dateFigure, fitLabels, fitLevel, formatDate, kindLabels, needNames, shortMoney } from "../lib/match-copy";
 import { dateGroups, fitSignals, sortMatches, sortNames, type Sort } from "../lib/match-insights";
 import { plans, type Plan } from "../lib/plans";
+import { jsonHeaders, newProduct } from "../lib/product-keys";
 import type { AnalysisBalance } from "../lib/analysis-allowance";
 import { AgentAnalysis } from "./agent-analysis";
 import { BriefsPanel } from "./briefs-panel";
@@ -75,7 +77,7 @@ function Summary({matches,locked,now,onOpen}:{matches:Match[];locked:number;now:
  </dl>{missing&&<p className="ws-missing">These listings don’t publish {missing}. You’ll find them on the official pages.</p>}</>;
 }
 
-export default function Dashboard({initialProfile,initialRadar,initialSample,initialNow,signedIn,initialBalance,plan,initialView="matches",initialMatch}:{initialProfile:Profile;initialRadar:Radar;initialSample:boolean;initialNow:string;signedIn:boolean;initialBalance:AnalysisBalance|null;plan:Plan;initialView?:View;initialMatch?:string}){
+export default function Dashboard({product,cancelAdding,initialProfile,initialRadar,initialSample,initialNow,signedIn,initialBalance,plan,initialView="matches",initialMatch}:{product?:string;cancelAdding?:string;initialProfile:Profile;initialRadar:Radar;initialSample:boolean;initialNow:string;signedIn:boolean;initialBalance:AnalysisBalance|null;plan:Plan;initialView?:View;initialMatch?:string}){
  const [profile,setProfile]=useState(initialProfile),[radar,setRadar]=useState(initialRadar);
  // True until the visitor has a profile of their own.
  const [isNew,setIsNew]=useState(initialSample);
@@ -85,7 +87,9 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
  const [editing,setEditing]=useState(false),[selected,setSelected]=useState<Match|null>(()=>initialRadar.matches.find(match=>match.id===initialMatch)??null);
  const [pending,setPending]=useState(false),[error,setError]=useState("");
  const [bundle,setBundle]=useState<Opportunity[]|null>(null),[bundleBusy,setBundleBusy]=useState(false),[bundleError,setBundleError]=useState("");
- const heading=useRef<HTMLHeadingElement>(null);
+ const heading=useRef<HTMLHeadingElement>(null),mounted=useRef(false);
+ const router=useRouter(),[opening,open]=useTransition();
+ useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
  const limits=plans[plan];
  const balanceLine=balance&&<p className="meta" aria-live="polite">{balance.remaining} {balance.remaining===1?"analysis":"analyses"} remaining{balance.resetAt?` of ${balance.limit} · Resets ${formatDate(balance.resetAt)} UTC`:balance.inviteRemaining>0?` · Includes ${balance.inviteRemaining} invite credits`:""}.</p>;
 
@@ -96,9 +100,17 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
  async function scan(input:Profile){
   setPending(true);setError("");
   try{
-   const response=await fetch("/api/radar",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(input)});
+   const response=await fetch("/api/radar",{method:"POST",headers:jsonHeaders(product),body:JSON.stringify(input)});
    const data=await response.json();
    if(!response.ok)throw new Error((data.error??"The search didn’t finish. Try again.")+(response.status===429&&data.pricing?" See Plans for higher limits.":""));
+   // The side panel shows each product's name and last check, also when the person has gone to another page meanwhile.
+   if(!mounted.current){router.refresh();return;}
+   if(product===newProduct){
+    document.getElementById("content")?.focus();
+    open(()=>{router.replace("/app");router.refresh();});
+    return;
+   }
+   if(product)router.refresh();
    setProfile(input);setRadar(data);setIsNew(false);setEditing(false);setFilter("All");setBundle(null);show("matches");
    requestAnimationFrame(()=>{window.scrollTo({top:0});heading.current?.focus({preventScroll:true});});
   }catch(e){setError(e instanceof Error?e.message:"The search didn’t finish. Try again.");}
@@ -116,7 +128,7 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
   finally{setBundleBusy(false);}
  }
 
- if(isNew)return <><Onboarding pending={pending} error={error} scansPerDay={limits.scan} onSubmit={scan}/>{!!balance?.inviteRemaining&&<div className="ws-start">{balanceLine}</div>}</>;
+ if(isNew)return <><Onboarding cancelAdding={cancelAdding} pending={pending||opening} error={error} scansPerDay={limits.scan} onSubmit={scan}/>{!!balance?.inviteRemaining&&<div className="ws-start">{balanceLine}</div>}</>;
 
  const {matches}=radar,locked=radar.lockedCount??0,total=matches.length+locked;
  const shown=sortMatches(matches.filter(match=>filter==="All"||match.kind===filter),sort,initialNow);
@@ -153,14 +165,14 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
   {view==="report"&&<section className="ws-stack" aria-label="Report">
    {radar.projectCheck&&<div className="panel"><ProjectCheckReport check={radar.projectCheck}/></div>}
    {radar.scanId&&matches.length>0&&<div className="panel"><h2>AI analysis</h2><p className="meta">A short written summary of your matches and which to look at first.</p>
-    <AgentAnalysis key={radar.scanId} scanId={radar.scanId} hidden={false} signedIn={signedIn} balance={balance} onBalance={setBalance}/>{balanceLine}</div>}
-   {radar.scanId&&<div className="panel"><h2>Share this report</h2><p className="meta">Send a read-only page to a co-founder, mentor or advisor.</p><ShareControls key={radar.scanId} scanId={radar.scanId}/></div>}
+    <AgentAnalysis key={radar.scanId} product={product} scanId={radar.scanId} hidden={false} signedIn={signedIn} balance={balance} onBalance={setBalance}/>{balanceLine}</div>}
+   {radar.scanId&&<div className="panel"><h2>Share this report</h2><p className="meta">Send a read-only page to a co-founder, mentor or advisor.</p><ShareControls key={radar.scanId} product={product} scanId={radar.scanId}/></div>}
    {!!radar.evidence?.length&&<details className="panel"><summary>Related past funding ({radar.evidence.length})</summary><p className="meta">Who was funded before for similar work. These aren’t open for applications.</p><ul className="fact-list">{radar.evidence.map(fact=><li key={fact.id}><a href={fact.url} target="_blank" rel="noreferrer">{fact.title} ↗</a><small>{fact.source}, {fact.kind.toLowerCase()}</small></li>)}</ul></details>}
   </section>}
 
   {view==="briefs"&&(signedIn?<BriefsPanel signedIn/>:<div className="panel"><p>Sign in with your email to read summaries of new funding.</p><Link className="secondary" href="/login?next=/app">Sign in</Link></div>)}
 
   {editing&&<EditDialog profile={profile} pending={pending} error={error} scansPerDay={limits.scan} onSubmit={scan} onClose={()=>setEditing(false)}/>}
-  {selected&&<MatchDialog key={selected.id} match={selected} now={initialNow} stage={profile.stage} draftsPerDay={limits.draft} onClose={()=>{setSelected(null);show(view);}}/>}
+  {selected&&<MatchDialog key={selected.id} product={product} match={selected} now={initialNow} stage={profile.stage} draftsPerDay={limits.draft} onClose={()=>{setSelected(null);show(view);}}/>}
  </>;
 }

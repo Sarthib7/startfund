@@ -5,13 +5,14 @@ import { opportunityLocation, regions, type Match, type Profile } from "../lib/d
 import { listingFunderHref } from "../lib/funder-links";
 import { amountFigure, dateFigure, fitLabels, fitLevel, formatDate, formatMoney, kindLine, matchReasons } from "../lib/match-copy";
 import { fitSignals, signalNames } from "../lib/match-insights";
+import { jsonHeaders } from "../lib/product-keys";
 import { FitMeter, SignalMark } from "./fit";
 import { FundingLogo } from "./funding-logo";
 import { TrackRecordCard } from "./track-record-card";
 
 type Draft={subject:string;body:string;mode:string};
 
-export function MatchDialog({match,now,stage,draftsPerDay,onClose}:{match:Match;now:string;stage:Profile["stage"];draftsPerDay:number;onClose:()=>void}){
+export function MatchDialog({match,product,now,stage,draftsPerDay,onClose}:{match:Match;product?:string;now:string;stage:Profile["stage"];draftsPerDay:number;onClose:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null);
  const [draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[copied,setCopied]=useState("");
  useEffect(()=>{dialog.current?.showModal();},[]);
@@ -24,7 +25,7 @@ export function MatchDialog({match,now,stage,draftsPerDay,onClose}:{match:Match;
  async function write(){
   setBusy(true);setError("");
   try{
-   const response=await fetch("/api/draft",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({id:match.id})});
+   const response=await fetch("/api/draft",{method:"POST",headers:jsonHeaders(product),body:JSON.stringify({id:match.id})});
    const data=await response.json();
    if(!response.ok)throw new Error((data.error??"We couldn’t write a draft.")+(response.status===429&&data.pricing?" See Plans for higher limits.":""));
    setDraft(data);

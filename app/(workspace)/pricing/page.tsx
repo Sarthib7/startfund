@@ -25,7 +25,7 @@ const icons={
 export default async function Pricing(){
  const [identity,requestHeaders]=await Promise.all([currentIdentity(),headers()]);
  const current=identity?.plan??"Free",cards=planCards(),benefits=planBenefits(),free=freeVisibleOpportunities();
- const id=radarProfileId(requestHeaders,identity?.accountId);
+ const id=await radarProfileId(requestHeaders,identity?.accountId);
  const found=current==="Free"&&id?(await saved(id))?.digest?.matches.length??0:0;
  return <>
   <div className="ws-head"><div><h1>{current!=="Free"?`You’re on ${current}`:found>free?`See all ${found} of your matches`:"Plans"}</h1>

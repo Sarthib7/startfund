@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { DeliverySettings } from "../lib/premium-preferences";
 import { DeliveryPreferences } from "./delivery-preferences";
 
-export function AlertsPanel({preview}:{preview:string|null}){
+export function AlertsPanel({preview,several}:{preview:string|null;several:boolean}){
  const [state,setState]=useState<{eligible:boolean;pending:boolean;preferences?:DeliverySettings}|null>(null);
  const [failed,setFailed]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const latest=useRef(0);
@@ -38,11 +38,11 @@ export function AlertsPanel({preview}:{preview:string|null}){
   <section className="panel" aria-label="Email settings">
    {!state&&!failed&&<p role="status">Checking your plan…</p>}
    {!state&&failed&&<><p role="alert">We couldn’t load your alert settings.</p><button type="button" className="secondary" onClick={()=>void refresh()}>Try again</button></>}
-   {state?.eligible===false&&<><h2>Let new funding come to you</h2><p>With Premium you get a weekly email with new matches, plus alerts for the topics and countries you choose.</p><Link className="primary" href="/pricing">See Premium</Link></>}
+   {state?.eligible===false&&<><h2>Let new funding come to you</h2><p>With Premium you get a weekly email with new matches for all your products, plus alerts for the topics and countries you choose.</p><Link className="primary" href="/pricing">See Premium</Link></>}
    {state?.pending&&<div className="action-strip"><span>Check your inbox to confirm your subscription.</span><button type="button" className="secondary" disabled={busy} onClick={()=>void cancel()}>Cancel request</button></div>}
    {state?.eligible&&state.preferences&&<DeliveryPreferences key={JSON.stringify(state.preferences)} initial={state.preferences}/>}
    {error&&<p className="error" role="alert">{error}</p>}
   </section>
-  {preview&&<section className="panel"><h2>What the weekly email looks like</h2><p className="meta">Built from your latest matches.</p><iframe className="ws-preview" title="Weekly email preview" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={preview}/></section>}
+  {preview&&<section className="panel"><h2>What the weekly email looks like</h2><p className="meta">{several?"This example uses the product you’re looking at. Your email covers all of them.":"Built from your latest matches."}</p><iframe className="ws-preview" title="Weekly email preview" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={preview}/></section>}
  </div>;
 }

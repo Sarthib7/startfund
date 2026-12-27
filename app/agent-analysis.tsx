@@ -3,10 +3,11 @@
 import Link from "next/link";
 import {useState} from "react";
 import type {AnalysisBalance} from "../lib/analysis-allowance";
+import {jsonHeaders} from "../lib/product-keys";
 
 type Analysis={summary:string;priorities:{id:string;title:string;url:string;reason:string}[];balance:AnalysisBalance};
 
-export function AgentAnalysis({scanId,hidden,signedIn,balance,onBalance}:{scanId:string;hidden:boolean;signedIn:boolean;balance:AnalysisBalance|null;onBalance:(balance:AnalysisBalance)=>void}){
+export function AgentAnalysis({scanId,product,hidden,signedIn,balance,onBalance}:{scanId:string;product?:string;hidden:boolean;signedIn:boolean;balance:AnalysisBalance|null;onBalance:(balance:AnalysisBalance)=>void}){
  const [analysis,setAnalysis]=useState<Analysis>();
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
@@ -15,7 +16,7 @@ export function AgentAnalysis({scanId,hidden,signedIn,balance,onBalance}:{scanId
   setBusy(true);setError("");setErrorAction(undefined);
   try{
    const response=await fetch("/api/agent/analyze",{
-    method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({scanId}),
+    method:"POST",headers:jsonHeaders(product),body:JSON.stringify({scanId}),
    });
    if(response.status===401){setErrorAction("login");throw new Error("Sign in to continue.");}
    const body=await response.json();

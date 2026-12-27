@@ -24,7 +24,7 @@ export function ProfileForm({initial,pending,error,submitLabel,note,onSubmit}:{i
   onSubmit({...(profile.regionExplicit?profile:automatic),developerCountries:teamCountries,developerSubdivisions:codes(teamRegions)});
  }
  return <form className="ws-form" onSubmit={submit}>
-  <label>Startup or project name<input required maxLength={80} autoComplete="organization" value={profile.name} onChange={e=>set({name:e.target.value})}/></label>
+  <label>Startup or product name<input required maxLength={80} autoComplete="organization" value={profile.name} onChange={e=>set({name:e.target.value})}/></label>
   <label>What are you building, and for whom?<textarea required rows={3} maxLength={400} value={profile.description} onChange={e=>set({description:e.target.value})}/>
    <small>Plain words work best. Matches are based on this text and your field.</small></label>
   <div className="ws-cols">

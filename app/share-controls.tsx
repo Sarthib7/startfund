@@ -1,12 +1,13 @@
 "use client";
 import { useState } from "react";
+import { jsonHeaders } from "../lib/product-keys";
 
-export function ShareControls({publicPath,scanId}:{publicPath?:string;scanId?:string}){
+export function ShareControls({publicPath,scanId,product}:{publicPath?:string;product?:string;scanId?:string}){
  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[url,setUrl]=useState(""),[message,setMessage]=useState("");
  async function publish(){
   setBusy(true);setMessage("");
   try{
-   const response=await fetch("/api/share",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({scanId})});
+   const response=await fetch("/api/share",{method:"POST",headers:jsonHeaders(product),body:JSON.stringify({scanId})});
    const data=await response.json();
    if(!response.ok)throw new Error(data.error??"Could not create link.");
    setUrl(new URL(data.path,location.origin).href);
