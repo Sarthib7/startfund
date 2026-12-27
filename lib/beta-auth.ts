@@ -76,10 +76,11 @@ export async function listBetaInvites(now=Date.now(),limit=200,offset=0){
  };
 }
 
+// Cancelling also ends the code now, so sign-up and the database's own registration guard refuse it too.
 // Unused only: a used or already-cancelled invite cannot be cancelled again.
 export async function cancelBetaInvite(id:string,now=Date.now()){
  return Boolean(await (await database()).run(
-  "UPDATE beta_invites SET cancelled=? WHERE id=? AND used IS NULL AND cancelled IS NULL AND expires>?",now,id,now,
+  "UPDATE beta_invites SET cancelled=?,expires=? WHERE id=? AND used IS NULL AND cancelled IS NULL AND expires>?",now,now,id,now,
  ));
 }
 
@@ -90,8 +91,8 @@ export async function reissueBetaInvite(email:string,now=Date.now()){
  const store=await database();
  const normalized=email.trim().toLowerCase();
  await store.run(
-  "UPDATE beta_invites SET cancelled=? WHERE email=? AND used IS NULL AND cancelled IS NULL AND expires>?",
-  now,normalized,now,
+  "UPDATE beta_invites SET cancelled=?,expires=? WHERE email=? AND used IS NULL AND cancelled IS NULL AND expires>?",
+  now,now,normalized,now,
  );
  return createBetaInvite(now,{email:normalized});
 }

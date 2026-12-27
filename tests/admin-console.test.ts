@@ -61,8 +61,9 @@ test("waitlist route answers only the same operator token",async()=>{
   assert.equal(response.status,200);
   assert.equal(response.headers.get("cache-control"),"no-store");
   const body=await response.json();
-  assert.deepEqual(Object.keys(body),["entries"]);
+  assert.deepEqual(Object.keys(body).sort(),["counts","entries","total"]);
   assert.ok(Array.isArray(body.entries));
+  assert.deepEqual(Object.keys(body.counts).sort(),["applied","approved","joined","waiting"]);
  });
  assert.equal((await waitlistRoute(waitlistRequest(adminToken))).status,404);
 });
@@ -98,8 +99,37 @@ test("the console calls exactly the documented operator endpoints",()=>{
  const source=readFileSync(new URL("../app/admin/access-console.tsx",import.meta.url),"utf8");
  const endpoints=[...new Set(source.match(/\/api\/[A-Za-z0-9/_-]+/g)??[])].sort();
  assert.deepEqual(endpoints,["/api/admin/invites","/api/admin/waitlist","/api/admin/whitelist"]);
- // One inline fetch per endpoint so the operator token stays on the
- // Authorization header only. Adding an endpoint without extending the list
- // above fails here.
- assert.equal((source.match(/fetch\(/g)??[]).length,endpoints.length);
+ // One shared fetch, so the operator token stays on the Authorization header only.
+ assert.equal((source.match(/fetch\(/g)??[]).length,1);
+});
+
+test("operator accounts need a verified email on the list, and a session can't be used from another site",async()=>{
+ const {adminOriginOk,isAdmin,isAdminAccount}=await import("../lib/admin");
+ process.env.ADMIN_EMAILS="Boss@Example.com";
+ try{
+  assert.equal(isAdminAccount({email:"boss@example.com",emailVerified:true}),true);
+  assert.equal(isAdminAccount({email:"boss@example.com",emailVerified:false}),false);
+  assert.equal(isAdminAccount({email:"other@example.com",emailVerified:true}),false);
+  assert.equal(await isAdmin(new Headers()),false);
+  assert.equal(adminOriginOk(new Request("https://startfund.example/api/admin/invites",{method:"POST",headers:{origin:"https://evil.example"}})),false);
+ }finally{delete process.env.ADMIN_EMAILS;}
+ assert.equal(isAdminAccount({email:"boss@example.com",emailVerified:true}),false);
+});
+
+test("each person counts once, and a cancelled or replaced code stops working",async()=>{
+ const {accessCounts}=await import("../lib/waitlist");
+ const {cancelBetaInvite,createBetaInvite,listBetaInvites,reissueBetaInvite}=await import("../lib/beta-auth");
+ const store=await db(),before=await accessCounts();
+ await store.run("INSERT INTO waitlist_signups(email,created) VALUES (?,?)","once@example.com",1);
+ await store.run("INSERT INTO beta_whitelist(email,created) VALUES (?,?)","once@example.com",2);
+ const after=await accessCounts();
+ assert.equal(after.approved,before.approved+1);assert.equal(after.waiting,before.waiting);
+ await createBetaInvite(Date.now(),{note:"Meetup"});
+ const mine=async()=>(await listBetaInvites()).invites;
+ const meetup=(await mine()).find(item=>item.note==="Meetup")!;
+ assert.equal(await cancelBetaInvite(meetup.id),true);assert.equal(await cancelBetaInvite(meetup.id),false);
+ const [{left}]=await store.all("SELECT COUNT(*) AS left FROM beta_invites WHERE id=? AND expires>?",meetup.id,Date.now());
+ assert.equal(Number(left),0);
+ await reissueBetaInvite("once@example.com",Date.now()-5);await reissueBetaInvite("once@example.com");
+ assert.deepEqual((await mine()).filter(item=>item.email==="once@example.com").map(item=>item.state).sort(),["cancelled","unused"]);
 });

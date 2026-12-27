@@ -7,7 +7,7 @@ export function TicketQueue({initial=null}:{initial?:Ticket[]|null}){
  async function unlock(event:FormEvent){
   event.preventDefault();setBusy(true);setMessage("");
   try{
-   const response=await fetch("/api/admin/tickets",{headers:{authorization:`Bearer ${token}`}});
+   const response=await fetch("/api/admin/tickets",{headers:{...(token?{authorization:`Bearer ${token}`}:{})}});
    if(!response.ok)throw new Error(response.status===404?"Check the operator token.":"Couldn’t load the ticket queue.");
    setTickets(await response.json());
   }catch(error){setMessage(error instanceof Error?error.message:"Couldn’t load the ticket queue.");}
@@ -16,7 +16,7 @@ export function TicketQueue({initial=null}:{initial?:Ticket[]|null}){
  async function resolve(id:string){
   setBusy(true);setMessage("");
   try{
-   const response=await fetch("/api/admin/tickets",{method:"POST",headers:{authorization:`Bearer ${token}`,"content-type":"application/json"},body:JSON.stringify({id})});
+   const response=await fetch("/api/admin/tickets",{method:"POST",headers:{...(token?{authorization:`Bearer ${token}`}:{}),"content-type":"application/json"},body:JSON.stringify({id})});
    if(!response.ok)throw new Error(response.status===404?"Check the operator token.":"Resolve not saved. Reload to check the queue.");
    setTickets(rows=>rows?.filter(row=>row.id!==id)??null);
    setMessage("Ticket resolved.");
@@ -26,7 +26,7 @@ export function TicketQueue({initial=null}:{initial?:Ticket[]|null}){
  return <section className="panel detail"><h2>Agent tickets</h2>
   {(!tickets||tickets.length>0)&&<form onSubmit={unlock}>
    <label>Operator token<input type="password" autoComplete="off" value={token} onChange={event=>setToken(event.target.value)}/></label>
-   <button className="primary" disabled={!token||busy}>Load ticket queue</button>
+   <button className="primary" disabled={!token&&!initial||busy}>Load ticket queue</button>
   </form>}
   <p role="status">{message}</p>
   {tickets?.length?<ul className="rows">{tickets.map(item=><li key={item.id}><div>
@@ -34,7 +34,7 @@ export function TicketQueue({initial=null}:{initial?:Ticket[]|null}){
    <p className="rowtitle">{item.id} — account {item.account}</p>
    {item.relatedUrl&&<p className="meta"><a href={item.relatedUrl} target="_blank" rel="noreferrer">{item.relatedUrl} ↗</a></p>}
    <p>{item.message.length>300?`${item.message.slice(0,300)}…`:item.message}</p>
-   <div className="action-strip"><button className="primary" disabled={!token||busy} onClick={()=>void resolve(item.id)}>Resolve</button></div>
+   <div className="action-strip"><button className="primary" disabled={!token&&!initial||busy} onClick={()=>void resolve(item.id)}>Resolve</button></div>
   </div></li>)}</ul>:tickets&&<p>No open tickets.</p>}
  </section>;
 }

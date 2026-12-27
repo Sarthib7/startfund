@@ -11,7 +11,7 @@ import { BrandMark } from "../brand-mark";
 export const dynamic="force-dynamic";
 export const metadata={title:"Opportunity review — Startfund",robots:{index:false,follow:false}};
 export default async function Admin(){
- if(!isAdmin(await headers()))notFound();
+ if(!await isAdmin(await headers()))notFound();
  const pending=await pendingSuggestions();
  const tickets=await listOpenTickets();
  return <div className="shell">

@@ -9,7 +9,7 @@ export const dynamic="force-dynamic";
 export const metadata={title:"Usage — Startfund",robots:{index:false,follow:false}};
 
 export default async function UsagePage(){
- if(!isAdmin(await headers()))notFound();
+ if(!await isAdmin(await headers()))notFound();
  const {days,endpoints,hits}=await usageReport();
  return <div className="shell">
   <header><Link href="/" className="brand"><BrandMark/> Startfund</Link><span className="topline">OPERATOR</span></header>

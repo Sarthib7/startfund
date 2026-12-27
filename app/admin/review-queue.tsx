@@ -8,7 +8,7 @@ export function ReviewQueue({initial=null}:{initial?:Awaited<ReturnType<typeof p
  async function unlock(event:FormEvent){
   event.preventDefault();setBusy(true);setMessage("");
   try{
-   const response=await fetch("/api/admin/suggestions",{headers:{authorization:`Bearer ${token}`}});
+   const response=await fetch("/api/admin/suggestions",{headers:{...(token?{authorization:`Bearer ${token}`}:{})}});
    if(!response.ok)throw new Error(response.status===404?"Check the operator token.":"Couldn’t load the review queue.");
    setPending(await response.json());
   }catch(error){setMessage(error instanceof Error?error.message:"Couldn’t load the review queue.");}
@@ -17,7 +17,7 @@ export function ReviewQueue({initial=null}:{initial?:Awaited<ReturnType<typeof p
  async function review(id:string,decision:"approved"|"rejected"){
   setBusy(true);setMessage("");
   try{
-   const response=await fetch("/api/admin/suggestions",{method:"POST",headers:{authorization:`Bearer ${token}`,"content-type":"application/json"},body:JSON.stringify({id,decision})});
+   const response=await fetch("/api/admin/suggestions",{method:"POST",headers:{...(token?{authorization:`Bearer ${token}`}:{}),"content-type":"application/json"},body:JSON.stringify({id,decision})});
    if(!response.ok)throw new Error(response.status===404?"Check the operator token.":"Review not saved. Reload to check the queue.");
    setPending(rows=>rows?.filter(row=>row.id!==id)??null);
    setMessage(decision==="approved"?"Suggestion approved.":"Suggestion rejected.");
@@ -27,7 +27,7 @@ export function ReviewQueue({initial=null}:{initial?:Awaited<ReturnType<typeof p
  return <section className="panel detail"><h2>Pending suggestions</h2>
   {(!pending||pending.length>0)&&<form onSubmit={unlock}>
    <label>Operator token<input type="password" autoComplete="off" value={token} onChange={event=>setToken(event.target.value)}/></label>
-   <button className="primary" disabled={!token||busy}>Load review queue</button>
+   <button className="primary" disabled={!token&&!initial||busy}>Load review queue</button>
   </form>}
   <p className="meta"><Link href="/admin/access">Invites and applications live in Access.</Link></p>
   <p role="status">{message}</p>
@@ -35,8 +35,8 @@ export function ReviewQueue({initial=null}:{initial?:Awaited<ReturnType<typeof p
    <p className="rowtag">{item.type} · {item.region}{item.deadline?" · "+item.deadline:""}{item.amount?" · "+item.amount+" "+item.currency:""}</p>
    <a className="rowtitle" href={item.url} target="_blank" rel="noreferrer">{item.name} ↗</a>
    <p>{item.description}</p>{item.email&&<p className="meta">Submitter: {item.email}</p>}
-   <div className="action-strip"><button className="primary" disabled={!token||busy} onClick={()=>void review(item.id,"approved")}>Approve</button>
-    <button className="secondary" disabled={!token||busy} onClick={()=>void review(item.id,"rejected")}>Reject</button></div>
+   <div className="action-strip"><button className="primary" disabled={!token&&!initial||busy} onClick={()=>void review(item.id,"approved")}>Approve</button>
+    <button className="secondary" disabled={!token&&!initial||busy} onClick={()=>void review(item.id,"rejected")}>Reject</button></div>
   </div></li>)}</ul>:pending&&<p>No pending suggestions.</p>}
  </section>;
 }

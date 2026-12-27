@@ -1,3 +1,4 @@
+import {isAdminAccount} from "../../../../lib/admin";
 import Link from "next/link";
 import {mcpEndpoint} from "../../../.well-known/_lib/discovery";
 import {listAgencyKeys} from "../../../../lib/agency-keys";
@@ -33,7 +34,7 @@ export default async function Profile(){
   {label:paid?"AI analyses this month":"AI analyses to try",used:Math.max(0,total-analyses.remaining),limit:total}];
  return <>
   <div className="ws-head"><div><h1>{user.name||"Your profile"}</h1><p className="ws-lead">{user.email}</p></div>
-   <form action="/api/auth/logout" method="post"><button className="secondary">Sign out</button></form></div>
+   <div className="action-strip">{isAdminAccount(user)&&<Link className="secondary" href="/admin/access">Operator</Link>}<form action="/api/auth/logout" method="post"><button className="secondary">Sign out</button></form></div></div>
   <div className="ws-settings">
    <section aria-labelledby="plan"><h2 id="plan">Plan</h2><div>
     <p className="ws-plan"><strong>{plan}</strong><span>{paid?`$${paidPrices[plan]} per month`:"No card needed"}</span></p>
