@@ -335,18 +335,24 @@ body:has(.ws dialog[open]){overflow:hidden}
 .ws .ws-billing{margin-top:18px}
 .ws .ws-test{margin-bottom:18px;padding:12px 16px;border-radius:10px;background:var(--accent-soft);font-size:15px}
 .ws .ws-billing .action-strip{margin-top:14px}
-.ws-compare{margin-top:52px}
-.ws-compare table{width:100%;margin-top:14px;border-collapse:collapse;font-size:15px;table-layout:fixed}
-.ws-compare :is(th,td){padding:12px 0;text-align:left;font-weight:400;vertical-align:middle}
-.ws-compare :is(thead td,tbody th[scope=row]){width:43%;padding-right:16px}
-.ws-compare thead th{position:sticky;top:0;background:var(--paper,light-dark(#faf9f1,#0e1d19));font-weight:600;font-size:16px}
+.ws-compare{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start;gap:26px 32px;margin-top:32px}
+.ws-gains{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 28px;padding:22px 24px 24px;border-radius:16px;background:var(--accent-soft)}
+.ws-compare :is(h2,caption){font:normal 25px/1.2 var(--serif);letter-spacing:-.025em;text-align:left}
+.ws-gains ul{display:grid;gap:14px;margin-top:16px;padding:0;list-style:none}
+.ws-gains li{position:relative;padding-left:31px;font-size:14px;line-height:1.4}
+.ws-gains svg{position:absolute;left:0;top:0;color:var(--accent)}
+.ws-gains h3{font-size:15px;letter-spacing:-.01em}
+.ws-gains p{margin-top:2px;color:var(--muted);text-wrap:pretty}
+.ws-compare table{width:100%;margin-top:22px;border-collapse:collapse;font-size:14px;line-height:1.4}
+.ws-compare :is(th,td){padding:7px 0 7px 12px;text-align:right;font-weight:400;white-space:nowrap}
+.ws-compare th[scope=row]{padding-left:0;text-align:left;white-space:normal;color:var(--muted)}
+.ws-compare thead th{width:20%;padding-top:12px;font-weight:600}
 .ws-compare tbody tr{border-top:1px solid var(--line)}
-.ws-compare tbody tr:first-child{border-top:0}
-.ws-compare th[scope=rowgroup]{padding-top:26px;color:var(--muted);font-size:14px}
 .ws-compare td{font-variant-numeric:tabular-nums}
-.ws-compare td:nth-child(3){font-weight:600}
-.ws-compare .ws-mark{display:block;margin:0}
-.ws-compare .ws-none{color:var(--muted);font-size:14px;font-weight:400}
+@media(max-width:1180px){
+ .ws-compare{grid-template-columns:minmax(0,1fr)}
+ .ws-compare table{margin-top:0}
+}
 .ws-answers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;margin-top:52px;padding-top:26px;border-top:1px solid var(--line)}
 .ws-answers p{margin-top:6px;color:var(--muted);font-size:15px}
 .ws-preview{width:100%;height:440px;border:1px solid var(--line);border-radius:10px;background:#f7f9f6}
@@ -497,15 +503,7 @@ body:has(.ws dialog[open]){overflow:hidden}
  .ws-matrix thead th{font-size:13px}
  .ws-matrix tbody button{min-height:44px;padding:10px 0 4px}
  .ws-answers{grid-template-columns:minmax(0,1fr);gap:22px}
- .ws-compare table{font-size:14px}
- /* The feature name gets a line of its own above its three values. */
- .ws-compare :is(thead td,tbody th[scope=row]){width:auto}
- .ws-compare thead td{display:none}
- .ws-compare tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px}
- .ws-compare thead tr{position:sticky;top:0;background:var(--paper)}
- .ws-compare :is(th[scope=row],th[scope=rowgroup]){grid-column:1/-1}
- .ws-compare th[scope=row]{padding:12px 0 0;color:var(--muted)}
- .ws-compare td{padding:4px 0 12px}
+ .ws-gains{grid-template-columns:minmax(0,1fr);padding:20px}
  .ws-matrix tbody th{padding:0}
  .ws-timeline-long .ws-timeline-tick:nth-of-type(odd){visibility:hidden}
  .ws-dates li{grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:8px 0}
