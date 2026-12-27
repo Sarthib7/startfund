@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { kinds, regions, type Match, type Opportunity, type Profile, type Radar } from "../lib/domain";
 import { countryName } from "../lib/countries";
-import { amountFigure, dateFigure, fitLabels, fitLevel, formatDate, formatMoney, kindLabels, needNames, withCountedAmounts } from "../lib/match-copy";
+import { dateFigure, fitLabels, fitLevel, formatDate, formatMoney, kindLabels, needNames, rowAmountFigure, withCountedAmounts } from "../lib/match-copy";
 import { dateGroups, fitSignals, sortMatches, sortNames, type Sort } from "../lib/match-insights";
-import { moneyList } from "../lib/potential";
+import { moneyList, type Potential } from "../lib/potential";
 import { plans, type Plan } from "../lib/plans";
 import { jsonHeaders, newProduct } from "../lib/product-keys";
 import type { AnalysisBalance } from "../lib/analysis-allowance";
@@ -50,7 +50,7 @@ function EditDialog({profile,pending,error,scansPerDay,onSubmit,onClose}:{profil
  </dialog>;
 }
 
-function MatchRow({match,now,stage,onOpen}:{match:Match;now:string;stage:Profile["stage"];onOpen:()=>void}){
+function MatchRow({match,now,stage,potential,onOpen}:{match:Match;now:string;stage:Profile["stage"];potential?:Potential;onOpen:()=>void}){
  const level=fitLevel(match.score);
  return <li className="ws-match">
   <FundingLogo id={match.programId??match.id} url={match.url} compact/>
@@ -59,7 +59,7 @@ function MatchRow({match,now,stage,onOpen}:{match:Match;now:string;stage:Profile
    <h3><button type="button" onClick={onOpen}>{match.title}</button></h3>
    <ul className="ws-marks">{fitSignals(match,stage,1).map(({key,state,text})=><li key={key} data-state={state}><SignalMark state={state}/>{text}</li>)}</ul>
   </div>
-  <Figures amount={amountFigure(match)} date={dateFigure(match,now)}/>
+  <Figures amount={rowAmountFigure(match,potential)} date={dateFigure(match,now)}/>
   <div className={`ws-score ws-score-${level}`}><p><strong>{match.score}</strong><span>{fitLabels[level]}</span></p><FitMeter score={match.score}/></div>
  </li>;
 }
@@ -154,7 +154,7 @@ export default function Dashboard({product,cancelAdding,initialProfile,initialRa
    {matches.length>0&&<div className="ws-toolbar"><div className="ws-filters" role="group" aria-label="Show">{filters.map(({kind,count})=><button type="button" key={kind} aria-pressed={filter===kind} onClick={()=>setFilter(kind)}>{kind==="All"?"All":needNames[kind]}{count>0&&<span>{count}</span>}</button>)}</div>
     {shown.length>1&&<label className="ws-sort">Sort by<select value={sort} onChange={event=>setSort(event.target.value as Sort)}>{(Object.keys(sortNames) as Sort[]).map(key=><option key={key} value={key}>{sortNames[key]}</option>)}</select></label>}</div>}
    {shown.length>0&&<><div className="ws-columns" aria-hidden="true"><span>Opportunity</span><span>Amount</span><span>Deadline</span><span>Fit</span></div>
-    <ul className="ws-matches panel">{shown.map(match=><MatchRow key={match.id} match={match} now={initialNow} stage={profile.stage} onOpen={()=>setSelected(match)}/>)}</ul></>}
+    <ul className="ws-matches panel">{shown.map(match=><MatchRow key={match.id} match={match} now={initialNow} stage={profile.stage} potential={potential} onOpen={()=>setSelected(match)}/>)}</ul></>}
    {!matches.length&&<div className="panel ws-empty"><h2>Nothing fits these details yet</h2><p>Try a broader field, add your country, or look for more kinds of funding.</p><button type="button" className="primary" onClick={()=>setEditing(true)}>Edit details</button></div>}
    {filter==="Perks"&&<div className="panel ws-bundle"><h2>Free tools and credits</h2>
     {!bundle&&<><p>Cloud credits, free tiers and startup offers you can claim now. These aren’t cash.</p><button type="button" className="secondary" disabled={bundleBusy} onClick={()=>void loadBundle()}>{bundleBusy?"Loading…":"Show the full list"}</button></>}

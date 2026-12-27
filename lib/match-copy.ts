@@ -115,6 +115,21 @@ export function withCountedAmounts(matches:Match[],potential?:Potential):(Match&
   return {...match,amount:high??low,awardFloor:range?low:null,currency:item.currency as Match["currency"],...(high===null?{amountKind:"at least" as const}:low===high?{amountKind:"fixed amount" as const}:{})};
  });
 }
+// Lowercases a note's first letter (never a leading acronym) and drops its full stop and leading article, for a short row label.
+const noteFragment=(note:string)=>{
+ const text=note.replace(/\.$/,"").replace(/^(The|A|An) /,"");
+ return /^[A-Z]{2,}\b/.test(text)?text:text.charAt(0).toLowerCase()+text.slice(1);
+};
+const countedItem=(id:string,potential?:Potential)=>
+ (potential?[...potential.parts.flatMap(part=>part.items),...potential.credits.items]:[]).find(item=>item.id===id&&item.counted);
+// A grant with phases (like NSF's) states its whole programme amount, but only one phase counts for this project.
+// The row shows that phase so it never contradicts the total; the dialog keeps the listing's own, bigger figure.
+// VCs and accelerators are left alone: their range already shows the counted cheque as its own "from" floor.
+export function rowAmountFigure(match:Pick<Opportunity,"id"|"kind"|"amount"|"awardFloor"|"currency">&{amountKind?:AmountKind},potential?:Potential):Figure{
+ const item=match.kind==="Grant"&&match.amount?countedItem(match.id,potential):undefined;
+ if(!item||item.counted===match.amount)return amountFigure(match);
+ return {value:shortMoney(item.counted,item.currency),known:true,...(item.note?{note:noteFragment(item.note)}:{})};
+}
 export function dateFigure(item:Opportunity,now:string):Figure{
  const status=listingStatus(item,now);
  if(status==="Forthcoming"&&item.opensAt)return {value:formatDate(item.opensAt),note:"opens then",known:true};

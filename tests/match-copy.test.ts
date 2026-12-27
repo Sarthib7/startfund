@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Match } from "../lib/domain";
-import { amountFigure,dateFigure,daysLeft,fitLevel,kindLine,matchReasons,reportNotesFor,withCountedAmounts } from "../lib/match-copy";
+import { amountFigure,dateFigure,daysLeft,fitLevel,kindLine,matchReasons,reportNotesFor,rowAmountFigure,withCountedAmounts } from "../lib/match-copy";
 import type { Potential } from "../lib/potential";
 
 test("fit words follow the score bands",()=>{
@@ -56,4 +56,20 @@ test("a counted amount fills in a listing that states none, and says what kind i
  const potential={parts:[],credits:{totals:[],count:0,items:[item("fixed",5_000,5_000)]},notCounted:{count:3,items:[item("least",800_000,null),item("range",10_000,20_000),item("own",1,1)]}} as unknown as Potential;
  const rows=withCountedAmounts(["fixed","least","range","own","none"].map(id=>({id,amount:id==="own"?70_000:null,currency:"USD"}) as Match),potential);
  assert.deepEqual(rows.map(row=>[amountFigure(row).value,amountFigure(row).note]),[["€5,000","fixed amount"],["€800,000","at least"],["€20,000","from €10,000"],["$70,000","at most"],["Not stated",undefined]]);
+});
+
+test("a grant's row shows the phase actually counted, not a bigger whole-programme figure; a VC's range is left alone",()=>{
+ const item=(id:string,counted:number,note?:string)=>({id,name:id,url:"https://example.com",quote:null,low:null,high:counted,currency:"USD",counted,why:"",...(note?{note}:{})});
+ const grantPotential={parts:[{id:"grants",total:0,others:[],count:1,items:[item("nsf-seed",305_000,"The first phase.")]}],
+  credits:{totals:[],count:0,items:[]},notCounted:{count:0,items:[]}} as unknown as Potential;
+ const grant={id:"nsf-seed",kind:"Grant",amount:2_000_000,currency:"USD"} as Match;
+ assert.deepEqual(rowAmountFigure(grant,grantPotential),{value:"$305,000",known:true,note:"first phase"});
+ // A VC's own figure already shows what's counted as its "from" floor, so the row is left exactly as it was.
+ const vcPotential={...grantPotential,parts:[{id:"investor",total:0,others:[],count:1,items:[item("pear",500_000)]}]} as unknown as Potential;
+ const vc={id:"pear",kind:"VC",amount:2_000_000,awardFloor:500_000,currency:"USD"} as Match;
+ assert.deepEqual(rowAmountFigure(vc,vcPotential),amountFigure(vc));
+ // With nothing counted for this listing, or no potential at all, the listing's own figure is shown as usual.
+ assert.deepEqual(rowAmountFigure(grant),amountFigure(grant));
+ const other:Match={...grant,id:"other"};
+ assert.deepEqual(rowAmountFigure(other,grantPotential),amountFigure(other));
 });
