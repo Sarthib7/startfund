@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {db} from "../lib/database";
 import {discoveryCandidate,discoveryLinks,discoverySources,type DiscoverySource} from "../lib/discovery-sources";
-import {crawlDiscoverySource,crawlFundingOutcomes,crawlKnownSource,runDiscoveryScan,runFunderScan,runFundingOutcomes,runScheduledCrawlers} from "../lib/scheduled-crawlers";
+import {crawlDiscoverySource,crawlFundingOutcomes,crawlKnownSource,runDiscoveryScan,runFullPipeline,runFunderScan,runFundingOutcomes,runScheduledCrawlers} from "../lib/scheduled-crawlers";
 import {evidenceSourceWrite} from "../lib/evidence-ingest";
 import {withTrackRecords} from "../lib/track-record";
 import {savePublishedTrackEvidence} from "../lib/published-track-evidence";
@@ -237,6 +237,19 @@ test("the discovery and funder scans return each source's status",async t=>{
  }
  assert.deepEqual(registry,{"SEC IAPD":"warning"});
  assert.deepEqual(Object.keys(discovery),discoverySources.map(row=>row.name));
+});
+
+test("console warnings include a safe reason when a crawled source fails",async t=>{
+ const store=await db();
+ await store.batch([{sql:"DELETE FROM crawler_state",args:[]},{sql:"DELETE FROM crawler_hosts",args:[]}]);
+ const warnings:unknown[][]=[];
+ t.mock.method(console,"warn",(...args:unknown[])=>{warnings.push(args);});
+ t.mock.method(globalThis,"fetch",async()=>{throw new Error("source down https://secret.example/x?token=abc me@example.com");});
+ const idle=async()=>({});
+ await runFullPipeline({crawl:()=>runScheduledCrawlers(),funderScan:idle,discoveryScan:idle,briefs:idle,awards:idle,links:idle,money:idle,record:async()=>{}});
+ const crawlWarnings=warnings.filter(args=>args[0]==="Funding crawl"), logged=JSON.stringify(crawlWarnings);
+ assert.ok(crawlWarnings.some(args=>args.includes("failed")&&args.includes("source down [redacted] [redacted]")));
+ assert.ok(!logged.includes("secret.example")&&!logged.includes("me@example.com")&&!logged.includes("token=abc"));
 });
 
 test("a daily source is read again when the cron starts earlier than the day before",async()=>{

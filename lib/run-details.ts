@@ -11,6 +11,8 @@ export const unfinished="unfinished";
 
 export async function collectSources<T>(entries:Entry[],work:()=>Promise<T>){return group.run(entries,work);}
 export const sourceEntries=():Entry[]=>[];
+/** The safe reason recorded for a source in the current pipeline group, if any. */
+export function sourceReason(source:string){return group.getStore()?.find(entry=>entry.source===source)?.reason;}
 /** Adds facts about the source that is being read now. Outside a pipeline run it does nothing. */
 export function noteSource(details:Partial<Omit<Entry,"source"|"started"|"ms">>){
  const entry=current.getStore();
@@ -44,9 +46,18 @@ function kind(error:Error){
  if(/^[A-Z][A-Z_]{2,39}$/.test(code))return "network error "+code;
  if(error instanceof TypeError&&error.message!=="fetch failed"||error instanceof RangeError)return "unexpected response";
 }
-export function safeReason(error:unknown){
+export function safeReason(error:unknown,fallback:"message"|"kind"="message"){
  const chain:Error[]=[];
  for(let e=error;e instanceof Error&&chain.length<4;e=e.cause)chain.push(e);
  for(const e of chain){const reason=kind(e);if(reason)return reason;}
- return (chain[0]?.message??"unknown error").replace(/\S*(?::\/\/|@)\S*/g,"[redacted]").replace(/\s+/g," ").trim().slice(0,120)||"unknown error";
+ if(fallback==="kind")return "unknown error";
+ return (chain[0]?.message??"unknown error")
+  .replace(/\b(?:bearer|basic)\s+\S+/gi,"[redacted]")
+  .replace(/\b[A-Za-z0-9_-]*(?:secret|token|password|passwd|api[_-]?key)\b\s*[:=]\s*\S+/gi,"[redacted]")
+  .replace(/\b(?:sk|pk|rk|ghp|gho|ghu|ghs|xoxb|xoxp|AKIA)[A-Za-z0-9_-]{8,}\b/g,"[redacted]")
+  .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g,"[redacted]")
+  .replace(/<[^>]+>[^<]*/g,"[redacted]")
+  .replace(/\S*(?::\/\/|@)\S*/g,"[redacted]")
+  .replace(/(?:\[redacted\])+/g,"[redacted]")
+  .replace(/\s+/g," ").trim().slice(0,120)||"unknown error";
 }

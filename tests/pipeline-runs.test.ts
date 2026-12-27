@@ -7,6 +7,7 @@ process.env.RADAR_DB_PATH=":memory:";
 import {db} from "../lib/database";
 import {recentRuns,recordRun} from "../lib/pipeline-runs";
 import {runFullPipeline} from "../lib/scheduled-crawlers";
+import {trackSource} from "../lib/run-details";
 import {NextRequest} from "next/server";
 
 const fakeDeps=()=>({
@@ -37,7 +38,8 @@ test("runFullPipeline journals exactly one row with every group, ok flags and ti
  assert.deepEqual(groups.map(g=>g.name),["crawl","funders","discovery","briefs","awards","links","money"]);
  assert.deepEqual(groups.map(g=>g.ok),[true,false,true,true,true,true,true],"the failing group is marked not ok");
  for(const group of groups)assert.ok(typeof group.ms==="number"&&group.ms>=0,"ms is a non-negative number");
- assert.match(groups[1].error??"" ,/funder boom/,"the rejection reason is captured, clipped");
+ assert.equal(groups[1].error,"unknown error","an unexpected error is journalled without its raw message");
+ assert.ok(!JSON.stringify(groups).includes("funder boom"));
  assert.ok(!("stack" in groups[1]),"no stack traces in the journal");
  assert.equal(typeof rows[0].startedAt,"string");
  assert.ok(!Number.isNaN(Date.parse(String(rows[0].startedAt))),"startedAt is an ISO timestamp");
@@ -66,13 +68,33 @@ test("a partial failure marks only its group not ok and names the failing source
  assert.equal(groups[0].error,undefined,"error stays reserved for a group that threw");
 });
 
+
+test("a source issue keeps its safe reason through the journal schema",async()=>{
+ await reset();
+ const groups=await (async()=>{
+  await runFullPipeline({...fakeDeps(),funderScan:async()=>{
+   await trackSource("Sensitive source",async()=>{throw new Error("HTTP 503 from https://user:pw@secret.example/x for me@example.com");}).catch(()=>{});
+   return {known:{"Sensitive source":"failed"}};
+  }});
+  return (await recentRuns(1))[0].groups;
+ })();
+ const issue=groups[1].issues?.[0];
+ assert.equal(issue?.section,"known");
+ assert.equal(issue?.source,"Sensitive source");
+ assert.equal(issue?.status,"failed");
+ assert.equal(issue?.reason,"HTTP 503 from [redacted] for [redacted]");
+ assert.ok(!JSON.stringify(groups).includes("secret.example"));
+ assert.ok(!JSON.stringify(groups).includes("me@example.com"));
+});
+
 test("a failed money rebuild is journalled and leaves the other groups alone",async()=>{
  await reset();
  const summary=await runFullPipeline({...fakeDeps(),money:async()=>{throw new Error("rebuild down");}});
  const [{groups}]=await recentRuns();
  assert.deepEqual(groups.map(g=>g.ok),[true,false,true,true,true,true,false]);
- assert.match(groups[6].error??"",/rebuild down/);
- assert.deepEqual([summary.crawl,summary.money],[{crawl:"ok"},{error:"Error: rebuild down"}]);
+ assert.equal(groups[6].error,"unknown error");
+ assert.ok(!JSON.stringify(groups).includes("rebuild down"));
+ assert.deepEqual([summary.crawl,summary.money],[{crawl:"ok"},{error:"unknown error"}]);
 });
 
 test("a full failure names every source",async()=>{
