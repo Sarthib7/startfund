@@ -3,7 +3,8 @@ import {db,type Statement} from "./database";
 import {discoveryCandidate,discoveryLinks,discoverySources,type DiscoverySource} from "./discovery-sources";
 import {evidenceObservationWrite,evidenceSourceWrite} from "./evidence-ingest";
 import {crawledOutcomes,outcomeSources,refreshInternationalDeployments,type OutcomeSource} from "./international-deployments";
-import {CrawlDenied,publicCrawler,retryAt} from "./public-crawler";
+import {runInvestorPortfolios} from "./investor-portfolios";
+import {CrawlDenied,publicCrawler,refused,retryAt} from "./public-crawler";
 import {researchRights,researchSources,type ResearchSource} from "./research-sources";
 import {factSources,type FactSource} from "./facts";
 import {sources as scanSources,type Source as ScanSource} from "./sources";
@@ -20,9 +21,11 @@ const day=86400000, leaseMs=120000, parserVersion="crawl-v1";
 const html={headers:{accept:"text/html"}};
 type Source={name:string;url:string;market:string;authoritative:boolean;rights:string};
 type Work=(read:Reader,at:string,watermark:string|null,run:string)=>Promise<string|null>;
-type Runtime={fetch?:typeof fetch;now?:()=>number;wait?:(ms:number)=>Promise<void>};
+export type Runtime={fetch?:typeof fetch;now?:()=>number;wait?:(ms:number)=>Promise<void>};
+// Only a page we listed ourselves may raise maxBytes, and never above 5 MB.
+type Limits={maxBytes?:number;keepRaw?:boolean;every?:number;refusedRest?:number};
 
-async function crawl(source:Source,budget:number,work:Work,runtime:Runtime={}){
+export async function crawl(source:Source,budget:number,work:Work,runtime:Runtime={},{maxBytes=1024*1024,keepRaw=true,every=day-60000,refusedRest}:Limits={}){
  const store=await db(), now=runtime.now??Date.now;
  const started=now(), origin=new URL(source.url).origin, token=randomUUID();
  const [state]=await store.all("SELECT next_run,watermark FROM crawler_state WHERE source=?",source.name);
@@ -36,7 +39,7 @@ async function crawl(source:Source,budget:number,work:Work,runtime:Runtime={}){
   const [latest]=await store.all("SELECT next_run,watermark FROM crawler_state WHERE source=?",source.name);
   if(Number(latest?.next_run)>started)return "not_due";
   const contact=process.env.RADAR_SOURCE_CONTACT, at=new Date(started).toISOString();
-  const read=publicCrawler(reader({contact,fetch:runtime.fetch,maxBytes:1024*1024,
+  const read=publicCrawler(reader({contact,fetch:runtime.fetch,maxBytes:Math.min(maxBytes,5*1024*1024),...(keepRaw&&{
    async lookUp(url){return (await store.all("SELECT url,body,etag,modified FROM raw_snapshots WHERE source=? AND url=? ORDER BY id DESC LIMIT 1",source.name,url))[0] as Snapshot|undefined;},
    async capture(s){
     await store.batch([
@@ -44,16 +47,16 @@ async function crawl(source:Source,budget:number,work:Work,runtime:Runtime={}){
      {sql:"DELETE FROM raw_snapshots WHERE source=? AND fetched<?",args:[source.name,new Date(Date.parse(at)-14*86400000).toISOString()]},
     ]);
    },
-  }),{origin,contact,now,wait:runtime.wait,fetchRobots:runtime.fetch,requestBudget:budget});
+  })}),{origin,contact,now,wait:runtime.wait,fetchRobots:runtime.fetch,requestBudget:budget});
   const watermark=await work(read,at,typeof latest?.watermark==="string"?latest.watermark:null,token);
   await store.run("INSERT INTO crawler_state VALUES (?,?,?,?) ON CONFLICT(source) DO UPDATE SET next_run=excluded.next_run,last_success=excluded.last_success,watermark=excluded.watermark",
-   source.name,started+day-60000,started,watermark);
+   source.name,started+every,started,watermark);
  }catch(error){
   const limited=error instanceof SourceHttpError&&error.status===429;
   if(limited)cooldown=retryAt(error.retryAfter,now());
   result=limited?"rate_limited":error instanceof CrawlDenied?"denied":"failed";
   await store.run("INSERT INTO crawler_state VALUES (?,?,NULL,NULL) ON CONFLICT(source) DO UPDATE SET next_run=excluded.next_run",
-   source.name,limited?cooldown:started+day-60000);
+   source.name,refusedRest&&refused(error)?Math.max(cooldown,started+refusedRest):limited?cooldown:started+every);
  }finally{
   await store.run("UPDATE crawler_hosts SET lease_until=0,next_request=? WHERE host=? AND lease_token=?",
    Math.max(cooldown,now()+5000),origin,token);
@@ -145,12 +148,12 @@ export async function runFundingDiscovery(){
  const results=await Promise.allSettled(discoverySources.map(source=>crawlDiscoverySource(source)));
  return report(discoverySources.map(source=>source.name),results);
 }
-// Funder-directory sync (SEC IAPD + link liveness, 72h cache) then the known-source
-// and outcome crawlers. Mirrors the former Eve funder-scan schedule.
+// Funder-directory sync (SEC IAPD + link liveness, 72h cache) then the known-source,
+// outcome and investor-portfolio crawlers. Mirrors the former Eve funder-scan schedule.
 export async function runFunderScan(){
  const funders=await syncFunders();
- const [known,outcomes]=await Promise.all([runKnownFundingCrawlers(),runFundingOutcomes()]);
- return {funders,registry:{"SEC IAPD":funders.warnings.length?"warning":"ok"},known,outcomes};
+ const [known,outcomes,portfolios]=await Promise.all([runKnownFundingCrawlers(),runFundingOutcomes(),runInvestorPortfolios(crawl)]);
+ return {funders,registry:{"SEC IAPD":funders.warnings.length?"warning":"ok"},known,outcomes,portfolios};
 }
 // Warm one catalog source then run the discovery feeds into the suggestion queue.
 // Mirrors the former Eve daily-catalog schedule.

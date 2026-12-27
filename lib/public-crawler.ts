@@ -4,6 +4,8 @@ import {responseText,SourceHttpError,userAgent,type Reader} from "./transport";
 
 const agent="Startfund";
 export class CrawlDenied extends Error {}
+// The site said no, as opposed to a site that is down or has changed.
+export const refused=(error:unknown)=>error instanceof CrawlDenied||error instanceof SourceHttpError&&[401,403,429].includes(error.status);
 export function retryAt(value:string|null,now:number){
  const seconds=value&&/^\d+$/.test(value.trim())?Number(value)*1000:null;
  const date=seconds===null&&value?Date.parse(value):NaN;

@@ -7,7 +7,7 @@ import {randomUUID} from "node:crypto";
 import {existsSync,readFileSync,statSync,writeFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {z} from "zod";
-import {CrawlDenied,publicCrawler,retryAt} from "../lib/public-crawler";
+import {publicCrawler,refused,retryAt} from "../lib/public-crawler";
 import {ingestRender,renderTargets,type RenderArtifact,type RenderTarget} from "../lib/render-targets";
 import {reader,SourceHttpError,userAgent} from "../lib/transport";
 
@@ -60,7 +60,6 @@ export async function runEngine(name:EngineName,url:string,ready:string):Promise
 
 class Blocked extends Error{}
 const challenge=/<title>\s*(?:Just a moment|Attention Required|Access denied)|cf-chl-|px-captcha|captcha-delivery\.com|_Incapsula_Resource/i;
-const refused=(error:unknown)=>error instanceof Blocked||error instanceof CrawlDenied||error instanceof SourceHttpError&&[401,403,429].includes(error.status);
 // `state` maps a page to the earliest time it may be read again. Sorting by it gives oldest first;
 // a page that refused us rests for a week, or longer when Retry-After says so.
 export async function renderPages(options:{engine:EngineName;state?:Record<string,number>;cap?:number;targets?:readonly RenderTarget[];
@@ -87,7 +86,7 @@ export async function renderPages(options:{engine:EngineName;state?:Record<strin
    if(rows.length<min)throw new Error(`Found ${rows.length} rows, expected at least ${min}`);
    artifact.pages.push({url,fetchedAt:new Date(now()).toISOString(),rows});
   }catch(error){
-   if(refused(error)){
+   if(error instanceof Blocked||refused(error)){
     stopped.add(origin);
     state[url]=Math.max(now()+7*24*hour,error instanceof SourceHttpError?retryAt(error.retryAfter,now()):0);
    }

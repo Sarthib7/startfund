@@ -1,6 +1,6 @@
 import {createHash,randomUUID} from "node:crypto";
 import {z} from "zod";
-import {db} from "./database";
+import {db,type Statement} from "./database";
 import {evidenceObservationWrite,evidenceSourceWrite} from "./evidence-ingest";
 import {funderSeeds} from "./funders";
 import {cleanText} from "./sources";
@@ -9,17 +9,19 @@ import {cleanText} from "./sources";
 // requests belong in lib/research-sources.ts. `ready` is the selector a rendered row matches,
 // `min` the fewest rows a complete render shows: fewer means a broken page, so nothing is stored.
 export type RenderRow={name:string;sectors:string[];stage:string|null;date:string|null};
+// `country` (ISO code) and `website` are set only when the page states them, so rows without them keep their hash.
+export type PortfolioRow=RenderRow&{country?:string;website?:string};
 export type RenderTarget={funderId:string;source:string;url:string;market:string;ready:string;min:number;parse:(html:string)=>RenderRow[]};
 
-const clean=(value:string|undefined)=>cleanText(value,120)?.replace(/[<>\p{Cc}\p{Cf}]/gu,"").trim()||null;
+export const clean=(value:string|undefined)=>cleanText(value,120)?.replace(/[<>\p{Cc}\p{Cf}]/gu,"").trim()||null;
 const all=(html:string,pattern:RegExp)=>[...new Set([...html.matchAll(pattern)].flatMap(match=>clean(match[1])??[]))].slice(0,20);
-function rows(cards:string[],read:(card:string)=>Omit<RenderRow,"name">&{name:string|null}){
- const unique=new Map<string,RenderRow>();
+export function rows<Card>(cards:Card[],read:(card:Card)=>Omit<PortfolioRow,"name">&{name:string|null},max=maxRows){
+ const unique=new Map<string,PortfolioRow>();
  for(const card of cards){
   const {name,...rest}=read(card);
   if(name&&!unique.has(name.toLowerCase()))unique.set(name.toLowerCase(),{name,...rest});
  }
- return [...unique.values()].slice(0,maxRows);
+ return [...unique.values()].slice(0,max);
 }
 const maxRows=200;
 export const renderTargets:readonly RenderTarget[]=[
@@ -40,7 +42,15 @@ export const renderTargets:readonly RenderTarget[]=[
    stage:clean(card.match(/>((?:Pre-)?Seed|Series [A-Z][^<]{0,20}|Exited)</)?.[1]),date:null}))},
 ];
 
-const rights="Official portfolio page; company names and factual labels only, no marketing copy or images.";
+export const rights="Official portfolio page; company names and factual labels only, no marketing copy or images.";
+// Shared by every portfolio runner: the source row first, then one observation per company. The caller
+// passes a target from its own list, and an unchanged company is skipped when the statement runs.
+export function portfolioWrites({funderId,source,market,url}:Pick<RenderTarget,"funderId"|"source"|"market"|"url">,companies:PortfolioRow[],fetchedAt:string,version:string,run:string):Statement[]{
+ const funder=funderSeeds.find(row=>row.id===funderId)!.name;
+ return [evidenceSourceWrite(source,[market],true,version,rights),
+  ...companies.map(row=>evidenceObservationWrite({source,id:`portfolio-${funderId}-${createHash("sha256").update(row.name.toLowerCase()).digest("hex").slice(0,32)}`,
+   url,observed:fetchedAt.slice(0,10),fetchedAt,rights,version,run,material:{kind:"Portfolio company",funderId,funder,url,...row}}))];
+}
 const label=z.string().min(1).max(121).regex(/^[^<>\p{Cc}\p{Cf}]+$/u);
 const artifactSchema=z.strictObject({
  version:z.literal(1),engine:z.string().regex(/^[a-z]{1,20}$/),
@@ -59,10 +69,7 @@ export async function ingestRender(input:unknown,now=Date.now()){
  const writes=data.pages.flatMap(({url,fetchedAt,rows})=>{
   const target=renderTargets.find(row=>row.url===url), age=now-Date.parse(fetchedAt);
   if(!target||rows.length<target.min||age<-300000||age>3*86400000)throw new Error("Render artifact does not match a known target");
-  const {funderId,source,market}=target, funder=funderSeeds.find(row=>row.id===funderId)!.name;
-  return [evidenceSourceWrite(source,[market],true,version,rights),
-   ...rows.map(row=>evidenceObservationWrite({source,id:`portfolio-${funderId}-${createHash("sha256").update(row.name.toLowerCase()).digest("hex").slice(0,32)}`,
-    url,observed:fetchedAt.slice(0,10),fetchedAt,rights,version,run,material:{kind:"Portfolio company",funderId,funder,url,...row}}))];
+  return portfolioWrites(target,rows,fetchedAt,version,run);
  });
  if(writes.length)await (await db()).batch(writes);
  return data.pages.reduce((sum,page)=>sum+page.rows.length,0);
