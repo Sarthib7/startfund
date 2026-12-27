@@ -1,3 +1,4 @@
+import {radarProfileId} from "./accounts";
 import {generateStructured,isModelConfigured} from "./model";
 import {z} from "zod";
 import {analysisBalance,reserveAnalysis} from "./analysis-allowance";
@@ -32,7 +33,7 @@ export async function handleAnalysis(request:Request,model:Generate=generate){
  if(typeof scanId!=="string")return json({error:"Run a scan before asking for analysis."},400);
  return withUsage(request,"agent","agent:analysis",async identity=>{
   const id=identity.accountId!;
-  const record=await saved("account:"+id);
+  const record=await saved((await radarProfileId(request.headers,id))!);
   const matches=record?.digest&&visibleOpportunities(record.digest.matches,identity.plan).visible
    .filter(match=>URL.parse(match.url)?.protocol==="https:").slice(0,6);
   if(!record||record.digest?.scanId!==scanId||!matches?.length)

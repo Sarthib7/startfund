@@ -1,7 +1,8 @@
 import {analysisBalance} from "./analysis-allowance";
 import {billingAccount,billingConfig,type StripeMode} from "./billing-state";
 import {db} from "./database";
-import {paidPrices,plans,type Plan} from "./plans";
+import {paidPrices,plans,productLimits,type Plan} from "./plans";
+import {listProducts} from "./products";
 import {usageIdentity} from "./usage";
 
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{"Cache-Control":"no-store"}});
@@ -43,6 +44,7 @@ export async function accountState(request:Request){
   },
   analysis:await analysisBalance(state.accountId,state.plan),
   limits:plans[state.plan],
+  products:{saved:(await listProducts(state.accountId)).length,limit:productLimits[state.plan]},
  });
 }
 
