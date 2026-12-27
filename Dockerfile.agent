@@ -2,7 +2,8 @@
 # Runs a single job sweep and exits; Railway cron or a restart policy drives
 # recurrence, like Dockerfile.crawler.
 # Env: TURSO_DATABASE_URL, TURSO_AUTH_TOKEN (durable storage), plus any
-# source-contact env used by the crawlers (e.g. RADAR_SOURCE_CONTACT).
+# source-contact env used by the crawlers (e.g. RADAR_SOURCE_CONTACT). JOB=all also
+# writes briefs when RADAR_MODEL_PROVIDER and its *_API_KEY are set, else skips them.
 FROM node:24-slim
 WORKDIR /app
 COPY package.json package-lock.json ./

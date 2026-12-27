@@ -4,7 +4,7 @@
 // is env-driven (TURSO_DATABASE_URL/TURSO_AUTH_TOKEN), so no extra setup here.
 import {pathToFileURL} from "node:url";
 import {syncFunders} from "../lib/funders";
-import {runFundingDiscovery,runFundingOutcomes,runKnownFundingCrawlers,runScheduledCrawlers} from "../lib/scheduled-crawlers";
+import {runFullPipeline,runFundingDiscovery,runFundingOutcomes,runKnownFundingCrawlers,runScheduledCrawlers} from "../lib/scheduled-crawlers";
 import {catalog} from "../lib/store";
 
 export const jobNames=["funder-scan","discovery","outcomes","crawl","all"] as const;
@@ -15,17 +15,20 @@ export type JobDeps={
  runFundingOutcomes:typeof runFundingOutcomes;
  runFundingDiscovery:typeof runFundingDiscovery;
  runScheduledCrawlers:typeof runScheduledCrawlers;
+ runFullPipeline:typeof runFullPipeline;
  catalog:typeof catalog;
 };
 export type JobStep={name:string;run:()=>Promise<unknown>};
 export class UsageError extends Error{}
 
-const liveDeps:JobDeps={syncFunders,runKnownFundingCrawlers,runFundingOutcomes,runFundingDiscovery,runScheduledCrawlers,catalog};
-const usage=`Usage: npx tsx scripts/agent-runner.ts --job <${jobNames.join("|")}>`;
+const liveDeps:JobDeps={syncFunders,runKnownFundingCrawlers,runFundingOutcomes,runFundingDiscovery,runScheduledCrawlers,runFullPipeline,catalog};
+const usage=`Usage: npx tsx scripts/agent-runner.ts --job <${jobNames.join("|")}>
+  all = the whole daily pipeline: crawl, funders, discovery, briefs`;
 
 // Pure name -> ordered steps mapping, mirroring agent/schedules/*.ts:
 // funder-scan = syncFunders, then both crawlers in parallel;
-// discovery = catalog({limit:1}), then runFundingDiscovery.
+// discovery = catalog({limit:1}), then runFundingDiscovery;
+// all = runFullPipeline, the daily cron's entrypoint (concurrent, journalled).
 export function resolveJob(name:string,deps:JobDeps=liveDeps):JobStep[]{
  switch(name){
   case "funder-scan":return[
@@ -36,7 +39,13 @@ export function resolveJob(name:string,deps:JobDeps=liveDeps):JobStep[]{
    {name:"runFundingDiscovery",run:()=>deps.runFundingDiscovery()}];
   case "outcomes":return[{name:"runFundingOutcomes",run:()=>deps.runFundingOutcomes()}];
   case "crawl":return[{name:"runScheduledCrawlers",run:()=>deps.runScheduledCrawlers()}];
-  case "all":return[...resolveJob("funder-scan",deps),...resolveJob("discovery",deps)];
+  case "all":return[{name:"runFullPipeline",run:async()=>{
+   const result=await deps.runFullPipeline();
+   // A failed group resolves to {error} instead of throwing; rethrow so the job exits 1.
+   const failed=Object.entries(result).flatMap(([group,value])=>value&&typeof value==="object"&&"error" in value?[`${group}: ${value.error}`]:[]);
+   if(failed.length)throw new Error(`Pipeline groups failed: ${failed.join("; ")}`);
+   return result;
+  }}];
   default:throw new UsageError(`Unknown job "${name}". ${usage}`);
  }
 }

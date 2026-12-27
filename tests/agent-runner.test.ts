@@ -16,6 +16,7 @@ function fakeDeps(calls:Call[],overrides:Partial<JobDeps>={}):JobDeps{
   runFundingOutcomes:record("runFundingOutcomes"),
   runFundingDiscovery:record("runFundingDiscovery"),
   runScheduledCrawlers:record("runScheduledCrawlers",{catalog:{},facts:{},sources:{},outcomes:{}}),
+  runFullPipeline:record("runFullPipeline",{crawl:{},funders:{},discovery:{},briefs:{briefed:0}}),
   catalog:record("catalog",{totalOpportunities:5,totalFunders:2,warnings:[]}),
  }as unknown as JobDeps;
 }
@@ -51,12 +52,19 @@ test("outcomes and crawl map to their single job functions",async t=>{
  }
 });
 
-test("all runs the funder-scan group then the discovery group in order",async t=>{
+test("all runs the whole daily pipeline through runFullPipeline",async t=>{
  t.mock.method(console,"log",()=>{});
  const calls:Call[]=[];
- await runJob("all",fakeDeps(calls));
- assert.deepEqual(calls.map(call=>call.name),[
-  "syncFunders","runKnownFundingCrawlers","runFundingOutcomes","catalog","runFundingDiscovery"]);
+ assert.equal(await main(["--job","all"],fakeDeps(calls)),0);
+ assert.deepEqual(calls.map(call=>call.name),["runFullPipeline"]);
+});
+
+test("all exits 1 and names the groups runFullPipeline reports as failed",async t=>{
+ const error=t.mock.method(console,"error",()=>{});
+ t.mock.method(console,"log",()=>{});
+ const deps=fakeDeps([],{runFullPipeline:async()=>({crawl:{},funders:{error:"Error: funders down"},discovery:{},briefs:{error:"Error: briefs down"}})});
+ assert.equal(await main(["--job","all"],deps),1);
+ assert.match(String(error.mock.calls[0].arguments[0]),/funders: Error: funders down; briefs: Error: briefs down/);
 });
 
 test("invalid or missing job names print usage and exit 2 without running anything",async t=>{
