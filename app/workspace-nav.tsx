@@ -7,7 +7,6 @@ const items:{href:string;label:string;icon:ReactNode}[]=[
  {href:"/app",label:"My funding",icon:<><path d="M4 6h16M4 12h10M4 18h7"/><path d="m15.5 17 2 2 3.5-4"/></>},
  {href:"/catalog",label:"Browse",icon:<><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></>},
  {href:"/app/alerts",label:"Alerts",icon:<><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6 2 7H4c0-1 2-2 2-7Z"/><path d="M10 20.5h4"/></>},
- {href:"/pricing",label:"Plans",icon:<><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M3.5 10h17"/></>},
 ];
 
 export function WorkspaceNav(){
@@ -19,4 +18,13 @@ export function WorkspaceNav(){
    {label}
   </Link>;
  })}</nav>;
+}
+
+// The plans page belongs to the profile, so the entry stays marked there.
+export function ProfileLink({name,detail}:{name:string;detail:string}){
+ const path=usePathname(),current=path.startsWith("/app/profile")||path.startsWith("/pricing");
+ return <Link href="/app/profile" className="ws-profile" aria-current={current?"page":undefined} title={name}>
+  <span className="ws-avatar" aria-hidden="true">{[...name][0].toUpperCase()}</span>
+  <span className="ws-profile-text"><strong>{name}</strong><small>{detail}</small></span>
+ </Link>;
 }
