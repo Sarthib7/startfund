@@ -1,4 +1,4 @@
-import {createHash,randomBytes} from "node:crypto";
+import {createHash,createHmac,randomBytes,timingSafeEqual} from "node:crypto";
 import type {SQLInputValue} from "node:sqlite";
 import {LibsqlDialect} from "@libsql/kysely-libsql";
 import {cimd} from "@better-auth/cimd";
@@ -86,8 +86,12 @@ export function validAccountOrigin(request:Request,{requireOrigin=false}={}){
  return origin===publicOrigin||(!forwardedOrigin&&publicOrigin===requestOrigin&&!origins.includes(requestOrigin)&&origin===origins[0]);
 }
 
+function authSecret(){
+ return process.env.BETTER_AUTH_SECRET||(process.env.NODE_ENV!=="production"||testTransport()?localSecret:null);
+}
+
 function authConfig(){
- const secret=process.env.BETTER_AUTH_SECRET||(process.env.NODE_ENV!=="production"||testTransport()?localSecret:null);
+ const secret=authSecret();
  return secret?{url:accountBaseURL(),secret}:null;
 }
 
@@ -228,10 +232,31 @@ export async function readAccount(headers:Headers){
 
 export const profileCookie="startfund-profile";
 export const clearProfileCookie=`${profileCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+const profileUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const profileMac=(secret:string,id:string)=>createHmac("sha256",secret).update("profile:"+id).digest("base64url");
+const sameMac=(actual:string,expected:string)=>timingSafeEqual(
+ createHash("sha256").update(actual).digest(),createHash("sha256").update(expected).digest());
+
+export function signedProfileId(id:string){
+ if(!profileUuid.test(id))return undefined;
+ const secret=authSecret();
+ return secret?`${id}.${profileMac(secret,id)}`:undefined;
+}
+
+function signedProfileFromCookie(headers:Headers){
+ const value=headers.get("cookie")?.match(/(?:^|;\s*)startfund-profile=([^;]*)(?:;|$)/)?.[1];
+ const secret=authSecret();
+ if(!value||!secret)return undefined;
+ const parts=value.split(".");
+ if(parts.length!==2)return undefined;
+ const [id,mac]=parts;
+ if(!profileUuid.test(id)||!mac)return undefined;
+ return sameMac(mac,profileMac(secret,id))?id:undefined;
+}
 
 // The product a request is about: the one its page names, else the remembered one, else the account's first.
 export async function radarProfileId(headers:Headers,accountId?:string){
- if(!accountId)return headers.get("cookie")?.match(/(?:^|;\s*)startfund-profile=([0-9a-f-]{36})(?:;|$)/i)?.[1];
+ if(!accountId)return signedProfileFromCookie(headers);
  return productRowId(accountId,headers.get(productHeader))??chosenProduct(await listProducts(accountId),headers)?.id??`account:${accountId}`;
 }
 

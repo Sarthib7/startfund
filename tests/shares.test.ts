@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { POST as share } from "../app/api/share/route";
 import { POST as scan } from "../app/api/radar/route";
+import { signedProfileId } from "../lib/accounts";
 import { createShare, getShare } from "../lib/shares";
 import { completedRadar, save, saved } from "../lib/store";
 import { usageIdentity } from "../lib/usage";
@@ -11,6 +12,7 @@ import { projectCheck } from "../lib/project-check";
 import { trackRecord } from "../lib/track-record";
 
 process.env.RADAR_DB_PATH=":memory:";
+const profileCookie=(id:string)=>`startfund-profile=${signedProfileId(id)!}`;
 
 test("stored public snapshot includes only explicit public fields and safe links",async()=>{
  const profile={...demo,email:"private@example.com",description:"Private notes",developerSubdivisions:["DE-BE"]};
@@ -34,7 +36,7 @@ test("sharing requires the displayed scan ID to match the visitor's saved result
  await save(profileId,demo,radar);
  await save(otherProfileId,{...demo,name:"Other company"},{...radar,scanId:oldScanId});
  const publish=(id:string,scanId:string)=>share(new Request("https://example.org/api/share",{method:"POST",
-  headers:{"content-type":"application/json",cookie:`startfund-profile=${id}`},body:JSON.stringify({scanId})}));
+  headers:{"content-type":"application/json",cookie:profileCookie(id)},body:JSON.stringify({scanId})}));
  assert.equal((await publish(profileId,oldScanId)).status,409);
  assert.equal((await publish(otherProfileId,scanId)).status,409);
  const response=await publish(profileId,scanId);
@@ -53,7 +55,7 @@ test("loading an older saved scan backfills a stable, shareable ID",async t=>{
  assert.ok(scanId);
  assert.equal(records[1]?.digest?.scanId,scanId);
  const response=await share(new Request("https://example.org/api/share",{method:"POST",
-  headers:{"content-type":"application/json",cookie:`startfund-profile=${profileId}`},body:JSON.stringify({scanId})}));
+  headers:{"content-type":"application/json",cookie:profileCookie(profileId)},body:JSON.stringify({scanId})}));
  assert.equal(response.status,201);
 });
 
@@ -72,7 +74,7 @@ test("a Free owner cannot publish locked project matches or their quotes",async 
  t.after(()=>{if(oldLimit===undefined)delete process.env.FREE_VISIBLE_OPPORTUNITIES;else process.env.FREE_VISIBLE_OPPORTUNITIES=oldLimit;});
  await save(profileId,profile,{matches:[],warnings:[],scannedAt,scanId,projectCheck:check});
  const response=await share(new Request("https://example.org/api/share",{method:"POST",
-  headers:{"content-type":"application/json",cookie:`startfund-profile=${profileId}`},body:JSON.stringify({scanId})}));
+  headers:{"content-type":"application/json",cookie:profileCookie(profileId)},body:JSON.stringify({scanId})}));
  assert.equal(response.status,201);
  const snapshot=await getShare((await response.json()).path.split("/").at(-1));
  assert.equal(snapshot?.projectCheck?.routes[0].matches.length,1);
@@ -103,7 +105,7 @@ test("a renamed company on a scan cache hit gets a distinct share ID and snapsho
  const origin="https://example.org";
  const identity=await usageIdentity(new Request(origin));
  assert.ok(identity?.cookie);
- const cookie=[identity.cookie.split(";")[0],`startfund-profile=${randomUUID()}`].join("; ");
+ const cookie=[identity.cookie.split(";")[0],profileCookie(randomUUID())].join("; ");
  const send=(path:string,body:unknown)=>new Request(origin+path,{method:"POST",
   headers:{"content-type":"application/json",cookie},body:JSON.stringify(body)});
  const before={...demo,name:"Old name"},after={...before,name:"New name"};
