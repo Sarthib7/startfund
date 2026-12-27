@@ -44,6 +44,7 @@ Pure TypeScript data jobs (no LLM): `runScheduledCrawlers` (`:123`), `runKnownFu
 ### Scheduling (one Vercel cron; no Eve)
 - **Vercel cron** `vercel.json`: `GET /api/cron/crawl-funding` @ 03:00 UTC → `runFullPipeline()`, which runs four job groups concurrently via `Promise.allSettled` so one failure never aborts the rest (`lib/scheduled-crawlers.ts`): **crawl** (`runScheduledCrawlers`), **funder-scan** (`syncFunders` + `runKnownFundingCrawlers` + `runFundingOutcomes`), **discovery** (`catalog({limit:1})` + `runFundingDiscovery`), **briefs** (`runFundingBriefs`, model-backed). Trust boundary: `Authorization: Bearer <CRON_SECRET>` compared via `sameSecret` (constant-time, length-safe), 401 otherwise. The Vercel Hobby plan allows 2 crons, so all pipeline jobs fold into this one route (`/api/cron/premium-delivery` @ 14:00 UTC is the second).
 - **Standalone runner** `scripts/agent-runner.ts` (`--job funder-scan|discovery|outcomes|crawl|all`, containerized by `Dockerfile.agent`; `all` calls `runFullPipeline()`) is kept as an ad-hoc/ops tool; it is not deployed — the fold above supersedes it.
+- **Browser-only pages** `.github/workflows/render-sources.yml` @ 04:40 UTC → `scripts/render-pages.ts`: `render` reads up to 5 pages from `lib/render-targets.ts` in a locked-down container (`RENDER_ENGINE`: chromium | blood | obscura) without secrets; a separate `ingest` job validates the artifact and writes `evidence_observations`.
 
 ## Agent plane (model path)
 

@@ -1,6 +1,6 @@
 import robotsParser from "robots-parser";
 import {outbound} from "./outbound";
-import {responseText,SourceHttpError,type Reader} from "./transport";
+import {responseText,SourceHttpError,userAgent,type Reader} from "./transport";
 
 const agent="Startfund";
 export class CrawlDenied extends Error {}
@@ -30,9 +30,7 @@ export function publicCrawler(read:Reader,options:{origin:string;contact?:string
   const job=queue.then(async()=>{
    if(paused)throw new Error("Crawler paused after a source error");
    policy??=request(()=>outbound(async()=>{
-    const response=await fetchRobots(robotsUrl,{redirect:"manual",signal:AbortSignal.timeout(8000),headers:{
-     "user-agent":[agent+"/0.1",options.contact||"https://github.com/Sarthib7/startfund"].join(" "),
-    }});
+    const response=await fetchRobots(robotsUrl,{redirect:"manual",signal:AbortSignal.timeout(8000),headers:{"user-agent":userAgent(options.contact)}});
     if(response.status===404||response.status===410){await response.body?.cancel();return robotsParser(robotsUrl,"");}
     if(!response.ok){await response.body?.cancel();throw new SourceHttpError(response.status,response.headers.get("retry-after"));}
     return robotsParser(robotsUrl,await responseText(response,512*1024));
