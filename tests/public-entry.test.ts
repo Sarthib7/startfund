@@ -200,13 +200,12 @@ test("both root skill URLs serve byte-identical markdown and the index digest st
  assert.equal(skill.digest, `sha256:${createHash("sha256").update(skillMarkdown, "utf8").digest("hex")}`);
 });
 
-test("published discovery puts the MCP endpoint on the MCP subdomain and the guide on the app origin", async () => {
+test("published discovery puts the MCP endpoint and the guide on the app origin", async () => {
  assert.equal(discovery.origin, "https://startfund.ironvale.llc");
- assert.equal(discovery.mcpEndpoint, discovery.mcpCanonicalResource.replace("https://startfund.ironvale.llc/mcp", "https://mcp.startfund.ironvale.llc/v1"));
- assert.equal(discovery.mcpEndpoint, "https://mcp.startfund.ironvale.llc/v1");
+ assert.equal(discovery.mcpEndpoint, discovery.mcpCanonicalResource);
+ assert.equal(discovery.mcpEndpoint, "https://startfund.ironvale.llc/mcp");
  assert.equal(discovery.guideUrl, `${discovery.origin}/SKILL.md`);
  assert.equal(discovery.guideUrl, "https://startfund.ironvale.llc/SKILL.md");
- assert.equal(new URL(discovery.mcpEndpoint).origin, "https://mcp.startfund.ironvale.llc", discovery.mcpEndpoint);
  for (const url of [discovery.guideUrl, discovery.skillUrl]) {
   assert.equal(new URL(url).origin, discovery.origin, url);
  }
