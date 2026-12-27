@@ -8,6 +8,7 @@ import { fitSignals, signalNames } from "../lib/match-insights";
 import { jsonHeaders } from "../lib/product-keys";
 import { FitMeter, SignalMark } from "./fit";
 import { FundingLogo } from "./funding-logo";
+import { ReportProblem } from "./report-problem";
 import { TrackRecordCard } from "./track-record-card";
 
 type Draft={subject:string;body:string;mode:string};
@@ -69,6 +70,7 @@ export function MatchDialog({match,product,now,stage,draftsPerDay,onClose}:{matc
     {error&&<p className="error" role="alert">{error}</p>}
    </section>}
    <p className="meta">Last checked {formatDate(match.verifiedAt??match.fetchedAt)}.</p>
+   <ReportProblem title={match.title} url={match.url}/>
   </div>
  </dialog>;
 }

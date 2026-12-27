@@ -1,6 +1,7 @@
 import {randomUUID} from "node:crypto";
 import {z} from "zod";
 import {db} from "./database";
+import {markReported} from "./link-checks";
 
 export const ticketKinds=["feedback","dispute","ticket"] as const;
 export const ticketSeverities=["low","medium","high"] as const;
@@ -52,6 +53,9 @@ export async function submitTicket(input:TicketInput,deps:SubmitDeps={}):Promise
  };
  await (await db()).run("INSERT INTO agent_tickets(id,kind,status,account,severity,relatedUrl,message,created) VALUES (?,?,?,?,?,?,?,?)",
   ticket.id,ticket.kind,ticket.status,ticket.account,ticket.severity,ticket.relatedUrl,ticket.message,ticket.created);
+ // A link reported here (the same path the MCP submit_feedback tool posts to) is checked first
+ // at the next run, whether or not it was already known.
+ await markReported(ticket.relatedUrl);
  return {ok:true,ticketId:ticket.id,ticket};
 }
 

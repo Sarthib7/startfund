@@ -712,7 +712,8 @@ export async function probeLink(url: string, options: { body?: boolean } = {}): 
     if (!options.body) {
       const response = await fetch(url, { method: "HEAD", redirect: "follow", headers: linkHeaders, signal: AbortSignal.timeout(8000) });
       await response.body?.cancel();
-      if (![405, 501, 403, 429].includes(response.status))
+      // Some sites answer HEAD with an error, even 404, for a page that opens fine. Only a GET settles that.
+      if (response.status < 400)
         return { live: deadStatus(response.status), status: response.status, redirectedHome: redirectedHome(url, response), text: "" };
     }
     const response = await fetch(url, { redirect: "follow", headers: linkHeaders, signal: AbortSignal.timeout(8000) });

@@ -83,6 +83,19 @@ test("submitTicket rejects an empty or oversized message",async()=>{
  assert.ok((await submitTicket({...base,message:"x".repeat(4000)})).ok);
 });
 
+test("a ticket whose relatedUrl names a tracked link sets reported=1 so it's checked first",async()=>{
+ await reset();
+ const store=await db();
+ await store.run("INSERT INTO link_checks(url,state,checked,next_check) VALUES ('https://example.test/o/2','ok','2026-01-01T00:00:00.000Z','2027-01-01T00:00:00.000Z')");
+ const result=await submitTicket({kind:"ticket",message:"Link doesn't work",account:"acc-9",relatedUrl:"https://example.test/o/2",consent:true});
+ assert.ok(result.ok);
+ const [row]=await store.all("SELECT reported FROM link_checks WHERE url='https://example.test/o/2'");
+ assert.equal(row.reported,1);
+ // An unrelated or unknown url is a no-op: there's no row to flag.
+ const other=await submitTicket({...base,relatedUrl:"https://example.test/never-seen",consent:true});
+ assert.ok(other.ok);
+});
+
 test("the happy path stores an open SF-prefixed ticket bound to the account",async()=>{
  await reset();
  const now=Date.UTC(2026,11,23,9,30);

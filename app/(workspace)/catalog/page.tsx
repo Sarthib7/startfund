@@ -1,3 +1,4 @@
+import { ReportProblem } from "../../report-problem";
 import Link from "next/link";
 import Form from "next/form";
 import { Figures } from "../../figures";
@@ -80,6 +81,7 @@ export default async function FundingCatalog({searchParams}:{searchParams:Promis
     <p className="ws-kind">Checked {formatDate(o.verifiedAt??o.fetchedAt)}</p>
     {o.trackRecord.coverage.records>0&&<TrackRecordCard record={o.trackRecord}/>}
     {about&&<Link className="funder-link" href={about}>About this funder</Link>}
+    <ReportProblem title={o.title} url={o.url}/>
    </div>
    <Figures amount={amountFigure(o)} date={dateFigure(o,asOf)}/>
   </li>;})}</ul></div>:<ExploreEmpty firstPageHref={offset?pageLink(0):undefined}/>}

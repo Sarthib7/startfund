@@ -7,7 +7,7 @@ import type {Source} from "./sources";
 
 // Runner: checks whether a catalog link and a program's offer link still work, and whether an
 // amount we quote is still on the page. A link gone on two checks on different days is hidden
-// from matches and Browse (lib/visibility.ts, lib/store.ts) through deadLinkSet()/withoutDeadLinks
+// from matches and Browse (lib/store.ts) through deadLinkSet()/withoutDeadLinks
 // below; it returns on its own once a check finds it live again. Reused fetcher: lib/funders.ts's
 // probeLink, the same one the funder-directory sync uses.
 
@@ -24,6 +24,7 @@ const idGeneratedDaily=new Set<Source>(["Grants.gov","TED","EU Funding & Tenders
 const dayMs=86_400_000;
 const okAfterMs=14*dayMs, goneAfterMs=1*dayMs, unknownAfterMs=3*dayMs;
 export const defaultBatchSize=40;
+const atOnce=5, batchMs=150_000;
 const thinPageChars=300;
 const epoch=new Date(0).toISOString();
 
@@ -78,8 +79,7 @@ export async function linkTargets():Promise<Map<string,string|undefined>>{
 export type ProbeInput={status:number|null;redirectedHome:boolean;text:string;bodyFetched:boolean};
 export type Applied={state:LinkState;httpStatus:number|null;failures:number;firstGone:string|null;
  nextCheck:string;needsBrowser:0|1;quoteState:QuoteState|null;goneConfirmed:boolean;recovered:boolean};
-// Pure state machine, shared by the plain batch runner below and the browser runner's ingest path
-// (lib/render-targets.ts): 404/410 is gone; a redirect of a deep link to the home page and every
+// Pure state machine: 404/410 is gone; a redirect of a deep link to the home page and every
 // 401/403/429/5xx/network/timeout response is unknown, never gone. Two "gone" sightings on different
 // calendar days confirm it; one "ok" sighting un-confirms it, whatever the link's prior state.
 export function applyProbe(row:Row|undefined,probe:ProbeInput,quote:string|undefined,nowIso:string):Applied{
@@ -122,16 +122,20 @@ export async function runLinkChecks(deps:RunLinkChecksDeps={}):Promise<RunLinkCh
  const nowIso=new Date(now()).toISOString();
  const due=(await store.all("SELECT * FROM link_checks WHERE reported=1 OR next_check<=? ORDER BY reported DESC,next_check LIMIT ?",nowIso,limit)) as unknown as Row[];
  let goneConfirmed=0,recovered=0;
- for(const row of due){
+ // A few at a time, and no new ones once the group's share of the run is used up. The rest stay due.
+ const stopAt=now()+batchMs;
+ let checked=0;
+ for(let at=0;at<due.length&&now()<stopAt;at+=atOnce)await Promise.all(due.slice(at,at+atOnce).map(async row=>{
   const quote=targets.get(row.url);
   const probed=await probe(row.url,{body:Boolean(quote)});
   const applied=applyProbe(row,toProbeInput(probed,Boolean(quote)),quote,nowIso);
   await writeApplied(row.url,applied);
+  checked++;
   if(applied.goneConfirmed)goneConfirmed++;
   if(applied.recovered)recovered++;
- }
+ }));
  noteSource({found:targets.size,changed:goneConfirmed+recovered});
- return {checked:due.length,goneConfirmed,recovered,skipped:Math.max(0,targets.size-due.length)};
+ return {checked,goneConfirmed,recovered,skipped:Math.max(0,targets.size-checked)};
 }
 
 // Set of links two different days have found gone: lib/store.ts's catalog() and loadRadar() both
@@ -164,21 +168,4 @@ export async function linkCheckSummary(limit=50):Promise<LinkCheckSummary>{
  return {counts:tally,
   gone:gone.map(row=>({url:String(row.url),checked:String(row.checked)})),
   missingQuotes:missing.map(row=>({url:String(row.url),checked:String(row.checked)}))};
-}
-
-// Browser runner (commit 3): the render job has no database secrets, so its target list is hand-listed
-// program URLs from the code it already ships with, never a query against needs_browser.
-export function browserLinkTargets(max=15):string[]{
- return [...new Set(Object.values(programOffers).flat().map(offer=>offer.url))].slice(0,max);
-}
-export async function applyBrowserLinkResult(url:string,result:{status:number|null;text:string},deps:{now?:()=>number}={}):Promise<Applied|null>{
- if(!browserLinkTargets(Infinity).includes(url))return null;
- const store=await db();
- const [row]=(await store.all("SELECT * FROM link_checks WHERE url=?",url)) as unknown as Row[];
- const quote=(await offerQuotes()).get(url);
- const nowIso=new Date((deps.now??Date.now)()).toISOString();
- const applied=applyProbe(row,{status:result.status,redirectedHome:false,text:result.text,bodyFetched:true},quote,nowIso);
- if(!row)await store.run("INSERT INTO link_checks(url,state,checked,next_check) VALUES (?,'unknown',?,?)",url,epoch,epoch);
- await writeApplied(url,applied);
- return applied;
 }
