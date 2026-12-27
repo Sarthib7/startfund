@@ -20,11 +20,11 @@ export default async function Login({searchParams}:{searchParams:Promise<{next?:
   <main className="auth-main">
    <section className="auth-intro">
     <p className="eyebrow"><span className="live"/> STARTFUND</p>
-    <h1>Funding intelligence for builders.</h1>
-    <p>Sign in with a one-time link sent to your email.</p>
+    <h1>Find funding for what you’re building.</h1>
+    <p>We’ll email you a sign-in link. There’s no password to remember.</p>
    </section>
    <section className="auth-card" aria-labelledby="signin-title">
-    <div className="auth-card-head"><p className="eyebrow">SIGN IN</p><h2 id="signin-title">Continue with email.</h2><p>{inviteOnly?"New accounts need an invite code. Returning members only need their email.":"New and returning members can sign in with their email."}</p></div>
+    <div className="auth-card-head"><p className="eyebrow">SIGN IN</p><h2 id="signin-title">Sign in or create an account</h2><p>{inviteOnly?"New accounts need an invite code. If you already have an account, you only need your email.":"Free to start, whether you have a company or just an idea."}</p></div>
     {params.error&&<p role="alert">That sign-in link is invalid or no longer available. Request a new link.</p>}
     <LoginForm next={next} inviteOnly={inviteOnly} initialEmail={Array.isArray(params.email)?params.email[0]??"":params.email??""}/>
    </section>
