@@ -9,9 +9,13 @@ Give your agent a funding radar.
 
 Find grants, tenders, accelerators, investors and startup credits for your project. Get deadlines, amounts and official links in your chat.
 
+## Start here
+
+Read [SKILL.md](${guideUrl}) and follow it. It helps you choose a setup (MCP, an API key with the REST API, or a local bridge), save the skill and set up a weekly routine. Ask the builder before you change any settings.
+
 ## Install Startfund MCP
 
-Add \`${mcpEndpoint}\` to your agent as a remote Streamable HTTP server. Sign in by email and approve access when your agent asks. Your first sign-in creates your account. No API key or invite is required.
+Add \`${mcpEndpoint}\` to your agent as a remote Streamable HTTP server. Sign in by email and approve access when your agent asks. Your first sign-in creates your account. MCP needs no API key or invite.
 
 For clients that accept JSON:
 
@@ -20,8 +24,6 @@ ${remoteInstallConfig}
 \`\`\`
 
 Public tools: \`search_funding\`, \`analyze_company\`, \`recommend\`, \`builder_bundle\`, \`funding_report\`, \`get_funding_updates\`, \`get_account_state\`, \`draft_outreach\`, \`share_report\`, \`suggest_opportunity\`, \`submit_feedback\`, \`update_delivery_preferences\`.
-
-Read [SKILL.md](${guideUrl}) for setup and troubleshooting.
 
 ## Ask your agent
 

@@ -12,6 +12,8 @@ import { LandingRadarPreview } from "../app/landing-radar-preview";
 import { GET as agentPage } from "../app/agent-markdown/route";
 import { guideUrl, mcpEndpoint, origin, skillUrl } from "../app/.well-known/_lib/discovery";
 import { remoteInstallConfig } from "../app/.well-known/_lib/skill";
+import { parseCatalogQuery } from "../lib/catalog-input";
+import { recommendInput, reportInput, updateQuery } from "../lib/funding-api-v1";
 
 const source = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const servedMarkdown = async () => await (await skillDoc()).text();
@@ -73,6 +75,46 @@ test("the served SKILL.md is an install and use guide, not one tool reference", 
  // House style and size.
  assert.ok(document.split("\n").length < 140, "SKILL.md must stay under 140 lines");
  assert.equal(/[—–]/.test(document), false, "SKILL.md must not use em or en dashes");
+});
+
+test("the guide starts with a choice of setup and covers keys, saving the skill and routines", async () => {
+ const document = await servedMarkdown();
+ const sections = [...document.matchAll(/^## \d\. (.+)$/gm)].map(match => match[1]);
+ assert.deepEqual(sections, ["Choose a setup", "MCP with sign-in", "API key and REST API", "Local bridge", "Save the skill",
+  "Set up a routine", "Call the tools", "Report a result", "Troubleshooting"]);
+ assert.match(document, /before you change any settings/);
+ assert.ok(document.includes(`claude mcp add --transport http startfund ${mcpEndpoint}`));
+ assert.ok(document.includes(`${origin}/app/profile`), "the guide must say where to create a key");
+ assert.ok(document.includes(`${origin}/openapi-v1.yaml`));
+ assert.ok(document.includes(`${guideUrl} -o ~/.claude/skills/startfund-funding-report/SKILL.md`));
+ const routine = /```text\n([\s\S]+?)```/.exec(document)?.[1] ?? "";
+ for (const step of ["get_funding_updates", "saved cursor", "hasMore", "recommend", "next 30 days", "nothing changed", "Never send an application"])
+  assert.ok(routine.includes(step), `the routine prompt must mention ${step}`);
+});
+
+test("the REST examples match the v1 routes, scopes and input schemas", async () => {
+ const document = await servedMarkdown();
+ const openapi = source("public/openapi-v1.yaml");
+ const rows = [...document.matchAll(/^\| (`(?:GET|POST) \/api\/v1.+?) \| .+ \| `(funding:\w+)` \|$/gm)];
+ const documented = rows.flatMap(([, endpoints, scope]) =>
+  [...endpoints.matchAll(/`(GET|POST) \/api\/v1(\/[^`]+)`/g)].map(([, method, path]) => ({method, path, scope})));
+ assert.deepEqual(documented.map(row => row.path).sort(), ["/details/{id}", "/recommend", "/report", "/search", "/updates"]);
+ for (const {method, path, scope} of documented) {
+  const route = source(`app/api/v1${path.replace("{id}", "[id]")}/route.ts`);
+  assert.match(route, new RegExp(`export async function ${method}\\(`), path);
+  assert.ok(route.includes(`scope:"${scope}"`), `${path} must need ${scope}`);
+  assert.ok(openapi.includes(`\n  ${path}:\n`), `${path} must be in the OpenAPI file`);
+ }
+
+ const calls = [...document.matchAll(/^curl -sS "\$api(\/\w+)(?:\?([^"]+))?" (.+)$/gm)];
+ assert.deepEqual(calls.map(([, path]) => path), ["/search", "/recommend", "/report", "/updates"]);
+ for (const [, , , flags] of calls) assert.ok(flags.startsWith('-H "$auth"'));
+ const query = (index: number) => new URLSearchParams(calls[index][2]);
+ assert.equal(parseCatalogQuery(name => query(0).get(name)).success, true);
+ assert.equal(updateQuery.safeParse(Object.fromEntries(query(3))).success, true);
+ const body = JSON.parse(/^profile='(.+)'$/m.exec(document)![1]);
+ assert.equal(recommendInput.safeParse(body).success, true);
+ assert.equal(reportInput.safeParse(body).success, true);
 });
 
 test("the index digest still matches the sha256 of the served SKILL.md bytes", async () => {

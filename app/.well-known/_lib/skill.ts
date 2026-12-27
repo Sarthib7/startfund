@@ -1,11 +1,11 @@
-import { mcpCanonicalResource, mcpEndpoint, origin, skillName } from "./discovery";
+import { guideUrl, mcpCanonicalResource, mcpEndpoint, origin, skillName } from "./discovery";
 
 // The index description and the SKILL.md frontmatter description must match.
 export const skillDescription =
- "Turn a startup profile into a cited Startfund funding report with grants, tenders, accelerators and investors. Use when a builder asks what funding fits their company.";
+ "Turn a startup profile into a cited Startfund funding report with grants, tenders, accelerators and investors. Use when a builder asks what funding fits their company, wants to set up Startfund through MCP or an API key, or wants a recurring funding check.";
 
 // The remote install block the landing page copies, shared with the SKILL.md
-// install section so the two can never disagree.
+// setup section so the two can never disagree.
 export const remoteInstallConfig = JSON.stringify({
  mcpServers: { startfund: { type: "http", url: mcpEndpoint } },
 });
@@ -19,102 +19,134 @@ description: ${skillDescription}
 
 # Startfund funding report
 
-Startfund turns one startup profile into a cited funding shortlist. This guide covers MCP setup, sign-up, the tools, and how to report a result a builder can check.
+Startfund turns one startup profile into a cited funding shortlist. Start here for every setup: MCP, an API key, or a recurring check.
 
-## 1. Set up the MCP
+## 1. Choose a setup
 
-Remote Streamable HTTP endpoint at \`${mcpEndpoint}\`. No local checkout is needed.
+| Setup | Best for | Needs |
+| --- | --- | --- |
+| MCP with sign-in (section 2) | Chat assistants and coding agents | Any plan, no key |
+| API key and REST API (section 3) | Scripts, servers, CI and scheduled jobs | Pro or Premium |
+| Local bridge over stdio (section 4) | Running a checkout of the Startfund repository | A key for that app |
 
-\`\`\`json
-${remoteInstallConfig}
+Ask the builder which one they want before you change any settings. If they are unsure, pick MCP. If Startfund tools already work, go to section 7.
+
+## 2. MCP with sign-in
+
+Add \`${mcpEndpoint}\` as a remote Streamable HTTP server. In Claude Code or Codex, run:
+
+\`\`\`sh
+claude mcp add --transport http startfund ${mcpEndpoint}   # Claude Code, then /mcp to sign in
+codex mcp add startfund --url ${mcpEndpoint}               # Codex, then: codex mcp login startfund
 \`\`\`
 
-The first call answers \`401\`. Read \`resource_metadata\` from the \`WWW-Authenticate\` challenge and fetch that document. It names the MCP resource and the authorization server. Then:
+In any other client, add an HTTP server with this URL in its MCP settings. If it takes JSON, use \`${remoteInstallConfig}\`.
 
-1. Fetch OIDC discovery at \`<issuer>/.well-known/openid-configuration\`.
-2. Register the client: use dynamic client registration (\`registration_endpoint\` in discovery) or a Client ID Metadata Document if your client supports CIMD.
-3. Request an authorization code with PKCE \`S256\`.
-4. Sign in at \`https://startfund.ironvale.llc/login\` and accept the OAuth consent screen.
-5. Exchange the code for an audience-bound token for \`${mcpCanonicalResource}\` (the OAuth audience; connect via the endpoint URL above).
-6. Retry the call with \`Authorization: Bearer <token>\`.
+The builder signs in by email at \`${origin}/login\` and approves the OAuth consent screen. The email link works once and expires after ten minutes. Registration is open and self-serve: the first sign-in creates the account. Invite codes still work but are not required. To check the setup, call \`get_account_state\`.
 
-The remote path needs no Startfund API key. The adapter forwards the caller's token upstream.
+Most clients handle OAuth for you. If you are writing one: The first call answers \`401\`. Fetch the \`resource_metadata\` URL in its \`WWW-Authenticate\` header, then \`<issuer>/.well-known/openid-configuration\`. Register with CIMD or the \`registration_endpoint\`, use PKCE \`S256\`, and send \`resource=${mcpCanonicalResource}\` when you exchange the code for an audience-bound token. Retry with \`Authorization: Bearer <token>\`.
 
-Local install runs the stdio bridge from a checkout of this repository:
+## 3. API key and REST API
 
-\`\`\`json
-{
-  "mcpServers": {
-    "startfund": {
-      "command": "node",
-      "args": ["/absolute/path/to/startfund/scripts/mcp.mjs"],
-      "env": {
-        "STARTFUND_URL": "http://127.0.0.1:3100",
-        "STARTFUND_API_KEY": "<startfund api key>"
-      }
-    }
-  }
-}
+1. The builder creates a key at \`${origin}/app/profile\` under API keys, with only the permissions the job needs. It is shown once. To revoke or change a key, remove it there and create a new one.
+2. They store it as the environment variable \`STARTFUND_API_KEY\` or a CI secret. Never commit it, print it, or ask for it in a chat.
+
+| Endpoint | Permission on the page | Scope |
+| --- | --- | --- |
+| \`GET /api/v1/search\`, \`GET /api/v1/details/{id}\` | Search funding and funders | \`funding:read\` |
+| \`POST /api/v1/recommend\` | Match funding to a project | \`funding:recommend\` |
+| \`POST /api/v1/report\` | Create reports | \`funding:report\` |
+| \`GET /api/v1/updates\` | Read new changes | \`funding:updates\` |
+
+\`\`\`sh
+api=${origin}/api/v1
+auth="Authorization: Bearer $STARTFUND_API_KEY"
+profile='{"profile":{"name":"Acme","description":"Software that cuts factory energy use","stage":"Pre-seed","sector":"Climate","needs":["Grant","Accelerator"],"companyCountry":"DE"}}'
+curl -sS "$api/search?q=climate&kind=Grant&region=EU&deadline=month&limit=10" -H "$auth"
+curl -sS "$api/recommend" -H "$auth" -H "Content-Type: application/json" -d "$profile"
+curl -sS "$api/report" -H "$auth" -H "Content-Type: application/json" -d "$profile"
+curl -sS "$api/updates?cursor=0&limit=100" -H "$auth"
 \`\`\`
 
-The \`args\` path must be absolute. \`STARTFUND_URL\` defaults to \`http://127.0.0.1:3100\`. The local path needs \`STARTFUND_API_KEY\` from the operator because the stdio bridge has no OAuth layer. Never commit it.
+Pass a URL-encoded \`id\` from \`search\` to \`details\`. All fields and responses are in [openapi-v1.yaml](${origin}/openapi-v1.yaml).
 
-## 2. Sign up and sign in
+## 4. Local bridge
 
-Startfund accounts use an email magic link at \`https://startfund.ironvale.llc/login\`. Enter your email, then open the one-time link. A link is single use and expires after ten minutes.
+\`\`\`json
+{"mcpServers": {"startfund": {
+  "command": "node",
+  "args": ["/absolute/path/to/startfund/scripts/mcp.mjs"],
+  "env": {"STARTFUND_URL": "http://127.0.0.1:3100", "STARTFUND_API_KEY": "<startfund api key>"}
+}}}
+\`\`\`
 
-Registration is open and self-serve: any email can sign in at \`https://startfund.ironvale.llc/login\`, and the first sign-in creates the account. Invite codes still work but are no longer required.
+The path must be absolute. \`STARTFUND_URL\` is the app to call, and the key must be valid there. Named keys cover \`search_funding\`, \`recommend\`, \`funding_report\` and \`get_funding_updates\`. Never commit the key.
 
-The same session authorizes the MCP consent screen. After sign-in, the login page returns to the pending authorization request, and \`https://startfund.ironvale.llc/consent\` grants the client access to that account.
+## 5. Save the skill
 
-## 3. Call the tools
+Ask first, then save this guide in the agent's skills folder. This is the Claude Code path. Codex uses \`~/.agents/skills\`, and other agents have their own folder.
+
+\`\`\`sh
+curl -fsS --create-dirs ${guideUrl} -o ~/.claude/skills/${skillName}/SKILL.md
+\`\`\`
+
+## 6. Set up a routine
+
+Use the scheduler in the builder's agent (a scheduled task, routine or automation). Sign in to the MCP once before the first run. Keep the profile, cursor and reported listings where every run can read them; a cloud routine may not see files or skills on the builder's computer. Offer this prompt:
+
+\`\`\`text
+Every week, check Startfund for my company.
+1. Load my confirmed profile, the saved cursor and the listings you already reported. If there is no profile, ask me and stop.
+2. Call get_funding_updates with the saved cursor and limit 100. Save the new cursor after each page and repeat while hasMore is true. If you reach a limit, continue from the saved cursor next time.
+3. Call recommend with my profile.
+4. Report only listings that fit me and are new, have a new deadline, or close in the next 30 days. Give the amount, deadline and official link. If there are none, say nothing changed.
+5. Save what you reported. Never send an application or an email, and never publish a report.
+\`\`\`
+
+- First run: start at cursor \`"0"\`, the oldest entry. Page through only to save a cursor, and report from \`recommend\`. The journal covers all funding, so filter it by the profile.
+- Free: skip step 2 and compare \`recommend\` with the saved listings. Free returns only the top matches and allows few journal calls a day.
+- cron or GitHub Actions: call \`/updates\` and \`/recommend\` with an API key from section 3, and save the cursor between runs.
+- Premium has a weekly email and funding alerts built in, with no agent needed. Turn them on at \`${origin}/app/alerts\`.
+
+## 7. Call the tools
 
 | Tool | Use it when |
 | --- | --- |
 | \`search_funding\` | You need catalog entries or funding signals before a profile exists. |
 | \`analyze_company\` | You have a company URL and need a draft profile first. |
 | \`recommend\` | You have a confirmed profile and need a ranked shortlist with a funding check. |
-| \`builder_bundle\` | You need free tiers, startup credits, and builder perks. |
-| \`funding_report\` | You need the cited report with amounts, ranges, totals, and sources. |
-| \`get_funding_updates\` | You need the funding update journal (new listings, deadline changes) after a cursor. Metered by plan; call \`get_account_state\` for your current limits. |
-| \`get_account_state\` | You need the signed-in account plan, analysis balance, and limits. |
-| \`draft_outreach\` | You have a listing id (from \`recommend\` or \`search_funding\`) and need an outreach draft for it. |
-| \`share_report\` | You need a public read-only snapshot URL. Retry promptly with the same profile and credentials or visitor cookie. For a distinct snapshot, a later retry, or recovery without a visitor cookie, pass an optional UUID v4 requestId on creation and reuse it on retry. |
-| \`suggest_opportunity\` | You found an official funding page the catalog lacks. |
-| \`submit_feedback\` | You have user-consented feedback, a listing dispute, or a bug ticket to report; pass userConsent:true only after the user agrees. Metered 5/day Free, 20/day Pro. |
-| \`update_delivery_preferences\` | You manage digest and alert settings for a Premium account. |
-| \`create_checkout\` | You need a Stripe-hosted checkout URL for the signed-in account; a human completes payment. |
-| \`get_billing_status\` | You need the account billing detail: plan, subscription status, prices, and whether payments are enabled. Read-only. |
+| \`builder_bundle\` | You need free tiers, startup credits and builder perks. |
+| \`funding_report\` | You need the cited report with amounts, ranges, totals and sources. |
+| \`get_funding_updates\` | You need new listings and deadline changes after a cursor. Metered by plan. |
+| \`draft_outreach\` | You have a listing id from \`recommend\` or \`search_funding\` and need an outreach draft. |
+| \`share_report\` | The builder asks for a public link. To retry safely, reuse the same profile and UUID v4 \`requestId\`. |
+| \`suggest_opportunity\` | You found an official funding page the catalog lacks. It goes to review first. |
+| \`submit_feedback\` | The builder agreed to send feedback, a dispute or a bug. Pass \`userConsent: true\` only then. |
+| \`get_account_state\`, \`get_billing_status\` | You need the plan, limits, analysis balance or billing detail. Read-only. |
+| \`update_delivery_preferences\` | You manage email and alert settings for a Premium account. |
+| \`create_checkout\` | The builder wants to upgrade. It returns a Stripe URL; a human completes payment. |
 
-For a funding question, use this order:
-
-1. If you only have a company URL, call \`analyze_company\`, then confirm the profile fields with the builder.
-2. Call \`recommend\` for the ranked shortlist and the project funding check.
-3. Call \`funding_report\` for the cited report with published amounts, ranges, totals, and sources.
-4. When the builder picks a match, call \`draft_outreach\` with the same profile and the listing id. Offer \`share_report\` only when the builder asks for a link they can forward; the snapshot is public to anyone with the URL.
-
-\`search_funding\` covers catalog entries before a profile exists. \`builder_bundle\` covers free tiers and credits. \`get_funding_updates\` pages the Pro journal and needs a cursor. \`suggest_opportunity\` submits a listing for operator review, so a successful call means pending review, not listed. \`update_delivery_preferences\` writes only for Premium accounts and returns the saved preferences.
+For a funding question: draft a profile with \`analyze_company\` if you only have a URL, and confirm it with the builder. Call \`recommend\`, then \`funding_report\` for the cited report. When the builder picks a match, call \`draft_outreach\` with the same profile and the listing id.
 
 A successful call puts the JSON in \`result.content[0].text\` as a string. A failed call returns \`result.isError: true\` with the error text in the same field.
 
-## 4. Report a result
+## 8. Report a result
 
 - Lead with the route: grant, tender, accelerator, VC, or perk. Then the amount and the deadline.
 - Report every amount as published. Keep the currency and the stated basis.
 - Link every row to its source URL.
-- A missing amount is unknown, not zero.
-- A published ceiling is a maximum, not an award.
+- A missing amount is unknown, not zero. A published ceiling is a maximum, not an award.
 - Keep track record separate from fit. Report linked sample counts and dates; do not treat obligations or commitments as deployed cash, lifetime award outlays as fiscal-year payments, or cross-agency recipient matches as startup success. When the report says insufficient evidence, do not invent a score. Unknown outcomes are not failures.
 - Eligibility is confirmed at the source, not by this skill.
 
-## 5. Troubleshooting
+## 9. Troubleshooting
 
-| Symptom | Cause | Fix |
-| --- | --- | --- |
-| \`401\` with \`resource_metadata\` | No token was sent. | Fetch the metadata URL, then sign in and accept consent. Retry with the token. |
-| \`401\` with \`invalid_token\` | The token expired, has the wrong issuer, or has the wrong audience. | Request a fresh token for \`${mcpEndpoint}\`. Check that the issuer and resource URLs match the deployment. |
-| Tool result is \`isError\` with \`Authentication required\` | The app received no authorization header. The local bridge sends none when \`STARTFUND_API_KEY\` is unset. | Set \`STARTFUND_API_KEY\` in the bridge env and restart the host. Do not retry with a key you do not control. |
-| Tool result is \`isError\` with \`Pro or Premium API access required.\` | The account is Free and the tool needs Pro. | Use \`get_funding_updates\` only with a Pro key or plan, or skip that tool. |
-| \`events\` is empty and \`hasMore\` is true | The current page has no events that match, but unscanned journal rows remain. | Keep the cursor and call \`get_funding_updates\` again while \`hasMore\` is true. |
-| \`503\` with \`Retry-After\` | The gateway cannot reach the MCP upstream. | Wait for the value in \`Retry-After\` and retry. Report it to the operator if it persists. |
+| Symptom | Fix |
+| --- | --- |
+| MCP \`401\` | With only \`resource_metadata\`, no token was sent. With \`invalid_token\`, it expired or was issued for another resource. Sign in again for \`${mcpEndpoint}\`. |
+| \`Authentication required\` | No credential was sent. Set \`STARTFUND_API_KEY\` and restart the bridge or script. |
+| \`Invalid API key.\` | The key was removed or mistyped, or the paid plan ended. Check it at \`${origin}/app/profile\`. |
+| \`API key does not grant the required scope.\` | Create a key with the permission listed in section 3. |
+| \`events\` is empty and \`hasMore\` is true | Nothing on this page matched. Keep the cursor and call again. |
+| \`429\`, \`503\`, or a message to try again later | A usage limit was reached or the server is unavailable. Wait for \`Retry-After\` or the time in the message, then retry. |
 `;
