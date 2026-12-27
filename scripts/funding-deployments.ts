@@ -3,6 +3,7 @@ import {configureOperatorDatabase} from "../lib/database-target.mjs";
 import {collectFederalDeployments,saveFederalDeployments,usaSpendingOrigin} from "../lib/funding-deployments";
 import {reader} from "../lib/transport";
 import {savePublishedTrackEvidence} from "../lib/published-track-evidence";
+import {rebuildFunderMoney} from "../lib/funder-money";
 
 async function run(){
  const flags=process.argv.slice(2);
@@ -22,8 +23,9 @@ async function run(){
  if(!awards.length)throw new Error("No joined federal awards; existing deployment rollups left unchanged");
  await saveFederalDeployments(awards,now);
  await savePublishedTrackEvidence();
+ const money=await rebuildFunderMoney();
  console.log(JSON.stringify({through,awards:awards.length,programs:Object.fromEntries(Object.entries(Object.groupBy(awards,row=>row.funderId))
-  .map(([id,rows])=>[id,rows?.length??0]))}));
+  .map(([id,rows])=>[id,rows?.length??0])),money}));
 }
 
 run().catch(error=>{console.error(error instanceof Error?error.message:"Deployment import failed");process.exitCode=1;});

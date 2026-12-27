@@ -29,13 +29,15 @@ test("failing sources neither stop the other groups nor change the returned summ
  const calls:string[]=[], crawl={catalog:{TED:"error","Grants.gov":"ok"}};
  const result=await runFullPipeline({
   crawl:async()=>{calls.push("crawl");return crawl;},
-  funderScan:async()=>{calls.push("funders");return {known:{"Seedcamp portfolio":"failed"}};},
+  funderScan:async()=>{await new Promise(resolve=>setTimeout(resolve,5));calls.push("funders");return {known:{"Seedcamp portfolio":"failed"}};},
   discoveryScan:async()=>{calls.push("discovery");return {discovery:{}};},
   briefs:async()=>{calls.push("briefs");return {briefed:0};},
+  money:async()=>{calls.push("money");return {records:0};},
   record:async()=>{},
  });
- assert.deepEqual(calls.sort(),["briefs","crawl","discovery","funders"]);
- assert.deepEqual(result,{crawl,funders:{known:{"Seedcamp portfolio":"failed"}},discovery:{discovery:{}},briefs:{briefed:0}});
+ assert.equal(calls.at(-1),"money","the money rebuild waits for the groups that store evidence");
+ assert.deepEqual(calls.sort(),["briefs","crawl","discovery","funders","money"]);
+ assert.deepEqual(result,{crawl,funders:{known:{"Seedcamp portfolio":"failed"}},discovery:{discovery:{}},briefs:{briefed:0},money:{records:0}});
 });
 
 test("the crawl cron rejects a missing or wrong CRON_SECRET before running any job",async()=>{

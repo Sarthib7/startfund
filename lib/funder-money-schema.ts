@@ -1,0 +1,20 @@
+// Both tables are derived: rebuildFunderMoney() recreates every row from evidence_observations.
+export const funderMoneySchema=[
+ `CREATE TABLE IF NOT EXISTS funder_money (
+  source TEXT NOT NULL REFERENCES evidence_sources(name), record_id TEXT NOT NULL, funder_id TEXT NOT NULL,
+  class TEXT NOT NULL CHECK(class IN ('announced','awarded')), basis TEXT NOT NULL,
+  amount_minor INTEGER CHECK(amount_minor>0), currency TEXT, event_date TEXT, period_start TEXT, period_end TEXT,
+  recipient_id TEXT, sector TEXT, product_type TEXT, stage TEXT, country TEXT, tag_basis TEXT, confidence TEXT NOT NULL,
+  url TEXT NOT NULL, observation_seq INTEGER NOT NULL REFERENCES evidence_observations(seq), dedup_key TEXT NOT NULL, parent_key TEXT,
+  PRIMARY KEY(source,record_id,funder_id), CHECK(amount_minor IS NULL OR currency IS NOT NULL)
+ )`,
+ "CREATE INDEX IF NOT EXISTS funder_money_recent ON funder_money(funder_id,class,event_date)",
+ `CREATE TABLE IF NOT EXISTS funder_money_summary (
+  funder_id TEXT NOT NULL, class TEXT NOT NULL, basis TEXT NOT NULL, currency TEXT NOT NULL,
+  source TEXT NOT NULL REFERENCES evidence_sources(name),
+  dimension TEXT NOT NULL CHECK(dimension IN ('total','sector','product_type','stage','country')), value TEXT NOT NULL, year INTEGER NOT NULL,
+  amount_minor INTEGER, records INTEGER NOT NULL, records_without_amount INTEGER NOT NULL,
+  coverage TEXT NOT NULL CHECK(coverage IN ('sample','partial','complete')), updated TEXT NOT NULL,
+  PRIMARY KEY(funder_id,class,basis,currency,source,dimension,value,year)
+ )`,
+];

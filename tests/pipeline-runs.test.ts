@@ -14,6 +14,7 @@ const fakeDeps=()=>({
  funderScan:async()=>{throw new Error("funder boom");},
  discoveryScan:async()=>({discovery:"ok"}),
  briefs:async()=>({briefed:0}),
+ money:async()=>({records:0}),
 });
 async function reset(){
  const store=await db();
@@ -24,15 +25,15 @@ async function journalRows(){
  return store.all("SELECT runId,startedAt,finishedAt,groups FROM pipeline_runs ORDER BY runId");
 }
 
-test("runFullPipeline journals exactly one row with all four groups, ok flags and timings",async()=>{
+test("runFullPipeline journals exactly one row with every group, ok flags and timings",async()=>{
  await reset();
  const summary=await runFullPipeline(fakeDeps());
  const rows=await journalRows();
  assert.equal(rows.length,1,"one journal row per pipeline run");
  const groups=JSON.parse(String(rows[0].groups)) as {name:string;ok:boolean;ms:number;error?:string}[];
- assert.equal(groups.length,4,"all four groups are journalled");
- assert.deepEqual(groups.map(g=>g.name),["crawl","funders","discovery","briefs"]);
- assert.deepEqual(groups.map(g=>g.ok),[true,false,true,true],"the failing group is marked not ok");
+ assert.equal(groups.length,5,"all five groups are journalled");
+ assert.deepEqual(groups.map(g=>g.name),["crawl","funders","discovery","briefs","money"]);
+ assert.deepEqual(groups.map(g=>g.ok),[true,false,true,true,true],"the failing group is marked not ok");
  for(const group of groups)assert.ok(typeof group.ms==="number"&&group.ms>=0,"ms is a non-negative number");
  assert.match(groups[1].error??"" ,/funder boom/,"the rejection reason is captured, clipped");
  assert.ok(!("stack" in groups[1]),"no stack traces in the journal");
@@ -51,16 +52,25 @@ async function journalledRun(crawl:unknown){
 
 test("a run whose sources all succeeded, were not due or were busy is journalled ok",async()=>{
  const groups=await journalledRun(crawlSummary({TED:"ok"},{"Seedcamp portfolio":"not_due","Techstars cohorts":"host_busy"}));
- assert.deepEqual(groups.map(g=>g.ok),[true,true,true,true]);
+ assert.deepEqual(groups.map(g=>g.ok),[true,true,true,true,true]);
  assert.ok(groups.every(g=>!("issues" in g)),"healthy groups carry no issues");
 });
 
 test("a partial failure marks only its group not ok and names the failing sources",async()=>{
  const groups=await journalledRun(crawlSummary({TED:"warning","Grants.gov":"ok"},{"Seedcamp portfolio":"failed","Techstars cohorts":"not_due"}));
- assert.deepEqual(groups.map(g=>g.ok),[false,true,true,true]);
+ assert.deepEqual(groups.map(g=>g.ok),[false,true,true,true,true]);
  assert.deepEqual(groups[0].issues,[
   {section:"catalog",source:"TED",status:"warning"},{section:"sources",source:"Seedcamp portfolio",status:"failed"}]);
  assert.equal(groups[0].error,undefined,"error stays reserved for a group that threw");
+});
+
+test("a failed money rebuild is journalled and leaves the other groups alone",async()=>{
+ await reset();
+ const summary=await runFullPipeline({...fakeDeps(),money:async()=>{throw new Error("rebuild down");}});
+ const [{groups}]=await recentRuns();
+ assert.deepEqual(groups.map(g=>g.ok),[true,false,true,true,false]);
+ assert.match(groups[4].error??"",/rebuild down/);
+ assert.deepEqual([summary.crawl,summary.money],[{crawl:"ok"},{error:"Error: rebuild down"}]);
 });
 
 test("a full failure names every source",async()=>{
