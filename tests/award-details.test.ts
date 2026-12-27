@@ -123,7 +123,7 @@ test("a failed batch is named in the run journal, stops nothing else and does no
  const api=usaSpending({"049 grant":60,"075 grant":1},agency=>agency==="National Science Foundation");
  const ok=async()=>({});
  let rebuilt=false;
- const result=await runFullPipeline({crawl:ok,funderScan:ok,discoveryScan:ok,briefs:ok,awards:()=>api.run(),money:async()=>{rebuilt=true;return {};}});
+ const result=await runFullPipeline({crawl:ok,funderScan:ok,discoveryScan:ok,briefs:ok,awards:()=>api.run(),links:ok,money:async()=>{rebuilt=true;return {};}});
  assert.deepEqual(result.awards,{error:"Error: USAspending nsf-sbir grant: Source HTTP 503"});
  const [{groups}]=await recentRuns();
  assert.deepEqual(groups.filter(group=>!group.ok).map(group=>[group.name,group.error]),[["awards","Error: USAspending nsf-sbir grant: Source HTTP 503"]]);

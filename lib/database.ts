@@ -8,6 +8,7 @@ import { premiumDeliverySchema } from "./premium-delivery-schema";
 import { catalogMatch } from "./domain";
 import { evidenceSchema } from "./evidence-schema";
 import { funderMoneySchema } from "./funder-money-schema";
+import { linkChecksSchema } from "./link-checks-schema";
 import { oauthSchema } from "./oauth-schema";
 import { agencyKeySchema } from "./agency-key-schema";
 import { localDatabasePath, sharedDatabaseEnabled } from "./database-target.mjs";
@@ -103,6 +104,7 @@ const schema=[
  ...premiumDeliverySchema,
  ...evidenceSchema,
  ...funderMoneySchema,
+ ...linkChecksSchema,
  ...oauthSchema,
  ...agencyKeySchema,
 ];

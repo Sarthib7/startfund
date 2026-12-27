@@ -4,6 +4,23 @@ import { db } from "../lib/database";
 import { agentUpdates, catalog, fundingJournalPage, sourceRows } from "../lib/store";
 import { parseUs, sources } from "../lib/sources";
 
+test("a link confirmed gone is hidden from Browse, and comes back once it's live again", async () => {
+  process.env.RADAR_DB_PATH = ":memory:";
+  const store = await db();
+  const url = "https://www.ycombinator.com/apply";
+  const { opportunities: before } = await catalog({ source: "Accelerator directory" });
+  assert.ok(before.some(o => o.url === url), "the listing is there before any link check runs");
+
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString();
+  await store.run("INSERT INTO link_checks(url,state,checked,next_check) VALUES (?,'gone',?,?) ON CONFLICT(url) DO UPDATE SET state='gone'", url, yesterday, yesterday);
+  const { opportunities: hidden } = await catalog({ source: "Accelerator directory" });
+  assert.equal(hidden.some(o => o.url === url), false, "a confirmed-gone link disappears from Browse on its own");
+
+  await store.run("UPDATE link_checks SET state='ok' WHERE url=?", url);
+  const { opportunities: back } = await catalog({ source: "Accelerator directory" });
+  assert.ok(back.some(o => o.url === url), "it returns once a later check finds it live");
+});
+
 test("deadline change signals use the fetch time rather than the original publication date",async t=>{
  process.env.RADAR_DB_PATH=":memory:";
  const store=await db();
