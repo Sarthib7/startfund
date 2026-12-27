@@ -1,6 +1,7 @@
 import {z} from "zod";
+import {awardSector} from "./award-sectors";
 import {db,type Statement} from "./database";
-import {deploymentSource} from "./funding-deployments";
+import {deploymentSource,recipientAttribution} from "./funding-deployments";
 import {outcomeSources} from "./international-deployments";
 
 export type MoneyClass="announced"|"awarded";
@@ -16,7 +17,9 @@ export type MoneyConfidence="record"|"reported"|"lower_bound";
 export type MoneyRow={
  source:string;record_id:string;funder_id:string;class:MoneyClass;basis:MoneyBasis;amount_minor:number|null;currency:string|null;
  event_date:string|null;period_start:string|null;period_end:string|null;recipient_id:string|null;
- sector:string|null;product_type:string|null;stage:string|null;country:string|null;tag_basis:string|null;
+ sector:string|null;product_type:string|null;stage:string|null;country:string|null;
+ /** Where the sector comes from: the source's own label, or our mapping rule (lib/award-sectors.ts). The country is always the source's. */
+ tag_basis:string|null;
  confidence:MoneyConfidence;url:string;observation_seq:number;dedup_key:string;parent_key:string|null;
  official:boolean;coverage:MoneyCoverage;fetched_at:string;
 };
@@ -25,18 +28,21 @@ type Mapped=Pick<MoneyRow,"funder_id"|"class"|"basis"|"amount_minor"|"currency"|
 
 const minor=(amount:number|null)=>amount!==null&&Math.round(amount*100)>0?Math.round(amount*100):null;
 const day=z.iso.date().nullable();
-const federalAward=z.object({id:z.string(),funderId:z.string(),start:day,end:day,obligation:z.number().nullable(),recipient:z.string().nullable()});
+const federalAward=z.object({id:z.string(),funderId:z.string(),start:day,end:day,obligation:z.number().nullable(),recipient:z.string().nullable(),
+ country:z.string().nullish(),naics:z.string().nullish(),psc:z.string().nullish(),listing:z.string().nullish()});
 function federal(data:unknown):Mapped{
  const award=federalAward.parse(data);
  return {funder_id:award.funderId,class:"awarded",basis:"obligation",amount_minor:minor(award.obligation),currency:"USD",
   event_date:award.start,period_start:award.start,period_end:award.end,recipient_id:award.recipient,
+  country:award.country??null,...awardSector(award),
   confidence:"record",dedup_key:"usaspending:"+award.id,coverage:"sample"};
 }
-const programmeAward=z.object({id:z.string(),funderId:z.string(),observed:day,amount:z.number().nullable()});
+const programmeAward=z.object({id:z.string(),funderId:z.string(),observed:day,amount:z.number().nullable(),
+ country:z.string().nullish(),fields:z.array(z.array(z.string())).nullish()});
 const programme=(currency:string,registry:string)=>(data:unknown):Mapped=>{
  const award=programmeAward.parse(data);
  return {funder_id:award.funderId,class:"awarded",basis:"commitment",amount_minor:minor(award.amount),currency,
-  event_date:award.observed,period_start:award.observed,confidence:"record",dedup_key:registry+":"+award.id,coverage:"sample"};
+  event_date:award.observed,period_start:award.observed,country:award.country??null,...awardSector(award),confidence:"record",dedup_key:registry+":"+award.id,coverage:"sample"};
 };
 // Reviewed publications don't say in a field what their figure is, so each one is classified by hand; a new one is skipped until it is.
 const publications:Record<string,Pick<Mapped,"class"|"basis"|"confidence"|"coverage">&Partial<MoneyRow>>={
@@ -147,12 +153,15 @@ export async function rebuildFunderMoney({budgetMs=30_000,now=Date.now}:{budgetM
 export type MoneyTotal={basis:MoneyBasis;currency:string|null;source:string;amount:number|null;records:number;recordsWithoutAmount:number;coverage:MoneyCoverage};
 export type MoneySplit=MoneyTotal&{class:MoneyClass;value:string};
 export type MoneyRecord={class:MoneyClass;basis:MoneyBasis;amount:number|null;currency:string|null;date:string|null;periodStart:string|null;periodEnd:string|null;
- sector:string|null;productType:string|null;stage:string|null;country:string|null;confidence:MoneyConfidence;source:string;url:string};
+ sector:string|null;productType:string|null;stage:string|null;country:string|null;confidence:MoneyConfidence;source:string;url:string;
+ sectorBasis?:"source"|"rule"|null;recipient?:string|null};
 // What a funder page shows. "no_record" means no public record was found, never that the funder gave nothing.
 // - byDirection: each list adds up to announced/awarded for the same class, basis, currency and source; untagged money is "unclassified".
 // - byYear: calendar year of the announcement or of the award's start, not of payment; null when the source gives no date.
 // - recent: up to 10 per class, newest first. A round_total amount is the size of the whole round, so it never appears in a total.
 // - records counts published records: one programme_total record can cover thousands of awards.
+// - recent[].sectorBasis: "source" when the source names the sector itself, "rule" when we mapped one of its codes to it.
+// - coverage.attribution: credit lines that must be shown wherever recipients or their country are shown.
 // - coverage.level is the weakest level present; updated is when the newest record behind the view was fetched.
 export type FunderMoney={
  status:"recorded"|"no_record";
@@ -161,7 +170,7 @@ export type FunderMoney={
  byDirection:{sector:MoneySplit[];productType:MoneySplit[];stage:MoneySplit[];country:MoneySplit[]};
  byYear:(MoneyTotal&{class:MoneyClass;year:number|null})[];
  recent:MoneyRecord[];
- coverage:{level:MoneyCoverage|null;records:number;recordsWithoutAmount:number;undatedRecords:number;sources:string[]};
+ coverage:{level:MoneyCoverage|null;records:number;recordsWithoutAmount:number;undatedRecords:number;sources:string[];attribution?:string[]};
  updated:string|null;
 };
 const major=(amount:unknown)=>amount===null?null:Number(amount)/100;
@@ -180,9 +189,9 @@ export async function funderMoney(funderId:string):Promise<FunderMoney>{
  const store=await db();
  const [summary,...recent]=await Promise.all([
   store.all("SELECT * FROM funder_money_summary WHERE funder_id=? ORDER BY class,basis,currency,source,value,year DESC",funderId),
-  ...(["announced","awarded"] as const).map(kind=>store.all(`SELECT class,basis,amount_minor,currency,event_date,period_start,period_end,
-   sector,product_type,stage,country,confidence,source,url FROM funder_money WHERE funder_id=? AND class=?
-   ORDER BY event_date DESC,observation_seq DESC LIMIT 10`,funderId,kind)),
+  ...(["announced","awarded"] as const).map(kind=>store.all(`SELECT m.*,json_extract(o.data,'$.recipientName') AS recipient
+   FROM funder_money m JOIN evidence_observations o ON o.seq=m.observation_seq WHERE m.funder_id=? AND m.class=?
+   ORDER BY m.event_date DESC,m.observation_seq DESC LIMIT 10`,funderId,kind)),
  ]);
  const rows=summary as SummaryRow[],of=(dimension:SummaryRow["dimension"])=>rows.filter(row=>row.dimension===dimension);
  const years=of("total"),totals=acrossYears(years);
@@ -196,10 +205,11 @@ export async function funderMoney(funderId:string):Promise<FunderMoney>{
   byYear:years.map(row=>({...total(row),class:row.class,year:row.year||null})),
   recent:recent.flat().map(row=>({class:row.class,basis:row.basis,amount:major(row.amount_minor),currency:row.currency,date:row.event_date,
    periodStart:row.period_start,periodEnd:row.period_end,sector:row.sector,productType:row.product_type,stage:row.stage,country:row.country,
-   confidence:row.confidence,source:row.source,url:row.url}) as MoneyRecord),
+   confidence:row.confidence,source:row.source,url:row.url,sectorBasis:row.tag_basis,recipient:row.recipient}) as MoneyRecord),
   coverage:{level:(["sample","partial","complete"] as const).find(level=>years.some(row=>row.coverage===level))??null,
    records:count("records"),recordsWithoutAmount:count("records_without_amount"),
-   undatedRecords:count("records",years.filter(row=>!row.year)),sources:[...new Set(years.map(row=>row.source))].sort()},
+   undatedRecords:count("records",years.filter(row=>!row.year)),sources:[...new Set(years.map(row=>row.source))].sort(),
+   ...(years.some(row=>row.source===deploymentSource)?{attribution:[recipientAttribution]}:{})},
   updated:years.map(row=>row.updated).sort().at(-1)??null,
  };
 }

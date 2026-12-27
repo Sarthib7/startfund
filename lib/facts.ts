@@ -41,12 +41,17 @@ export function nsfFacts(input:unknown,fetchedAt:string):Fact[]{
 const cordis="https://cordis.europa.eu";
 export const horizon=cordis+"/programme/id/HORIZON";
 export const cordisUrl=(id:string)=>cordis+"/project/id/"+id;
+// The EU writes EL and UK where ISO 3166 has GR and GB.
+const isoCountry=(code:string|undefined)=>code==="EL"?"GR":code==="UK"?"GB":code??null;
 export function cordisProject(body:string){
  const start=/>Start date<\/span>\s*(\d{1,2} [A-Za-z]+ \d{4})\s*</.exec(body)?.[1];
  const published=/class="c-project-info__eu">[\s\S]*?<\/div>\s*<\/div>\s*€\s*([\d \u00a0\u202f]+,\d{2})\s*<\/div>/.exec(body)?.[1];
  return {id:/class="c-project-info__id">\s*Grant agreement ID:\s*(\d+)\s*</.exec(body)?.[1],
   title:decodeHTML(/class="c-header-project__title">([^<]+)</.exec(body)?.[1]??"").replace(/\s+/g," ").trim(),
-  observed:at(start&&start+" UTC"),amount:money(published?.replace(/\s/g,"").replace(",","."))};
+  observed:at(start&&start+" UTC"),amount:money(published?.replace(/\s/g,"").replace(",",".")),
+  country:isoCountry(/name=['"]DCSext\.w_pro_coor_country['"]\s+content=['"]([A-Z]{2})['"]/.exec(body)?.[1]),
+  // One path per listed field of science, from the broadest label to the most specific.
+  fields:body.split("<li>").map(item=>[...item.matchAll(/euroSciVoc%2Fcode[^>]*>([^<]+)<\/a>/g)].map(label=>decodeHTML(label[1]).trim())).filter(path=>path.length)};
 }
 export function cordisFact(body:string,id:string,fetchedAt:string):Fact{
  const r=cordisProject(body);

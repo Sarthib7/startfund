@@ -8,7 +8,7 @@ const sampleSize=3;
 const html={headers:{accept:"text/html"}};
 export const outcomeSources={
  "CORDIS program awards":{
-  name:"CORDIS program awards",url:horizon,market:"EU",authoritative:true,rights:rights.CORDIS,budget:8,currency:"EUR",version:"program-awards-v1",
+  name:"CORDIS program awards",url:horizon,market:"EU",authoritative:true,rights:rights.CORDIS,budget:8,currency:"EUR",version:"program-awards-v2",
   identifiers:{"eic-accelerator":["funding_scheme","HORIZON-EIC-ACC"],"horizon-europe":["framework_programme","HORIZON"]},
  },
  // Not crawled, only describes stored awards: UKRI retired this API (HTTP 410, checked 2026-12-27)
@@ -19,16 +19,16 @@ export const outcomeSources={
 } as const;
 export const crawledOutcomes=["CORDIS program awards"] as const;
 export type OutcomeSource=typeof crawledOutcomes[number];
-type ProgramAward={id:string;funderId:string;url:string;observed:string|null;amount:number|null};
+type ProgramAward={id:string;funderId:string;url:string;observed:string|null;amount:number|null;country?:string|null;fields?:string[][]};
 
 const eicScheme=/name=['"]DCSext\.w_pro_funding['"]\s+content=['"]HORIZON-EIC-ACC\s+-/;
 const horizonBreadcrumb=/"item"\s*:\s*"https:\/\/cordis\.europa\.eu\/programme\/id\/HORIZON"/;
 
 function cordisAward(body:string,id:string,funderId:"eic-accelerator"|"horizon-europe"):ProgramAward{
- const {id:grant,observed,amount}=cordisProject(body);
+ const {id:grant,observed,amount,country,fields}=cordisProject(body);
  if(grant!==id||!horizonBreadcrumb.test(body)||(funderId==="eic-accelerator"&&!eicScheme.test(body)))
   throw new Error("CORDIS project does not match the requested award and programme");
- return {id,funderId,url:cordisUrl(id),observed,amount};
+ return {id,funderId,url:cordisUrl(id),observed,amount,country,fields};
 }
 
 async function cordisAwards(read:Reader){

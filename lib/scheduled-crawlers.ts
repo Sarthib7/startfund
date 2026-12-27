@@ -9,6 +9,7 @@ import {factSources,type FactSource} from "./facts";
 import {sources as scanSources,type Source as ScanSource} from "./sources";
 import {catalog as refreshCatalog,refreshFacts,sourceRows} from "./store";
 import {syncFunders} from "./funders";
+import {importAwardBatch} from "./funding-deployments";
 import {rebuildFunderMoney} from "./funder-money";
 import {runFundingBriefs} from "./briefs";
 import {recordRun,type PipelineGroup,type SourceIssue} from "./pipeline-runs";
@@ -157,14 +158,14 @@ export async function runDiscoveryScan(){
  await refreshCatalog({limit:1});
  return {discovery:await runFundingDiscovery()};
 }
-// Single entrypoint for the daily cron: main crawl + funder scan + discovery, run
+// Single entrypoint for the daily cron: main crawl + funder scan + discovery + briefs + a batch of awards, run
 // concurrently. allSettled so one group failing does not abort the others; the
 // watermark/host-lease machinery makes overlapping invocations cheap and idempotent.
 // The money rebuild follows them, so it sees what this run stored; its failure is captured the same way.
 // Every run is journalled to pipeline_runs (best-effort: recordRun swallows its own
 // failures and the call is guarded, so journaling can never break the pipeline).
-export type PipelineDeps={crawl?:()=>Promise<unknown>;funderScan?:()=>Promise<unknown>;discoveryScan?:()=>Promise<unknown>;briefs?:()=>Promise<unknown>;money?:()=>Promise<unknown>;record?:typeof recordRun;now?:()=>number};
-const groupNames=["crawl","funders","discovery","briefs","money"] as const;
+export type PipelineDeps={crawl?:()=>Promise<unknown>;funderScan?:()=>Promise<unknown>;discoveryScan?:()=>Promise<unknown>;briefs?:()=>Promise<unknown>;awards?:()=>Promise<unknown>;money?:()=>Promise<unknown>;record?:typeof recordRun;now?:()=>number};
+const groupNames=["crawl","funders","discovery","briefs","awards","money"] as const;
 type TimedGroup={name:string;ms:number}&({ok:true;value:unknown}|{ok:false;error:string});
 async function timedGroup(name:string,work:()=>Promise<unknown>,now:()=>number):Promise<TimedGroup>{
  const started=now();
@@ -186,7 +187,7 @@ function journalGroup({name,ms,...result}:TimedGroup):PipelineGroup{
  return issues.length?{name,ok:false,ms,issues}:{name,ok:true,ms};
 }
 export async function runFullPipeline(deps:PipelineDeps={}){
- const groups=[deps.crawl??runScheduledCrawlers,deps.funderScan??runFunderScan,deps.discoveryScan??runDiscoveryScan,deps.briefs??runFundingBriefs];
+ const groups=[deps.crawl??runScheduledCrawlers,deps.funderScan??runFunderScan,deps.discoveryScan??runDiscoveryScan,deps.briefs??runFundingBriefs,deps.awards??importAwardBatch];
  const now=deps.now??Date.now,record=deps.record??recordRun;
  const startedAt=now();
  const settled=await Promise.allSettled(groups.map((work,index)=>timedGroup(groupNames[index],work,now)));
@@ -199,7 +200,7 @@ export async function runFullPipeline(deps:PipelineDeps={}){
   :{name,ok:false,ms:0,error:String(r.reason).slice(0,500)};
  try{await record({startedAt:new Date(startedAt).toISOString(),finishedAt:new Date(now()).toISOString(),groups:settled.map((r,index)=>journalled(r,groupNames[index]))});}
  catch(error){console.error("Pipeline run journal write failed",error instanceof Error?error.message:String(error));}
- return {crawl:unwrap(settled[0]),funders:unwrap(settled[1]),discovery:unwrap(settled[2]),briefs:unwrap(settled[3]),money:unwrap(settled[4])};
+ return {crawl:unwrap(settled[0]),funders:unwrap(settled[1]),discovery:unwrap(settled[2]),briefs:unwrap(settled[3]),awards:unwrap(settled[4]),money:unwrap(settled[5])};
 }
 function report(names:readonly string[],results:PromiseSettledResult<string|null>[]){
  const summary:Record<string,string>={};
