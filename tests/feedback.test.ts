@@ -121,6 +121,23 @@ test("pingTeam swallows a throwing transport and never fails a submission",async
  }
 });
 
+test("pingTeam logs why Resend refused the email, without the addresses in its message",async t=>{
+ await reset();
+ const result=await submitTicket(base);
+ assert.ok(result.ok);
+ const logged=t.mock.method(console,"error",()=>{});
+ process.env.RESEND_API_KEY="fake-test-key";
+ process.env.RADAR_EMAIL_FROM="Startfund <test@example.test>";
+ try{
+  await pingTeam(result.ticket,{fetch:async()=>Response.json({name:"validation_error",message:"test@example.test is not verified"},{status:403})});
+  await pingTeam(result.ticket,{fetch:async()=>new Response("bad gateway",{status:502})});
+  assert.deepEqual(logged.mock.calls.map(call=>call.arguments),[
+   ["Team feedback ping failed","Resend HTTP 403 validation_error"],["Team feedback ping failed","Resend HTTP 502"]]);
+ }finally{
+  delete process.env.RESEND_API_KEY;delete process.env.RADAR_EMAIL_FROM;
+ }
+});
+
 test("pingTeam is skipped silently without mail config and posts to Resend with it",async()=>{
  await reset();
  const result=await submitTicket({kind:"ticket",message:"Broken search",account:"acc-7",severity:"high",consent:true});

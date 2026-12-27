@@ -101,10 +101,15 @@ export async function pingTeam(ticket:Ticket,deps:PingDeps={}){
    "Review: /admin",
   ].join("\n");
   const send=deps.fetch??fetch;
-  await send("https://api.resend.com/emails",{
+  const response=await send("https://api.resend.com/emails",{
    method:"POST",signal:AbortSignal.timeout(8000),
    headers:{authorization:`Bearer ${key}`,"content-type":"application/json"},
    body:JSON.stringify({from,to:[to],subject:`[Startfund] ${ticket.kind} ${ticket.id}`,text}),
   });
+  // Resend answers a refused email with a 4xx, which fetch does not throw for.
+  if(!response.ok){
+   const {name}=await response.json().catch(()=>null) as {name?:unknown}|null??{};
+   throw new Error(`Resend HTTP ${response.status}${typeof name==="string"?` ${name.slice(0,80)}`:""}`);
+  }
  }catch(error){console.error("Team feedback ping failed",error instanceof Error?error.message:String(error));}
 }
