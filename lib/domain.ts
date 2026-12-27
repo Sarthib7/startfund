@@ -276,7 +276,7 @@ export function template(p: Profile, m: Match) {
   const terms=m.matchedTerms?.length ? `The listing’s focus on ${m.matchedTerms.join(", ")} stood out to us. ` : "";
   const details=[m.deadline ? `listed deadline: ${m.deadline}`:null,amount ? `listed award: ${amount}`:null].filter(Boolean).join("; ");
   return { why: m.reason, subject: `${p.name} — ${m.title}`,
-    body: `Hello${federal?" Program Officer":""},\n\nI’m reaching out from ${p.name}, a ${p.stage==="Not sure"?"":p.stage.toLowerCase()+" "}startup working on ${p.sector}. ${p.description}\n\nI came across “${m.title}”${details ? ` (${details})` : ""}. ${terms}${purpose}${m.applicationGuide ? `\n\nApplication checklist: ${m.applicationGuide}` : ""}\n\nThank you,\nThe ${p.name} team`, mode: "Template" };
+    body: `Hello${federal?" Program Officer":""},\n\nI’m reaching out from ${p.name}, ${p.stage==="Idea"?"an idea-stage":p.stage==="Not sure"?"a":"a "+p.stage.toLowerCase()} startup working on ${p.sector}. ${p.description}\n\nI came across “${m.title}”${details ? ` (${details})` : ""}. ${terms}${purpose}${m.applicationGuide ? `\n\nApplication checklist: ${m.applicationGuide}` : ""}\n\nThank you,\nThe ${p.name} team`, mode: "Template" };
 }
 
 export function shortlist(matches: Match[], limit = 14): Match[] {
