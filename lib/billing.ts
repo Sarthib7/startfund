@@ -1,10 +1,12 @@
+import {createHash} from "node:crypto";
 import Stripe from "stripe";
 import {readAccount,validAccountOrigin} from "./accounts";
 import {
- billingAccount,billingConfig,billingEventSeen,billingOwner,
+ billingAccount,billingConfig,billingConfigFor,billingEventSeen,billingOwner,billingTestConfig,
  claimProKey,hasBillingSubscription,recordBillingEvent,rememberBillingCustomer,restorableTestCustomer,restoreTestSubscription,
 } from "./billing-state";
-import {BillingSetupError,billingTrouble,billingTroubleReply,logBillingError,type BillingTrouble} from "./billing-errors";
+import {BillingSetupError,PaymentsNotReadyError,billingTrouble,billingTroubleReply,logBillingError,type BillingTrouble} from "./billing-errors";
+import {paymentsReady} from "./billing-readiness";
 import {db} from "./database";
 import {paidPrices,type PaidPlan,type Plan} from "./plans";
 import {legacyOwnerVisitor,withUsage} from "./usage";
@@ -19,6 +21,10 @@ function trouble(kind:BillingTrouble,action:string){
 const notSold=(plan:PaidPlan)=>json({error:`${plan} isn’t available on this site yet. Nothing was charged.`},503);
 const stripeId=(object:string|{id:string}|null|undefined)=>typeof object==="string"?object:object?.id;
 const canCheckout=(status:string)=>status==="canceled"||status==="incomplete_expired";
+// Short, stable digest of every value an idempotency key must track: a retry with the
+// same inputs gets the same key, but changing any of them (plan, origin, the signed-up
+// email) must get a fresh one, or Stripe refuses it as a replay with different parameters (#284).
+const idemHash=(...parts:string[])=>createHash("sha256").update(parts.join("\u0000")).digest("hex").slice(0,16);
 type Config=NonNullable<ReturnType<typeof billingConfig>>;
 type BrowserAction="checkout"|"confirm"|"portal"|"restore"|"claim";
 
@@ -53,6 +59,7 @@ function checkoutUrl({url}:{url:string|null}){
 }
 
 async function checkoutCore(stripe:Stripe,config:Config,input:{plan?:unknown}|null,id:string,email:string,originOf:()=>string){
+ if(!(await paymentsReady(config,stripe)))throw new PaymentsNotReadyError();
  const {mode,prices}=config;
  const tier:PaidPlan=(input?.plan as PaidPlan)??"Pro";
  if(tier!=="Pro"&&tier!=="Premium")return invalid();
@@ -67,7 +74,7 @@ async function checkoutCore(stripe:Stripe,config:Config,input:{plan?:unknown}|nu
   throw new BillingSetupError(`The Stripe price for ${tier} doesn’t match the plan`);
  const customer=account?.customer??await rememberBillingCustomer(mode,id,(await stripe.customers.create({
   email,metadata:{startfund_account:id},
- },{idempotencyKey:`startfund-account-${mode}-${id}`})).id);
+ },{idempotencyKey:`startfund-account-${mode}-${id}-${idemHash(email)}`})).id);
  const [latest]=(await stripe.checkout.sessions.list({customer,limit:1})).data;
  const subscriptions=await stripe.subscriptions.list({customer,status:"all",limit:100});
  if(subscriptions.data.some(s=>!canCheckout(s.status))||subscriptions.has_more)
@@ -84,7 +91,7 @@ async function checkoutCore(stripe:Stripe,config:Config,input:{plan?:unknown}|nu
   submit_type:"auto",integration_identifier:"hosted_web_0001",origin_context:"web",
   metadata:{startfund_price:priceId},
   success_url:`${origin}/pricing/success?session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${origin}/pricing`,
- },{idempotencyKey:`startfund-checkout-${mode}-${customer}-${latest?.id??"first"}`});
+ },{idempotencyKey:`startfund-checkout-${mode}-${customer}-${idemHash(latest?.id??"first",priceId,origin)}`});
  if((await billingAccount(mode,id))?.customer!==customer){
   await stripe.checkout.sessions.expire(session.id);
   return json({error:"Your billing account changed. Try again."},409);
@@ -123,25 +130,38 @@ async function portalCore(stripe:Stripe,config:Config,account:{customer:string;p
  }
 }
 
-export function billingHandlers(config:Config|null=billingConfig(),stripe=config?new Stripe(config.secretKey,{timeout:8000,maxNetworkRetries:1}):null){
+const stripeFor=(config:Config)=>new Stripe(config.secretKey,{timeout:8000,maxNetworkRetries:1});
+
+export function billingHandlers(liveConfig:Config|null=billingConfig(),liveStripe=liveConfig?stripeFor(liveConfig):null){
+ // Swaps in Stripe's test config for a developer rehearsal account (#284); every other
+ // account keeps the deployment's own config, resolved once and reused as-is.
+ async function resolve(accountId?:string|null){
+  const config=await billingConfigFor(liveConfig,accountId);
+  return config===liveConfig?{config:liveConfig,stripe:liveStripe}:{config,stripe:config&&stripeFor(config)};
+ }
  return {
   async status(request:Request){
-   if(!config)return json({enabled:false,plan:"Free",pro:false,issued:false,customer:false});
+   if(!liveConfig)return json({enabled:false,plan:"Free",pro:false,issued:false,customer:false});
    const user=await readAccount(request.headers);
-   const account=user?await billingAccount(config.mode,user.id):null;
+   const {config,stripe}=await resolve(user?.id);
+   const account=user&&config?await billingAccount(config.mode,user.id):null;
    const plan=account?.plan??"Free";
-   return json({enabled:true,mode:config.mode,signedIn:Boolean(user),plan,pro:plan!=="Free",issued:account?.issued??false,
-    customer:Boolean(account),premiumEnabled:Boolean(config.prices.Premium),
-    legacyRestore:config.mode==="test"&&(!account||!await hasBillingSubscription("test",account.customer))});
+   return json({enabled:true,mode:config?.mode,signedIn:Boolean(user),plan,pro:plan!=="Free",issued:account?.issued??false,
+    customer:Boolean(account),premiumEnabled:Boolean(config?.prices.Premium),
+    paymentsReady:config&&stripe?await paymentsReady(config,stripe):true,
+    legacyRestore:config?.mode==="test"&&(!account||!await hasBillingSubscription("test",account.customer))});
   },
   async browser(request:Request,action:BrowserAction){
-   if(!config||!stripe)return trouble("setup",action);
+   if(!liveConfig||!liveStripe)return trouble("setup",action);
    if(request.headers.get("authorization")||!validAccountOrigin(request)||
     !request.headers.get("content-type")?.startsWith("application/json"))return invalid();
    try{
     const user=await readAccount(request.headers);
     if(!user)return json({error:"Sign in to manage billing."},401);
-    const {id}=user,{mode,prices}=config;
+    const {id}=user;
+    const {config,stripe}=await resolve(id);
+    if(!config||!stripe)return trouble("setup",action);
+    const {mode,prices}=config;
     const input=await request.json().catch(()=>null);
     if(action==="checkout")return await withUsage(request,"checkout","billing_checkout",async identity=>{
      if(identity.accountId!==id)return invalid();
@@ -196,7 +216,7 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
    }
   },
   async agent(request:Request){
-   if(!config||!stripe)return trouble("setup","checkout");
+   if(!liveConfig||!liveStripe)return trouble("setup","checkout");
    try{
     return await withUsage(request,"checkout","billing_checkout",async identity=>{
      if(identity.actor.startsWith("visitor:"))return json({error:"Sign in to start checkout."},401);
@@ -205,6 +225,8 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
      const input=await request.json().catch(()=>null) as {plan?:unknown}|null;
      const email=await accountEmail(identity.accountId);
      if(!email)throw new Error("missing auth_user row for "+identity.accountId);
+     const {config,stripe}=await resolve(identity.accountId);
+     if(!config||!stripe)return trouble("setup","checkout");
      return checkoutCore(stripe,config,input,identity.accountId,email,()=>agentSiteOrigin());
     });
    }catch(err){
@@ -216,16 +238,19 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
    }
   },
   async webhook(request:Request){
-   if(!config||!stripe)return trouble("setup","webhook");
+   if(!liveConfig)return trouble("setup","webhook");
    const signature=request.headers.get("stripe-signature");
    if(!signature)return json({error:"Invalid Stripe signature."},400);
-   let event:Stripe.Event;
-   try{
-    const raw=await request.text();
-    event=stripe.webhooks.constructEvent(raw,signature,config.webhookSecret);
-   }catch{
-    return json({error:"Invalid Stripe signature."},400);
+   // A deployment running live keys still accepts a developer's test-mode events,
+   // each only under its own secret and its own livemode (#284).
+   const testConfig=liveConfig.mode==="live"?billingTestConfig():null;
+   const raw=await request.text();
+   let event:Stripe.Event|undefined,config:Config|undefined;
+   for(const candidate of testConfig?[liveConfig,testConfig]:[liveConfig]){
+    try{event=Stripe.webhooks.constructEvent(raw,signature,candidate.webhookSecret);config=candidate;break;}catch{/* try the next secret */}
    }
+   if(!event||!config)return json({error:"Invalid Stripe signature."},400);
+   const stripe=config===liveConfig?liveStripe!:stripeFor(config);
    const {mode,prices}=config;
    if(event.livemode!==(mode==="live"))return json({error:"Unexpected Stripe mode."},400);
    try{

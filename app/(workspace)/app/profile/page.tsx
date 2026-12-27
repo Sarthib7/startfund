@@ -2,7 +2,7 @@ import Link from "next/link";
 import {mcpEndpoint} from "../../../.well-known/_lib/discovery";
 import {listAgencyKeys} from "../../../../lib/agency-keys";
 import {analysisBalance} from "../../../../lib/analysis-allowance";
-import {billingAccount,billingConfig} from "../../../../lib/billing-state";
+import {billingAccount,billingConfig,billingConfigFor} from "../../../../lib/billing-state";
 import {paidPrices,plans,productLimitMessage,productLimits} from "../../../../lib/plans";
 import {productSummary} from "../../../../lib/products";
 import {usageToday} from "../../../../lib/usage";
@@ -24,7 +24,7 @@ export default async function Profile(){
   <div className="ws-head"><div><h1>Your profile</h1><p className="ws-lead">Sign in to keep your matches, manage your plan and create API keys.</p></div></div>
   <Link className="primary" href="/login?next=%2Fapp%2Fprofile">Sign in</Link>
  </>;
- const {plan}=identity,config=billingConfig(),paid=plan!=="Free";
+ const {plan}=identity,config=await billingConfigFor(billingConfig(),user.id),paid=plan!=="Free";
  const [billing,keys,used,analyses]=await Promise.all([config?billingAccount(config.mode,user.id):null,
   config&&paid?listAgencyKeys({mode:config.mode,accountId:user.id}):[],usageToday(identity.actor),analysisBalance(user.id,plan)]);
  // Invite credits come on top of the plan, so the total grows with them.

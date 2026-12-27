@@ -1,5 +1,5 @@
 import {analysisBalance} from "./analysis-allowance";
-import {billingAccount,billingConfig,type StripeMode} from "./billing-state";
+import {billingAccount,billingConfig,billingConfigFor,type StripeMode} from "./billing-state";
 import {db} from "./database";
 import {paidPrices,plans,productLimits,type Plan} from "./plans";
 import {listProducts} from "./products";
@@ -17,7 +17,7 @@ async function accountBilling(request:Request):Promise<{error:Response}|AccountB
  const identity=await usageIdentity(request);
  if(!identity||identity.actor.startsWith("visitor:"))return {error:json({error:"Sign in to read account state."},401)};
  if(!identity.accountId)return {error:json({error:"This endpoint requires a signed-in account."},403)};
- const config=billingConfig();
+ const config=await billingConfigFor(billingConfig(),identity.accountId);
  const account=config?await billingAccount(config.mode,identity.accountId):null;
  const plan=account?.plan??"Free";
  let subscription:null|{status:string;tier:string}=null;

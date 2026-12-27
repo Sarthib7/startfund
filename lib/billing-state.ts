@@ -16,6 +16,31 @@ export function billingConfig():BillingConfig|null{
   {secretKey,mode,webhookSecret,prices:{Pro:pro,Premium:premium},portal:process.env.STRIPE_PORTAL_CONFIGURATION_ID?.trim()||undefined}:null;
 }
 
+// A developer rehearsal account on a live deployment: Stripe's test keys, never the live ones.
+export function billingTestConfig():BillingConfig|null{
+ const secretKey=process.env.STRIPE_TEST_SECRET_KEY?.trim();
+ const webhookSecret=process.env.STRIPE_TEST_WEBHOOK_SECRET?.trim();
+ const pro=process.env.STRIPE_TEST_PRICE_ID?.trim();
+ const premium=process.env.STRIPE_TEST_PREMIUM_PRICE_ID?.trim();
+ return secretKey&&/^(?:sk|rk)_test_./.test(secretKey)&&webhookSecret&&pro&&pro!==premium?
+  {secretKey,mode:"test",webhookSecret,prices:{Pro:pro,Premium:premium},
+   portal:process.env.STRIPE_TEST_PORTAL_CONFIGURATION?.trim()||undefined}:null;
+}
+const testEmails=()=>new Set((process.env.BILLING_TEST_EMAILS??"").split(",").map(e=>e.trim().toLowerCase()).filter(Boolean));
+
+// On a live deployment, a verified account whose email is listed in BILLING_TEST_EMAILS
+// uses Stripe's test config everywhere, so it can rehearse checkout without a real
+// charge (#284). Every other account, and every deployment running on test keys
+// already, is unaffected.
+export async function billingConfigFor(base:BillingConfig|null,accountId?:string|null):Promise<BillingConfig|null>{
+ if(!base||base.mode!=="live"||!accountId)return base;
+ const emails=testEmails();
+ if(!emails.size)return base;
+ const [row]=await (await db()).all("SELECT email,emailVerified FROM auth_user WHERE id=?",accountId);
+ if(!row||!Number(row.emailVerified)||!emails.has(String(row.email).toLowerCase()))return base;
+ return billingTestConfig()??base;
+}
+
 const entitlement="s.status IN ('active','trialing')";
 export const premiumAccountsSql=`SELECT c.account_id FROM billing_customer_owners_v2 c
  JOIN billing_subscriptions_v2 s ON s.stripe_mode=c.stripe_mode AND s.customer=c.customer

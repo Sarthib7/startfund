@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import Stripe from "stripe";
+import {resetPaymentsReadyCache} from "../lib/billing-readiness";
 
 Object.assign(process.env,{NODE_ENV:"test"});
 process.env.RADAR_DB_PATH=":memory:";
@@ -192,4 +193,19 @@ test("an account with an active paid subscription gets 409 before any Stripe cal
  const response=await billingHandlers(config,stripe).agent(checkoutRequest(token));
  assert.equal(response.status,409);
  assert.equal(created.length,0);
+});
+
+test("agent checkout gets the same calm, friendly refusal while payments aren't ready",async t=>{
+ t.after(resetPaymentsReadyCache);
+ const base=billingConfig();
+ assert.ok(base);
+ const live={...base,mode:"live"} as const;
+ const token=await seedAccount("user_agent_not_ready","notready@example.test");
+ const {stripe,created,customers}=fakeStripe();
+ const notReady={...stripe,accounts:{async retrieveCurrent(){return {charges_enabled:false};}}} as unknown as Stripe;
+ const response=await billingHandlers(live,notReady).agent(checkoutRequest(token));
+ assert.equal(response.status,503);
+ assert.equal((await response.json()).error,"Agent payments are disabled while the operator completes payment verification. Do not retry this call.");
+ assert.equal(created.length,0);
+ assert.equal(customers.length,0,"nothing is created in Stripe while payments aren't ready");
 });

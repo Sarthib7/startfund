@@ -7,8 +7,8 @@ export function shouldRetryBillingStatus(flow:"checkout"|"portal"|null,status:{e
 }
 
 // ?plan=Pro is the plan someone picked before signing in. It only counts for an account that can still buy it.
-export function pickedPlan(search:string,status:{enabled:boolean;signedIn:boolean;pro:boolean;premiumEnabled:boolean}):PaidPlan|null{
+export function pickedPlan(search:string,status:{enabled:boolean;signedIn:boolean;pro:boolean;premiumEnabled:boolean;paymentsReady?:boolean}):PaidPlan|null{
  const plan=new URLSearchParams(search).get("plan");
- if(!status.enabled||!status.signedIn||status.pro)return null;
+ if(!status.enabled||!status.signedIn||status.pro||status.paymentsReady===false)return null;
  return plan==="Pro"||plan==="Premium"&&status.premiumEnabled?plan:null;
 }

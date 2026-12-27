@@ -10,6 +10,7 @@ import {analysisBalance,reserveAnalysis} from "../lib/analysis-allowance";
 import {createBetaInvite} from "../lib/beta-auth";
 import {billingHandlers} from "../lib/billing";
 import {BillingSetupError,billingTrouble,billingTroubleReply} from "../lib/billing-errors";
+import {resetPaymentsReadyCache} from "../lib/billing-readiness";
 import {billingSchema} from "../lib/billing-schema";
 import {billingAccount,billingConfig,proKeyHash,recordBillingEvent,rememberBillingCustomer} from "../lib/billing-state";
 import {db} from "../lib/database";
@@ -128,7 +129,7 @@ test("signed accounts own Checkout, plan changes, recovery across browsers, and 
   success_url:`${origin}/pricing/success?session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${origin}/pricing`});
  latestSession={id:"cs_mock",status:"open",url:"https://checkout.stripe.test/reuse",client_reference_id:first.id,metadata:{startfund_price:priceId}};
  assert.deepEqual(await (await call("checkout",second.cookie)).json(),{url:"https://checkout.stripe.test/reuse"});
- assert.deepEqual(checkoutKeys,["startfund-checkout-test-cus_mock-first"]);
+ assert.deepEqual(checkoutKeys,["startfund-checkout-test-cus_mock-1238c4463fee0187"]);
  assert.equal(customerCreates,1);
  assert.equal((await usageIdentity(browser(first.cookie)))?.plan,"Free");
  assert.equal((await call("claim",first.cookie)).status,409);
@@ -188,7 +189,7 @@ test("signed accounts own Checkout, plan changes, recovery across browsers, and 
  latestSession={id:"cs_mock",status:"complete",url:null};
  assert.equal((await call("checkout",second.cookie,{plan:"Premium"})).status,200);
  assert.deepEqual(checkout?.line_items,[{price:config.prices.Premium,quantity:1}]);
- assert.deepEqual(checkoutKeys,["startfund-checkout-test-cus_mock-first","startfund-checkout-test-cus_mock-cs_mock"]);
+ assert.deepEqual(checkoutKeys,["startfund-checkout-test-cus_mock-1238c4463fee0187","startfund-checkout-test-cus_mock-8a7d9cbb24571a70"]);
  const confirm=(cookie:string,sessionId="cs_test_recovered")=>call("confirm",cookie,{sessionId});
  confirmedSession={...completed,livemode:false,status:"open",payment_status:"unpaid"};
  assert.equal((await confirm(second.cookie)).status,403);
@@ -224,7 +225,7 @@ test("switching paid tiers expires the abandoned checkout before starting a repl
    async expire(id:string){calls.push("expire:"+id);},
    async create(input:Stripe.Checkout.SessionCreateParams,options:Stripe.RequestOptions){
     calls.push("create:"+input.line_items?.[0].price);
-    assert.equal(options.idempotencyKey,"startfund-checkout-test-cus_switch-cs_old");
+    assert.equal(options.idempotencyKey,"startfund-checkout-test-cus_switch-455fb8bf44467467");
     return {url:"https://checkout.stripe.test/premium"};
    },
   }},
@@ -547,4 +548,125 @@ test("rapid restore attempts share the checkout burst and return 429",async t=>{
  assert.match((await blocked.json()).error,/Too many requests at once/);
  now+=60_000;
  assert.equal((await call()).status,401);
+});
+
+test("Checkout's idempotency key varies with the plan after a failed first attempt, and repeats for an identical retry",async t=>{
+ t.after(configure());
+ const account=await session("idempotency@example.test");
+ let attempts=0;
+ const keys:string[]=[];
+ const stripe={
+  customers:{async create(){return {id:"cus_idem"};}},
+  prices:{async retrieve(id:string){return {active:true,livemode:false,currency:"usd",
+   unit_amount:id===config.prices.Premium?1900:900,recurring:{interval:"month",interval_count:1}};}},
+  checkout:{sessions:{
+   async list(){return {data:[]};},
+   async create(input:Stripe.Checkout.SessionCreateParams,options:Stripe.RequestOptions){
+    keys.push(options.idempotencyKey!);
+    if(++attempts===1)throw new Stripe.errors.StripeConnectionError({message:"socket hang up",type:"api_error"});
+    return {url:"https://checkout.stripe.test/idem"};
+   },
+  }},
+  subscriptions:{async list(){return {data:[],has_more:false};}},
+ } as unknown as Stripe;
+ const handlers=billingHandlers(config,stripe);
+ const call=(plan:"Pro"|"Premium")=>handlers.browser(request("checkout",account.cookie,{plan}),"checkout");
+ assert.equal((await call("Pro")).status,503,"the first attempt fails before any session is created");
+ assert.equal((await call("Premium")).status,200,"a different plan after the failed attempt must not collide with it");
+ assert.equal((await call("Premium")).status,200,"an identical retry reuses the same idempotency key");
+ assert.equal(keys.length,3);
+ assert.notEqual(keys[0],keys[1],"Pro, then Premium after a failed create: different keys");
+ assert.equal(keys[1],keys[2],"the same click twice: the same key");
+ for(const key of keys)assert.match(key,/^startfund-checkout-test-cus_idem-[0-9a-f]{16}$/);
+});
+
+test("Payments proactively check with Stripe before opening Checkout, and fail open on a lookup error",async t=>{
+ t.after(configure(live.secretKey));
+ t.after(resetPaymentsReadyCache);
+ const account=await session("readiness@example.test");
+ t.mock.method(Date,"now",()=>Date.UTC(2033,0,1,0,0));
+ let chargesEnabled=false,lookups=0,createCalls=0;
+ const stripe={
+  accounts:{async retrieveCurrent(){lookups++;return {charges_enabled:chargesEnabled};}},
+  customers:{async create(){createCalls++;return {id:"cus_ready"};}},
+  prices:{async retrieve(){return {active:true,livemode:true,currency:"usd",unit_amount:900,recurring:{interval:"month",interval_count:1}};}},
+  checkout:{sessions:{async list(){return {data:[]};},async create(){createCalls++;return {url:"https://checkout.stripe.test/ready"};}}},
+  subscriptions:{async list(){return {data:[],has_more:false};}},
+ } as unknown as Stripe;
+ const handlers=billingHandlers(live,stripe);
+ const status=await (await handlers.status(browser(account.cookie))).json();
+ assert.equal(status.paymentsReady,false);
+ const blocked=await handlers.browser(request("checkout",account.cookie),"checkout");
+ assert.equal(blocked.status,503);
+ assert.match((await blocked.json()).error,/Stripe is still verifying our business/);
+ assert.equal(createCalls,0,"nothing is created in Stripe while payments aren't ready");
+ assert.equal(lookups,1,"a repeat check within the cache window doesn't ask Stripe again");
+ await handlers.status(browser(account.cookie));
+ assert.equal(lookups,1);
+ resetPaymentsReadyCache();
+ chargesEnabled=true;
+ assert.equal((await (await handlers.status(browser(account.cookie))).json()).paymentsReady,true);
+ assert.equal((await handlers.browser(request("checkout",account.cookie),"checkout")).status,200);
+ assert.equal(createCalls,2);
+
+ resetPaymentsReadyCache();
+ const brokenLookup={...stripe,accounts:{async retrieveCurrent(){throw new Error("ETIMEDOUT");}}} as unknown as Stripe;
+ const failOpen=billingHandlers(live,brokenLookup);
+ assert.equal((await (await failOpen.status(browser(account.cookie))).json()).paymentsReady,true,"a Stripe hiccup must never block a real customer");
+});
+
+test("A test-mode deployment never asks Stripe whether payments are ready",async t=>{
+ t.after(configure());
+ t.after(resetPaymentsReadyCache);
+ const account=await session("test-mode-ready@example.test");
+ t.mock.method(Date,"now",()=>Date.UTC(2033,0,2,0,0));
+ const handlers=billingHandlers(config,{
+  prices:{async retrieve(){return {active:true,livemode:false,currency:"usd",unit_amount:900,recurring:{interval:"month",interval_count:1}};}},
+  customers:{async create(){return {id:"cus_testready"};}},
+  checkout:{sessions:{async list(){return {data:[]};},async create(){return {url:"https://checkout.stripe.test/testready"};}}},
+  subscriptions:{async list(){return {data:[],has_more:false};}},
+ } as unknown as Stripe);
+ assert.equal((await (await handlers.status(browser(account.cookie))).json()).paymentsReady,true);
+ assert.equal((await handlers.browser(request("checkout",account.cookie),"checkout")).status,200);
+});
+
+test("A verified account on BILLING_TEST_EMAILS gets Stripe's test config on a live deployment; everyone else stays live",async t=>{
+ t.after(configure(live.secretKey));
+ t.after(resetPaymentsReadyCache);
+ process.env.STRIPE_TEST_SECRET_KEY="sk_test_developer_mock";
+ process.env.STRIPE_TEST_WEBHOOK_SECRET="whsec_developer_mock";
+ process.env.STRIPE_TEST_PRICE_ID="price_dev_pro";
+ process.env.STRIPE_TEST_PREMIUM_PRICE_ID="price_dev_premium";
+ process.env.BILLING_TEST_EMAILS="Developer@Example.test";
+ t.after(()=>{for(const name of ["STRIPE_TEST_SECRET_KEY","STRIPE_TEST_WEBHOOK_SECRET","STRIPE_TEST_PRICE_ID","STRIPE_TEST_PREMIUM_PRICE_ID","BILLING_TEST_EMAILS"])delete process.env[name];});
+ const developer=await session("developer@example.test"), outsider=await session("outsider@example.test");
+ const liveStripe={accounts:{async retrieveCurrent(){return {charges_enabled:true};}}} as unknown as Stripe;
+ const handlers=billingHandlers(live,liveStripe);
+ assert.equal((await (await handlers.status(browser(developer.cookie))).json()).mode,"test",
+  "a verified, listed email rehearses with Stripe's test keys even though the deployment runs live");
+ assert.equal((await (await handlers.status(browser(outsider.cookie))).json()).mode,"live");
+
+ const store=await db();
+ await store.run("UPDATE auth_user SET emailVerified=0 WHERE id=?",developer.id);
+ assert.equal((await (await handlers.status(browser(developer.cookie))).json()).mode,"live",
+  "an unverified email never counts, even if it's on the list");
+ await store.run("UPDATE auth_user SET emailVerified=1 WHERE id=?",developer.id);
+
+ // Legacy or leaked test-mode rows for an unlisted account must never grant it a paid plan.
+ await rememberBillingCustomer("test",outsider.id,"cus_leaked_test");
+ await recordBillingEvent("test","evt_leaked",100,"cus_leaked_test","sub_leaked","active","Premium");
+ assert.equal((await (await handlers.status(browser(outsider.cookie))).json()).plan,"Free");
+
+ const liveSigner=new Stripe(live.secretKey).webhooks, testSigner=new Stripe("sk_test_developer_mock").webhooks;
+ const payload=(livemode:boolean)=>JSON.stringify({id:"evt_dev_mismatch",type:"customer.subscription.updated",created:1,livemode,
+  data:{object:{id:"sub_dev",customer:"cus_dev"}}});
+ const signedWithTestSecret=new Request(origin+"/api/billing/webhook",{method:"POST",
+  headers:{"stripe-signature":testSigner.generateTestHeaderString({payload:payload(true),secret:"whsec_developer_mock"})},
+  body:payload(true)});
+ assert.equal((await handlers.webhook(signedWithTestSecret)).status,400,
+  "a test-secret event claiming to be live is rejected, not silently treated as live");
+ const signedWithLiveSecret=new Request(origin+"/api/billing/webhook",{method:"POST",
+  headers:{"stripe-signature":liveSigner.generateTestHeaderString({payload:payload(true),secret:live.webhookSecret})},
+  body:payload(true)});
+ assert.equal((await handlers.webhook(signedWithLiveSecret)).status,200,"a live-secret, live event still works normally");
 });

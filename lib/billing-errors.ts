@@ -3,6 +3,9 @@ import type Stripe from "stripe";
 export type BillingTrouble="setup"|"portal"|"verifying"|"unreachable"|"unknown";
 // Our own configuration is wrong, so trying again can't help.
 export class BillingSetupError extends Error{}
+// Stripe itself says charges are off (business verification pending), checked
+// before Checkout opens instead of waiting for Stripe to refuse the charge.
+export class PaymentsNotReadyError extends Error{}
 
 const texts:Record<BillingTrouble,[what:string,next?:string]>={
  setup:["Payments aren’t set up on this site yet."],
@@ -14,6 +17,7 @@ const texts:Record<BillingTrouble,[what:string,next?:string]>={
 
 export function billingTrouble(err:unknown):BillingTrouble{
  if(err instanceof BillingSetupError)return "setup";
+ if(err instanceof PaymentsNotReadyError)return "verifying";
  const e=err as Partial<Stripe.errors.StripeError>&{raw?:{code?:string;message?:string}};
  const message=e.raw?.message??e.message??"",code=e.raw?.code??e.code??"";
  // Stripe rejects payments while the account's identity verification is pending.
