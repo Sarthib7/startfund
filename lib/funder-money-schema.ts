@@ -1,4 +1,4 @@
-// All tables are derived: rebuildFunderMoney() recreates every row from evidence_observations.
+// All tables are derived from evidence_observations: rebuildFunderMoney() recreates the money, publishFigures() the facts.
 export const funderMoneySchema=[
  `CREATE TABLE IF NOT EXISTS funder_money (
   source TEXT NOT NULL REFERENCES evidence_sources(name), record_id TEXT NOT NULL, funder_id TEXT NOT NULL,
@@ -19,4 +19,13 @@ export const funderMoneySchema=[
  )`,
  // A digest of the rows above per funder, so a rebuild leaves a funder alone when nothing about it changed.
  "CREATE TABLE IF NOT EXISTS funder_money_state (funder_id TEXT PRIMARY KEY, digest TEXT NOT NULL)",
+ // What a funder says about itself. These are not totals of money given, so they are never added to funder_money.
+ `CREATE TABLE IF NOT EXISTS funder_facts (
+  record_id TEXT PRIMARY KEY, funder_id TEXT NOT NULL, kind TEXT NOT NULL,
+  amount_minor INTEGER CHECK(amount_minor>0), amount_max_minor INTEGER CHECK(amount_max_minor>amount_minor), currency TEXT, count INTEGER CHECK(count>0),
+  bound TEXT NOT NULL, place TEXT, note TEXT, quote TEXT NOT NULL, as_of TEXT, checked TEXT NOT NULL,
+  source TEXT NOT NULL REFERENCES evidence_sources(name), url TEXT NOT NULL, observation_seq INTEGER NOT NULL REFERENCES evidence_observations(seq),
+  CHECK((amount_minor IS NULL)!=(count IS NULL)), CHECK((amount_minor IS NULL)=(currency IS NULL))
+ )`,
+ "CREATE INDEX IF NOT EXISTS funder_facts_funder ON funder_facts(funder_id)",
 ];
