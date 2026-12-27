@@ -170,6 +170,13 @@ test("upstream 401 maps to the upstream text and never leaks the API key",async(
  assert.doesNotMatch(JSON.stringify(result),new RegExp(apiKey));
 });
 
+test("an upstream timeout says what happened and when to try again",async()=>{
+ const reply=await respond({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"recommend",arguments:{profile:validProfile}}},
+  {url:"https://startfund.test",fetchImpl:async()=>{throw new DOMException("The operation was aborted due to timeout","TimeoutError");}});
+ assert.equal(reply.result.isError,true);
+ assert.match(reply.result.content[0].text,/within 30 seconds.*wait a minute/);
+});
+
 test("the visitor cookie lives in the config ref and is replayed upstream",async()=>{
  const calls:Array<{href:string;headers:Record<string,string>}>=[];
  const visitorCookieRef:{value?:string}={};

@@ -19,6 +19,7 @@ const ADMIN_INVITES_TOOL: &str = "admin_create_invites";
 const ADMIN_WAITLIST_TOOL: &str = "admin_list_applications";
 const ADMIN_WHITELIST_TOOL: &str = "admin_whitelist_candidate";
 
+const TIMEOUT_TEXT: &str = "Startfund did not answer within 30 seconds. The call may still finish; wait a minute before you try again.";
 const VISITOR_COOKIE_CAP: usize = 500;
 
 #[derive(Default)]
@@ -270,7 +271,7 @@ impl UpstreamClient {
     }
 
     async fn exchange(&self, request: reqwest::RequestBuilder) -> Result<Value, String> {
-        let response = request.send().await.map_err(|error| error.to_string())?;
+        let response = request.send().await.map_err(upstream_error)?;
         for value in response.headers().get_all(header::SET_COOKIE).iter() {
             if let Ok(cookie) = value.to_str()
                 && cookie.starts_with("startfund-visitor=")
@@ -281,7 +282,7 @@ impl UpstreamClient {
             }
         }
         let status = response.status();
-        let bytes = response.bytes().await.map_err(|error| error.to_string())?;
+        let bytes = response.bytes().await.map_err(upstream_error)?;
         let body = serde_json::from_slice::<Value>(&bytes).ok();
         if !status.is_success() {
             let message = body
@@ -299,6 +300,14 @@ impl UpstreamClient {
         self.base_url
             .join(path)
             .map_err(|_| "Invalid upstream URL".to_owned())
+    }
+}
+
+fn upstream_error(error: reqwest::Error) -> String {
+    if error.is_timeout() {
+        TIMEOUT_TEXT.to_owned()
+    } else {
+        error.to_string()
     }
 }
 
@@ -515,6 +524,22 @@ mod tests {
         assert_eq!(recorded[0].headers["authorization"], "Bearer service-key");
         assert!(recorded[0].headers.get("content-type").is_none());
         assert_eq!(recorded[0].body, "");
+    }
+
+    #[tokio::test]
+    async fn an_upstream_timeout_says_what_happened_and_when_to_try_again() {
+        let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+            .await
+            .unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let mut client = client(&url, Default::default());
+        client.client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_millis(50))
+            .build()
+            .unwrap();
+        let result = client.call_tool("get_account_state", &json!({})).await;
+        assert!(result.is_error);
+        assert_eq!(result.text, TIMEOUT_TEXT);
     }
 
     #[tokio::test]

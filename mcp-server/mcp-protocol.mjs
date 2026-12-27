@@ -160,6 +160,7 @@ const validSchema=(value,schema)=>{
  }
  return true;
 };
+const timeoutText="Startfund did not answer within 30 seconds. The call may still finish; wait a minute before you try again.";
 const response=(id,value)=>({jsonrpc:"2.0",id,...value});
 const adminHeaders=config=>({
  "x-startfund-client":"mcp",
@@ -236,7 +237,7 @@ export async function respond(message,config){
      throw new Error(body?.error??`Startfund HTTP ${r.status}`);
     }
     return result({content:[{type:"text",text:JSON.stringify(await r.json())}]});
-   }catch(e){return result({isError:true,content:[{type:"text",text:String(e.message)}]});}
+   }catch(e){return result({isError:true,content:[{type:"text",text:e.name==="TimeoutError"?timeoutText:String(e.message)}]});}
   }
   default:return error(-32601,"Method not found");
  }
