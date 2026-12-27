@@ -1,5 +1,7 @@
 import type {Opportunity} from "./domain";
+import {listingFunder} from "./funder-links";
 import type {Offer} from "./offers";
+import {figureOffer,isOffer,publishedFigures} from "./published-figures";
 
 // What one company can get from the programs we list by hand, read on each program's own page. One place to review.
 // Never a program budget, a pool or a sum we worked out. Loans aren't counted, because a company has to pay them back.
@@ -51,10 +53,16 @@ export const programOffers:Readonly<Record<string,readonly Offer[]>>={
 // The published figure is only a part of what the program pays, so it isn't the most a company can get.
 const partial=new Set(["exist"]);
 
+// A listing of an accelerator or investor in the funder directory takes the figures read for that funder.
+export function listingOffers(id:string):readonly Offer[]{
+ const funder=listingFunder(id);
+ return programOffers[id]??publishedFigures.filter(figure=>figure.funderId===funder&&isOffer(figure)).map(figureOffer);
+}
 export function withOffers(row:Opportunity):Opportunity{
- const offers=programOffers[row.programId??row.id];
- if(!offers?.length)return row;
+ const offers=listingOffers(row.programId??row.id);
+ if(!offers.length)return row;
  const highs=offers.map(({type,high,countries})=>type==="cash"&&!countries?high:null);
+ // An investor's usual first cheque isn't the most it can invest, so only grants and accelerator deals set the amount.
  const amount=(row.kind==="Grant"||row.kind==="Accelerator")&&!partial.has(row.id)&&!highs.includes(null)?Math.max(...highs.map(Number)):null;
  return {...row,amount:amount??row.amount,offers:[...offers]};
 }

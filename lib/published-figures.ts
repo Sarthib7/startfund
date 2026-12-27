@@ -1,12 +1,15 @@
 // Figures an accelerator or investor states about itself, read by hand on its own site or in its own press release.
 // - quote: the exact words on the page on the day of `checked`. asOf: the date the page gives for the figure, or null.
 // - One entry per fact. Never work out a figure from others, such as a deal times a number of companies.
+// - countries: the ISO codes for `place`. Only offers with countries, or without a place, can be matched to a company.
 // - A figure that is gone from the page is deleted here; the next run then drops it from funder_facts.
+import type {Offer} from "./offers";
+
 export type FigureKind="standard_deal"|"first_cheque"|"companies_backed"|"companies_supported"|"assets"|"invested"|"prizes";
 export type FigureBound="exact"|"at_least"|"up_to"|"about";
 export type PublishedFigure={funderId:string;kind:FigureKind;amount?:number;amountMax?:number;currency?:string;count?:number;bound?:FigureBound;
  /** Where the terms apply, when they differ by country. */
- place?:string;note?:string;quote:string;asOf:string|null;checked:string;url:string};
+ place?:string;countries?:string[];note?:string;quote:string;asOf:string|null;checked:string;url:string};
 
 const checked="2026-12-27";
 const deal=(funderId:string,amount:number,currency:string,quote:string,url:string,more:Partial<PublishedFigure>={}):PublishedFigure=>
@@ -22,22 +25,22 @@ export const publishedFigures:readonly PublishedFigure[]=[
   "https://www.ycombinator.com/deal",{note:"$125,000 for 7% of your company. The other $375,000 turns into shares when you next raise money."}),
  companies("yc",6000,"Since 2005, we’ve funded over 6,000 startups","https://www.ycombinator.com/press",{note:"Since 2005."}),
  deal("techstars",220_000,"USD","Techstars invests $220,000* in companies accepted into its accelerator programs.",
-  "https://www.techstars.com/newsroom/investment-terms",{place:"Most programs",note:"$20,000 for 5% of your company. The other $200,000 turns into shares when you next raise money."}),
+  "https://www.techstars.com/newsroom/investment-terms",{note:"$20,000 for 5% of your company. The other $200,000 turns into shares when you next raise money. Programs in Asia-Pacific give $120,000."}),
  deal("techstars",120_000,"USD","Techstars invests $220K in every company accepted into an accelerator program ($120K in Asia-Pacific programs), in exchange for equity.",
   "https://www.techstars.com/faq",{place:"Asia-Pacific programs"}),
  companies("techstars",5381,"Techstars has invested in more than 5,381 companies","https://www.techstars.com/faq"),
- deal("antler",500_000,"USD","Our initial commitment ranges from $500K-$1M.","https://us.antler.co/",{amountMax:1_000_000,place:"United States"}),
+ deal("antler",500_000,"USD","Our initial commitment ranges from $500K-$1M.","https://us.antler.co/",{amountMax:1_000_000,place:"United States",countries:["US"]}),
  deal("antler",210_000,"GBP","£210k at inception (£125k for 8.5% equity + £85k convertible note, plus a £40k program fee).","https://uk.antler.co/",
-  {place:"United Kingdom",note:"£125,000 for 8.5% of your company and £85,000 as a loan that can turn into shares. The page also lists a £40,000 program fee."}),
- deal("antler",500_000,"EUR","When we decide to invest, we commit €500K at inception.","https://eu.antler.co/",{place:"Continental Europe"}),
+  {place:"United Kingdom",countries:["GB"],note:"£125,000 for 8.5% of your company and £85,000 as a loan that can turn into shares. The page also lists a £40,000 program fee."}),
+ deal("antler",500_000,"EUR","When we decide to invest, we commit €500K at inception.","https://eu.antler.co/",{place:"Continental Europe",countries:["AT","BE","BG","CH","CZ","DE","EE","ES","FR","GR","HR","HU","IT","LT","LU","LV","NL","PL","PT","RO","SI","SK"]}),
  deal("antler",500_000,"EUR","€500K is our standard deal — €200K upfront plus up to €300K follow-on in your next round.","https://nordics.antler.co/",
-  {bound:"up_to",place:"Nordic countries",note:"€200,000 when they invest. Up to €300,000 more in your next round."}),
+  {bound:"up_to",place:"Nordic countries",countries:["DK","FI","NO","SE"],note:"€200,000 when they invest. Up to €300,000 more in your next round."}),
  deal("antler",40_000_000,"INR","Our standard deal is up to ~$425K (~INR 4 crores) per company for 11% equity.","https://india.antler.co/",
-  {bound:"up_to",place:"India",note:"For 11% of your company."}),
- deal("antler",400_000,"USD","Up to $400K at inception","https://asia.antler.co/",{bound:"up_to",place:"Asia"}),
+  {bound:"up_to",place:"India",countries:["IN"],note:"For 11% of your company."}),
+ deal("antler",400_000,"USD","Up to $400K at inception","https://asia.antler.co/",{bound:"up_to",place:"Asia",countries:["JP","KR","SG"]}),
  deal("antler",180_000,"USD","We offer successful teams an initial investment of $180,000 via a SAFE agreement for 11% equity in your new company.","https://menap.antler.co/",
-  {place:"Middle East, North Africa and Pakistan",note:"For 11% of your company."}),
- deal("antler",2_000_000,"BRL","Our standard investment package totals R$2 million.","https://br.antler.co/",{place:"Brazil"}),
+  {place:"Middle East, North Africa and Pakistan",countries:["AE","SA"],note:"For 11% of your company."}),
+ deal("antler",2_000_000,"BRL","Our standard investment package totals R$2 million.","https://br.antler.co/",{place:"Brazil",countries:["BR"]}),
  companies("antler",1800,"1,800+ companies across six continents","https://www.antler.co/portfolio"),
  deal("500-global",50_000,"USD","Companies accepted into the 500 Fellowship can receive up to $50K right away with the potential for up to $1M more as you progress.",
   "https://500.co/founders/flagship",{bound:"up_to",note:"This is the first payment in the 500 Fellowship. Up to $1 million more can follow as you progress."}),
@@ -90,3 +93,9 @@ export const publishedFigures:readonly PublishedFigure[]=[
  assets("notable-capital",5_000_000_000,"USD","exact","With $5 billion assets under management","https://www.notablecap.com/"),
  companies("source-code",300,"We have invested in more than 300 companies","https://sourcecodecap.com/en/"),
 ];
+
+type Terms={[key in "amount"|"amountMax"|"bound"|"currency"|"note"]?:PublishedFigure[key]|null}&Pick<PublishedFigure,"countries"|"quote"|"checked"|"url">;
+export const figureOffer=({amount,amountMax,bound,currency,countries,note,quote,checked,url}:Terms):Offer=>
+ ({type:"cash",low:bound==="up_to"?null:amount!,high:bound==="at_least"?null:amountMax??amount!,currency:currency!,
+  ...(countries?.length?{countries}:{}),...(note?{note}:{}),quote,checked,url});
+export const isOffer=({kind,place,countries}:PublishedFigure)=>(kind==="standard_deal"||kind==="first_cheque")&&(!place||Boolean(countries?.length));

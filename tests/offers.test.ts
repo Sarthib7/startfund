@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {governmentProgramRows} from "../lib/government-programs";
+import {funderSeeds} from "../lib/funders";
 import type {Offer} from "../lib/offers";
-import {programOffers} from "../lib/program-offers";
+import {listingOffers,programOffers} from "../lib/program-offers";
 import {curatedProgramRows} from "../lib/programs";
+import {figureOffer,isOffer,publishedFigures} from "../lib/published-figures";
 import {sources} from "../lib/sources";
 
 const at="2026-12-27T00:00:00.000Z";
@@ -49,9 +51,24 @@ test("every program offer has its amount in the words of an official page",()=>{
  }
 });
 
+test("every funder offer has its amount in the words of its own page",()=>{
+ const ids=new Set(funderSeeds.map(row=>row.id)),figures=publishedFigures.filter(isOffer);
+ assert.ok(figures.length>20);
+ for(const figure of figures){
+  assert.ok(ids.has(figure.funderId),figure.funderId);
+  check(`${figure.funderId} ${figure.place??""}`,figureOffer(figure));
+ }
+});
+
+test("a listing of a tracked funder carries that funder's figures",()=>{
+ const deals=(id:string)=>listings.find(row=>row.id===id)!.offers?.map(offer=>[offer.low,offer.high,offer.currency]);
+ assert.deepEqual(["yc","ts","htgf","pear","kfw"].map(deals),[[[500_000,500_000,"USD"]],[[220_000,220_000,"USD"]],[[800_000,null,"EUR"]],[[500_000,2_000_000,"USD"]],undefined]);
+ assert.deepEqual(["yc","ts","pear"].map(id=>listings.find(row=>row.id===id)!.amount),[500_000,220_000,null],"a first cheque is not the most an investor gives");
+});
+
 test("listings carry their offers, and the listed amount never says something else",()=>{
  for(const row of listings){
-  if(Object.hasOwn(programOffers,row.id))assert.deepEqual(row.offers,programOffers[row.id],row.id);
+  assert.deepEqual(row.offers??[],listingOffers(row.id),row.id);
   if(row.amount===null)continue;
   assert.ok(row.offers?.every(offer=>offer.type==="cash"&&!offer.countries&&offer.currency===row.currency),row.id);
   assert.equal(row.amount,Math.max(...row.offers!.map(offer=>offer.high??Infinity)),row.id);

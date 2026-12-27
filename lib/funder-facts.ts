@@ -11,17 +11,20 @@ export const figureId=({funderId,kind,place}:PublishedFigure)=>["figure",funderI
 const fields={record_id:"o.record_id",funder_id:"$.funderId",kind:"$.kind",amount_minor:"$.amount",amount_max_minor:"$.amountMax",currency:"$.currency",count:"$.count",
  bound:"$.bound",place:"$.place",note:"$.note",quote:"$.quote",as_of:"$.asOf",checked:"$.checked",source:"o.source",url:"o.url",observation_seq:"o.seq"};
 const value=(path:string)=>path.startsWith("o.")?path:path.startsWith("$.amount")?`CAST(round(json_extract(o.data,'${path}')*100) AS INTEGER)`:`json_extract(o.data,'${path}')`;
-// Stores the hand-read figures as evidence, then rebuilds funder_facts from it. Unchanged figures add no new evidence.
+// Stores the hand-read figures as evidence, then rebuilds funder_facts and its countries from it. Unchanged figures add no new evidence.
 export async function publishFigures(figures:readonly PublishedFigure[]=publishedFigures){
  const store=await db(),run=randomUUID(),ids=figures.map(figureId);
  if(new Set(ids).size!==ids.length)throw new Error("Two published figures share an id");
  await store.batch([evidenceSourceWrite(factSource,["Global"],true,version,rights),
   ...figures.map((figure,i)=>evidenceObservationWrite({source:factSource,id:ids[i],url:figure.url,observed:figure.asOf??figure.checked,
    fetchedAt:figure.checked+"T00:00:00.000Z",rights,version,run,material:{...figure,bound:figure.bound??"exact"}})),
+  {sql:"DELETE FROM funder_fact_countries"},
   {sql:"DELETE FROM funder_facts"},
   {sql:`INSERT INTO funder_facts(${Object.keys(fields)}) SELECT ${Object.values(fields).map(value)} FROM evidence_observations o
    WHERE o.source=? AND o.record_id IN (SELECT value FROM json_each(?))
-    AND NOT EXISTS (SELECT 1 FROM evidence_observations p WHERE p.source=o.source AND p.record_id=o.record_id AND p.seq>o.seq)`,args:[factSource,JSON.stringify(ids)]}]);
+    AND NOT EXISTS (SELECT 1 FROM evidence_observations p WHERE p.source=o.source AND p.record_id=o.record_id AND p.seq>o.seq)`,args:[factSource,JSON.stringify(ids)]},
+  {sql:`INSERT INTO funder_fact_countries SELECT f.record_id,c.value FROM funder_facts f JOIN evidence_observations o ON o.seq=f.observation_seq,
+   json_each(o.data,'$.countries') c`}]);
  return figures.length;
 }
 // The runner's form: one status, so a failure is journalled and the other funder jobs go on.

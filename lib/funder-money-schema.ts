@@ -28,4 +28,6 @@ export const funderMoneySchema=[
   CHECK((amount_minor IS NULL)!=(count IS NULL)), CHECK((amount_minor IS NULL)=(currency IS NULL))
  )`,
  "CREATE INDEX IF NOT EXISTS funder_facts_funder ON funder_facts(funder_id)",
+ // The countries a fact is for. A table of its own, so a database that already has funder_facts gets it too.
+ "CREATE TABLE IF NOT EXISTS funder_fact_countries (record_id TEXT NOT NULL REFERENCES funder_facts(record_id) ON DELETE CASCADE, country TEXT NOT NULL CHECK(length(country)=2), PRIMARY KEY(record_id,country))",
 ];
