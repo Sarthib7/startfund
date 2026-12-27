@@ -124,9 +124,9 @@ test("a failed batch is named in the run journal, stops nothing else and does no
  const ok=async()=>({});
  let rebuilt=false;
  const result=await runFullPipeline({crawl:ok,funderScan:ok,discoveryScan:ok,briefs:ok,awards:()=>api.run(),links:ok,money:async()=>{rebuilt=true;return {};}});
- assert.deepEqual(result.awards,{error:"Error: USAspending nsf-sbir grant: Source HTTP 503"});
+ assert.deepEqual(result.awards,{error:"HTTP 503"});
  const [{groups}]=await recentRuns();
- assert.deepEqual(groups.filter(group=>!group.ok).map(group=>[group.name,group.error]),[["awards","Error: USAspending nsf-sbir grant: Source HTTP 503"]]);
+ assert.deepEqual(groups.filter(group=>!group.ok).map(group=>[group.name,group.error]),[["awards","HTTP 503"]]);
  assert.ok(rebuilt);
  await assert.rejects(api.run(1),/nsf-sbir contract/);
  assert.deepEqual(await api.run(2),{requests:2,awards:1},"NIH is reached although NSF keeps failing");

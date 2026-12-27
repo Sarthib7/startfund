@@ -167,7 +167,8 @@ test("changed markup or an oversized page stores nothing, and the journal names 
  const funders=(await recentRuns())[0].groups.find(group=>group.name==="funders");
  assert.equal(funders?.ok,false);
  assert.deepEqual(funders?.issues?.toSorted((a,b)=>a.source.localeCompare(b.source)),
-  ["a16z portfolio","Antler portfolio"].map(source=>({section:"portfolios",source,status:"failed"})));
+  [{section:"portfolios",source:"a16z portfolio",status:"failed",reason:"Portfolio page changed"},
+   {section:"portfolios",source:"Antler portfolio",status:"failed",reason:"Source response exceeded size limit"}]);
  site.skip(1);
  assert.deepEqual(await site.run(),{"SOSV portfolio":"ok","Sequoia portfolio":"ok"},"a broken site does not hold up the others");
 });

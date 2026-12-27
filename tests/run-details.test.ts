@@ -76,8 +76,11 @@ test("reasons are short and never quote a page, an address or the database",()=>
   [new Error("Portfolio page changed"),"Portfolio page changed"],
   [new Error("No answer from https://user:pw@host.example/x?key=1 for me@example.com"),"No answer from [redacted] for [redacted]"],
   [new Error("x".repeat(500)),"x".repeat(120)],["text","unknown error"],
+  [new Error("Failed with Bearer sk-1234567890abcdef and password=hunter2"),"Failed with [redacted] and [redacted]"],
+  [new Error("Unexpected <html>secret page</html>"),"Unexpected [redacted]"],
  ];
  for(const [error,reason] of cases)assert.equal(safeReason(error),reason);
+ assert.equal(safeReason(new Error("funder boom"),"kind"),"unknown error");
 });
 
 test("rows written before the list existed, or with a broken list, are still read",async()=>{

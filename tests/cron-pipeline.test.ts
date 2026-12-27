@@ -26,7 +26,8 @@ test("runFullPipeline runs every group and isolates a failure via allSettled",as
  assert.deepEqual(result.briefs,{briefed:0});
  const funders=result.funders;
  assert.ok(funders&&typeof funders==="object"&&"error" in funders,"a throwing group is captured, not fatal to the others");
- assert.match(String(funders.error),/funder boom/);
+ assert.equal(funders.error,"unknown error","arbitrary errors do not leak into the summary");
+ assert.ok(!JSON.stringify(result).includes("funder boom"));
 });
 
 test("failing sources neither stop the other groups nor change the returned summary",async()=>{
@@ -51,7 +52,7 @@ test("a group that never comes back is given up on, and the run is still journal
  let money=false,groups:PipelineGroup[]=[];
  const result=await runFullPipeline({crawl:async()=>{await trackSource("TED",async()=>{});await trackSource("Slow source",()=>new Promise(()=>{}));},
   funderScan:idle,discoveryScan:idle,briefs:idle,awards:idle,links:idle,money:async()=>{money=true;return {};},groupLimitMs:30,record:async run=>{groups=run.groups;}});
- assert.match(String((result.crawl as {error:string}).error),/Not finished/);
+ assert.match(String((result.crawl as {error:string}).error),/^Not finished after \d+ s$/,"our own timeout message stays useful");
  assert.ok(money);
  assert.deepEqual(groups.map(group=>group.ok),[false,true,true,true,true,true,true]);
  assert.deepEqual(groups[0].sources?.map(source=>[source.source,source.status]),[["TED","ok"],["Slow source","unfinished"]]);

@@ -15,7 +15,7 @@ import {runFundFilings} from "./fund-filings";
 import {runPublishedFigures} from "./funder-facts";
 import {rebuildFunderMoney} from "./funder-money";
 import {runFundingBriefs} from "./briefs";
-import {collectSources,noteSource,safeReason,sourceEntries,sourceRuns,trackSource} from "./run-details";
+import {collectSources,noteSource,safeReason,sourceEntries,sourceReason,sourceRuns,trackSource} from "./run-details";
 import {runLinkChecks} from "./link-checks";
 import {recordRun,type PipelineGroup,type SourceIssue} from "./pipeline-runs";
 import {snapshots} from "./snapshots";
@@ -184,27 +184,31 @@ type TimedGroup={name:string;ms:number;entries:ReturnType<typeof sourceEntries>}
 // The function is stopped after 300 s, and a stopped run would leave no journal row. So a group that isn't back by then is
 // given up on: it is journalled as failed with the sources it was still waiting for, and money and the journal get their turn.
 const groupLimitMs=240_000;
+class GroupTimeoutError extends Error{}
+function groupReason(reason:unknown){return reason instanceof GroupTimeoutError?reason.message:safeReason(reason,"kind");}
 async function timedGroup(name:string,work:()=>Promise<unknown>,now:()=>number,limitMs:number):Promise<TimedGroup>{
  const started=now(),entries=sourceEntries();
  let timer:ReturnType<typeof setTimeout>|undefined;
  try{const value=await Promise.race([collectSources(entries,work),
-   new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error(`Not finished after ${Math.round(limitMs/1000)} s`)),limitMs);})]);return {name,entries,ok:true,ms:now()-started,value};}
- catch(reason){return {name,entries,ok:false,ms:now()-started,error:String(reason).slice(0,500)};}
+   new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new GroupTimeoutError(`Not finished after ${Math.round(limitMs/1000)} s`)),limitMs);})]);return {name,entries,ok:true,ms:now()-started,value};}
+ catch(reason){return {name,entries,ok:false,ms:now()-started,error:groupReason(reason)};}
  finally{clearTimeout(timer);}
 }
 // Groups catch their sources' failures and return {section:{source:status}}, so a group that
 // did not throw can still hold failed sources. "warning" counts as an issue: it is how the
 // catalog and fact refreshes report a failed fetch that fell back to cached rows.
 const healthy=["ok","not_due","host_busy"];
-function sourceIssues(value:unknown):SourceIssue[]{
+function sourceIssues(value:unknown,entries:ReturnType<typeof sourceEntries>):SourceIssue[]{
+ const reasons=new Map(entries.map(entry=>[entry.source,entry.reason]));
  return Object.entries(value??{}).flatMap(([section,sources])=>sources&&typeof sources==="object"&&!Array.isArray(sources)
-  ?Object.entries(sources).flatMap(([source,status])=>typeof status==="string"&&!healthy.includes(status)?[{section,source,status}]:[])
+  ?Object.entries(sources).flatMap(([source,status])=>{const reason=reasons.get(source);
+   return typeof status==="string"&&!healthy.includes(status)?[{section,source,status,...(reason&&{reason})}]:[];})
   :[]);
 }
 function journalGroup({name,ms,entries,...result}:TimedGroup,changes:Awaited<ReturnType<typeof storedChanges>>):PipelineGroup{
  const sources=entries.length?{sources:sourceRuns(entries,changes)}:{};
  if(!result.ok)return {name,ok:false,ms,error:result.error,...sources};
- const issues=sourceIssues(result.value);
+ const issues=sourceIssues(result.value,entries);
  return issues.length?{name,ok:false,ms,issues,...sources}:{name,ok:true,ms,...sources};
 }
 // How many observations each crawl of this run added, in one query for all of them.
@@ -224,11 +228,11 @@ export async function runFullPipeline(deps:PipelineDeps={}){
  settled.push(...await Promise.allSettled([timedGroup("money",deps.money??(()=>trackSource("Funder money",()=>rebuildFunderMoney())),now,Math.min(limitMs,40_000))]));
  const unwrap=(r:PromiseSettledResult<TimedGroup>)=>r.status==="fulfilled"
   ?(r.value.ok?r.value.value:{error:r.value.error})
-  :{error:String(r.reason).slice(0,500)};
+  :{error:groupReason(r.reason)};
  const changes=await storedChanges(settled).catch(()=>new Map());
  const journalled=(r:PromiseSettledResult<TimedGroup>,name:string):PipelineGroup=>r.status==="fulfilled"
   ?journalGroup(r.value,changes)
-  :{name,ok:false,ms:0,error:String(r.reason).slice(0,500)};
+  :{name,ok:false,ms:0,error:groupReason(r.reason)};
  try{await record({startedAt:new Date(startedAt).toISOString(),finishedAt:new Date(now()).toISOString(),groups:settled.map((r,index)=>journalled(r,groupNames[index]))});}
  catch(error){console.error("Pipeline run journal write failed",error instanceof Error?error.message:String(error));}
  return {crawl:unwrap(settled[0]),funders:unwrap(settled[1]),discovery:unwrap(settled[2]),briefs:unwrap(settled[3]),awards:unwrap(settled[4]),links:unwrap(settled[5]),money:unwrap(settled[6])};
@@ -236,9 +240,9 @@ export async function runFullPipeline(deps:PipelineDeps={}){
 function report(names:readonly string[],results:PromiseSettledResult<string|null>[]){
  const summary:Record<string,string>={};
  for(const [index,result] of results.entries()){
-  const status=summary[names[index]]=result.status==="rejected"?"error":result.value??"ok";
-  if(result.status==="rejected")console.warn("Funding crawl",names[index],"database error");
-  else if(!healthy.includes(status))console.warn("Funding crawl",names[index],status);
+  const name=names[index], status=summary[name]=result.status==="rejected"?"error":result.value??"ok";
+  if(result.status==="rejected")console.warn("Funding crawl",name,"failed",sourceReason(name)??safeReason(result.reason));
+  else if(!healthy.includes(status)){const reason=sourceReason(name);console.warn("Funding crawl",name,status,...(reason?[reason]:[]));}
  }
  return summary;
 }
