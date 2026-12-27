@@ -46,7 +46,7 @@ Schema is created inline (no migration files), `CREATE TABLE IF NOT EXISTS`. Con
 | `opportunity_archive (id, source, ..., closeReason)` | delisted/expired opportunities retained (not deleted) | `lib/database.ts:33-34`, `lib/archive.ts` |
 | `funders (id, kind, name, status, ...)` | tracked VC/accelerator/grant directory; status-flipped, never deleted | `lib/database.ts:48`, `lib/funders.ts` |
 | `signals` + `signal_events` | append-only change journal (trigger-maintained) | `lib/database.ts:35-46` |
-| `raw_snapshots` | fetched bodies, 14-day retention | `lib/store.ts:24-27` |
+| `raw_snapshots` | fetched bodies up to 2 MB, 14-day retention per source; the newest one of a page serves conditional requests | `lib/snapshots.ts` |
 | `crawler_state`, `crawler_hosts` | watermark scheduler + per-origin leases/429 backoff | `lib/scheduled-crawlers.ts:23-27` |
 | `opportunity_suggestions` | discovery review queue (pending/approved/rejected) | `lib/database.ts:64`, `lib/suggestions.ts` |
 | `funding_briefs (id, source, programId, title, brief, model, createdAt)` | per-opportunity generated briefs, draft-only; PK `(id,source)` | `lib/database.ts`, `lib/briefs.ts` |

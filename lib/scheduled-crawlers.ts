@@ -15,8 +15,9 @@ import {rebuildFunderMoney} from "./funder-money";
 import {runFundingBriefs} from "./briefs";
 import {collectSources,noteSource,safeReason,sourceEntries,sourceRuns,trackSource} from "./run-details";
 import {recordRun,type PipelineGroup,type SourceIssue} from "./pipeline-runs";
+import {snapshots} from "./snapshots";
 import {submitEvidenceCandidate} from "./suggestions";
-import {reader,SourceHttpError,type Reader,type Snapshot} from "./transport";
+import {reader,SourceHttpError,type Reader} from "./transport";
 
 const day=86400000, leaseMs=120000, parserVersion="crawl-v1";
 const html={headers:{accept:"text/html"}};
@@ -43,15 +44,7 @@ async function crawlOnce(source:Source,budget:number,work:Work,runtime:Runtime={
   const [latest]=await store.all("SELECT next_run,watermark FROM crawler_state WHERE source=?",source.name);
   if(Number(latest?.next_run)>started)return "not_due";
   const contact=process.env.RADAR_SOURCE_CONTACT, at=new Date(started).toISOString();
-  const read=publicCrawler(reader({contact,fetch:runtime.fetch,maxBytes:Math.min(maxBytes,5*1024*1024),...(keepRaw&&{
-   async lookUp(url){return (await store.all("SELECT url,body,etag,modified FROM raw_snapshots WHERE source=? AND url=? ORDER BY id DESC LIMIT 1",source.name,url))[0] as Snapshot|undefined;},
-   async capture(s){
-    await store.batch([
-     {sql:"INSERT INTO raw_snapshots (source,url,fetched,rights,body,etag,modified) VALUES (?,?,?,?,?,?,?)",args:[source.name,s.url,at,source.rights,s.body,s.etag,s.modified]},
-     {sql:"DELETE FROM raw_snapshots WHERE source=? AND fetched<?",args:[source.name,new Date(Date.parse(at)-14*86400000).toISOString()]},
-    ]);
-   },
-  })}),{origin,contact,now,wait:runtime.wait,fetchRobots:runtime.fetch,requestBudget:budget});
+  const read=publicCrawler(reader({contact,fetch:runtime.fetch,maxBytes:Math.min(maxBytes,5*1024*1024),...(keepRaw&&snapshots(source.name,source.rights,at))}),{origin,contact,now,wait:runtime.wait,fetchRobots:runtime.fetch,requestBudget:budget});
   noteSource({run:token});
   const watermark=await work(read,at,typeof latest?.watermark==="string"?latest.watermark:null,token);
   await store.run("INSERT INTO crawler_state VALUES (?,?,?,?) ON CONFLICT(source) DO UPDATE SET next_run=excluded.next_run,last_success=excluded.last_success,watermark=excluded.watermark",

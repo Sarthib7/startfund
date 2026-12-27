@@ -4,7 +4,8 @@ import { byListingStatus, catalogMatch, catalogWords, kinds, listingStatus, rele
 import { factSources, rights, type Fact, type FactSource } from "./facts";
 import { listFunders, projectFunders } from "./funders";
 import { projectCheck } from "./project-check";
-import { reader, type Snapshot } from "./transport";
+import { reader } from "./transport";
+import { snapshots } from "./snapshots";
 import { perkScore } from "./programs";
 import { approvedOpportunities, communityRevision, communitySource } from "./suggestions";
 import { archiveStatements, reopenStatements, type PriorOpportunityRow } from "./archive";
@@ -19,18 +20,7 @@ import { noteSource,safeReason } from "./run-details";
 
 const ttl = 20*60*1000;
 const inFlight = new Map<Source,Promise<{items: Opportunity[]; warning?: string}>>();
-function auditedRead(name:Source|FactSource,at:string){
-  const terms=rights[name];
-  return reader({contact:process.env.RADAR_SOURCE_CONTACT,
-    async lookUp(url){return (await (await db()).all("SELECT url,body,etag,modified FROM raw_snapshots WHERE source=? AND url=? ORDER BY id DESC LIMIT 1",name,url))[0] as Snapshot|undefined;},
-    async capture(s){
-      await (await db()).batch([
-        {sql:"INSERT INTO raw_snapshots (source,url,fetched,rights,body,etag,modified) VALUES (?,?,?,?,?,?,?)",args:[name,s.url,at,terms,s.body,s.etag,s.modified]},
-        {sql:"DELETE FROM raw_snapshots WHERE source=? AND fetched<?",args:[name,new Date(Date.parse(at)-14*86400000).toISOString()]},
-      ]);
-    },
-  });
-}
+const auditedRead=(name:Source|FactSource,at:string)=>reader({contact:process.env.RADAR_SOURCE_CONTACT,...snapshots(name,rights[name],at)});
 function currentSourceRows(name:Source,stored:Opportunity[]){
   return name==="Hacker News" ? stored.every(o=>o.kind==="Market signal") :
     name==="EU Funding & Tenders" || name==="Grants.gov" ? stored.every(o=>o.status) :
