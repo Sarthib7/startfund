@@ -2,48 +2,41 @@ import Link from "next/link";
 import {headers} from "next/headers";
 import {radarProfileId} from "../../../lib/accounts";
 import {billingConfig} from "../../../lib/billing-state";
+import {planBenefits,planLimits,planNames} from "../../../lib/plan-benefits";
 import {planCards} from "../../../lib/plan-cards";
-import {analysisLimit,freeVisibleOpportunities,plans} from "../../../lib/plans";
+import {freeVisibleOpportunities} from "../../../lib/plans";
 import {saved} from "../../../lib/store";
 import {BillingControls} from "../../pricing/billing-controls";
 import {PlanCards} from "../../pricing/plan-cards";
-import {SignalMark} from "../../fit";
 import {currentIdentity} from "../identity";
 
 export const metadata={title:"Plans — Startfund"};
 export const dynamic="force-dynamic";
 
-const names=["Free","Pro","Premium"] as const;
-const yes=[false,true,true] as const,top=[false,false,true] as const;
+const icons={
+ list:<path d="M4 6h16M4 12h16M4 18h16"/>,
+ star:<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>,
+ pen:<><path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19z"/><path d="m14 6.5 3.5 3.5"/></>,
+ code:<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>,
+ mail:<><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4 7.5 8 6 8-6"/></>,
+ bell:<><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6 2 7H4c0-1 2-2 2-7Z"/><path d="M10 20.5h4"/></>,
+};
 
 export default async function Pricing(){
  const [identity,requestHeaders]=await Promise.all([currentIdentity(),headers()]);
- const current=identity?.plan??"Free",cards=planCards(),trial=analysisLimit("Free"),free=freeVisibleOpportunities();
+ const current=identity?.plan??"Free",cards=planCards(),benefits=planBenefits(),free=freeVisibleOpportunities();
  const id=radarProfileId(requestHeaders,identity?.accountId);
  const found=current==="Free"&&id?(await saved(id))?.digest?.matches.length??0:0;
- const groups:{title:string;rows:[string,readonly (string|number|boolean)[]][]}[]=[
-  {title:"Find funding",rows:[
-   ["Matches you can see",[`Top ${free}`,"All","All"]],
-   ["Listings per search in Browse",[`First ${free}`,"All","All"]],
-   ["Searches a day",names.map(plan=>plans[plan].scan)],
-  ]},
-  {title:"Apply",rows:[
-   ["Draft emails a day",names.map(plan=>plans[plan].draft)],
-   ["Drafts written by AI, when available",yes],
-   ["AI analyses",[`${trial} to try`,`${analysisLimit("Pro")} a month`,`${analysisLimit("Premium")} a month`]],
-   ["Share links a day",names.map(plan=>plans[plan].share)],
-  ]},
-  {title:"Stay up to date",rows:[["Weekly email",top],["Funding alerts",top]]},
-  {title:"Connect your tools",rows:[["Saved profiles",yes],["API access",yes]]},
- ];
  return <>
   <div className="ws-head"><div><h1>{current!=="Free"?`You’re on ${current}`:found>free?`See all ${found} of your matches`:"Plans"}</h1>
    <p className="ws-lead">{current!=="Free"?"You can switch or cancel any time on Stripe’s billing page.":found>free?`Your last search found ${found}. The Free plan shows the top ${free}, and a paid plan opens the other ${found-free}.`:"Start free. Upgrade when you want to see every match."}</p></div></div>
   {billingConfig()?<BillingControls cards={cards} current={current}/>:<><PlanCards cards={cards} current={current}/><p className="ws-note">Paid plans aren’t available yet. Everything in Free works today.</p></>}
-  <section className="ws-compare" aria-labelledby="compare"><h2 id="compare">Compare the plans</h2>
-   <table><thead><tr><td/>{names.map(name=><th scope="col" key={name}>{name}</th>)}</tr></thead>
-    {groups.map(({title,rows})=><tbody key={title}><tr><th colSpan={4} scope="rowgroup">{title}</th></tr>
-     {rows.map(([label,values])=><tr key={label}><th scope="row">{label}</th>{values.map((value,i)=><td key={names[i]}>{value===true?<SignalMark state="yes" label="Included"/>:value===false?<span className="ws-none">Not included</span>:value}</td>)}</tr>)}</tbody>)}
+  <section className="ws-compare" aria-label="Compare the plans">
+   <div className="ws-gains">{(["Pro","Premium"] as const).map(plan=><div key={plan}><h2>{plan==="Pro"?"What Pro gives you":"What Premium adds"}</h2>
+    <ul>{benefits[plan].map(({icon,title,text})=><li key={title}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{icons[icon]}</svg>
+     <h3>{title}</h3><p>{text}</p></li>)}</ul></div>)}</div>
+   <table><caption>Limits on each plan</caption><thead><tr><td/>{planNames.map(name=><th scope="col" key={name}>{name}</th>)}</tr></thead>
+    <tbody>{planLimits().map(({label,values})=><tr key={label}><th scope="row">{label}</th>{values.map((value,i)=><td key={planNames[i]}>{value}</td>)}</tr>)}</tbody>
    </table></section>
   <section className="ws-answers" aria-label="Good to know">
    <div><h3>Does paying improve my fit?</h3><p>No. Fit is worked out the same way on every plan. Paying shows you more of the list.</p></div>
