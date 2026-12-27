@@ -33,3 +33,10 @@ test("a page too large for the database doesn't fail the refresh that needed it"
  assert.equal(JSON.parse(String(fact.data)).title,"Winter 2025 · 2 directory listings");
  assert.equal((await store.all("SELECT 1 FROM raw_snapshots WHERE source='YC batches'")).length,0);
 });
+
+test("copies kept before the size limit expire although nothing new is stored",async()=>{
+ const store=await db();
+ await store.run("INSERT INTO raw_snapshots (source,url,fetched,rights,body) VALUES ('Large',?,'2026-12-01T03:00:00.000Z','r','old')",url);
+ await snapshots("Large","r",at).capture({url,body:"x".repeat(3*1024*1024),etag:null,modified:null});
+ assert.equal((await store.all("SELECT 1 FROM raw_snapshots WHERE source='Large'")).length,0);
+});

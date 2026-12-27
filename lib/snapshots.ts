@@ -13,9 +13,8 @@ export const snapshots=(source:string,rights:string,at:string)=>({
   return typeof row?.body==="string"?row as Snapshot:undefined;
  },
  async capture(s:Snapshot){
-  if(Buffer.byteLength(s.body)>maxBody)return;
   await (await db()).batch([
-   {sql:"INSERT INTO raw_snapshots (source,url,fetched,rights,body,etag,modified) VALUES (?,?,?,?,?,?,?)",args:[source,s.url,at,rights,s.body,s.etag,s.modified]},
+   ...(Buffer.byteLength(s.body)>maxBody?[]:[{sql:"INSERT INTO raw_snapshots (source,url,fetched,rights,body,etag,modified) VALUES (?,?,?,?,?,?,?)",args:[source,s.url,at,rights,s.body,s.etag,s.modified]}]),
    {sql:"DELETE FROM raw_snapshots WHERE source=? AND fetched<?",args:[source,new Date(Date.parse(at)-keepDays*86400000).toISOString()]},
   ]);
  },
