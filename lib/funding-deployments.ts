@@ -2,7 +2,7 @@ import {randomUUID} from "node:crypto";
 import {setTimeout as delay} from "node:timers/promises";
 import {z} from "zod";
 import {db,type Statement} from "./database";
-import {evidenceObservationWrite,evidenceSourceWrite} from "./evidence-ingest";
+import {evidenceObservationWrites,evidenceSourceWrite} from "./evidence-ingest";
 import {noteSource} from "./run-details";
 import {post,reader,type Reader} from "./transport";
 
@@ -89,8 +89,8 @@ export async function collectFederalDeployments(read:Reader,asOf:string,maxPages
 }
 
 function awardWrites(awards:Award[],fetchedAt:string,run:string){
- return [evidenceSourceWrite(deploymentSource,["US"],true,version,rights),...awards.map(award=>evidenceObservationWrite({
-  source:deploymentSource,id:award.id,url:sourceUrl(award.id),observed:award.start,fetchedAt,rights,version,run,material:award}))];
+ return [evidenceSourceWrite(deploymentSource,["US"],true,version,rights),...evidenceObservationWrites(awards.map(award=>({
+  source:deploymentSource,id:award.id,url:sourceUrl(award.id),observed:award.start,fetchedAt,rights,version,run,material:award})))];
 }
 
 const batchSource="USAspending award batch";

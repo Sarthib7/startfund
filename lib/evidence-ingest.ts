@@ -30,15 +30,26 @@ export function evidenceSourceWrite(name:string,markets:readonly string[],author
    markets=excluded.markets,authoritative=excluded.authoritative,parser_version=excluded.parser_version,rights=excluded.rights`,
   args:[name,JSON.stringify(markets),Number(authoritative),version,rights]};
 }
-export function evidenceObservationWrite(observation:{source:string;id:string;url:string;observed:string|null;fetchedAt:string;rights:string;version:string;run:string;material:object}):Statement{
- const {source,id,url,observed,fetchedAt,rights,version,run,material}=observation;
- const data=canonical(material),digest=hash(data);
- return {sql:`INSERT INTO evidence_observations(source,record_id,url,observed_at,fetched_at,rights,parser_version,run_id,content_hash,data)
-   SELECT ?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (
-    SELECT 1 FROM (SELECT content_hash,fetched_at FROM evidence_observations WHERE source=? AND record_id=? ORDER BY seq DESC LIMIT 1)
-    WHERE content_hash=? OR fetched_at>?
-   )`,args:[source,id,url,observed,fetchedAt,rights,version,run,digest,data,source,id,digest,fetchedAt]};
+export type Observation={source:string;id:string;url:string;observed:string|null;fetchedAt:string;rights:string;version:string;run:string;material:object};
+const rowsPerWrite=500, charsPerWrite=1024*1024;
+// Stores the observations that differ from the newest one of the same record; the rest cost a lookup and write nothing. Many records
+// share one statement. A record that comes twice goes to the next statement, so it is compared with the one before it.
+export function evidenceObservationWrites(observations:readonly Observation[]):Statement[]{
+ const chunks:string[][]=[];
+ let seen=new Set<string>(),size=Infinity;
+ for(const {source,id,url,observed,fetchedAt,rights,version,run,material} of observations){
+  const data=canonical(material),row=JSON.stringify([source,id,url,observed,fetchedAt,rights,version,run,hash(data),data]),key=JSON.stringify([source,id]);
+  if(seen.has(key)||seen.size>=rowsPerWrite||size+row.length>charsPerWrite){chunks.push([]);seen=new Set();size=0;}
+  chunks.at(-1)!.push(row);seen.add(key);size+=row.length;
+ }
+ const field=(index:number)=>`json_extract(n.value,'$[${index}]')`;
+ return chunks.map(rows=>({sql:`INSERT INTO evidence_observations(source,record_id,url,observed_at,fetched_at,rights,parser_version,run_id,content_hash,data)
+   SELECT ${Array.from({length:10},(_,index)=>field(index))} FROM json_each(?) n WHERE NOT EXISTS (
+    SELECT 1 FROM (SELECT content_hash,fetched_at FROM evidence_observations WHERE source=${field(0)} AND record_id=${field(1)} ORDER BY seq DESC LIMIT 1)
+    WHERE content_hash=${field(8)} OR fetched_at>${field(4)}
+   )`,args:["["+rows.join(",")+"]"]}));
 }
+export const evidenceObservationWrite=(observation:Observation):Statement=>evidenceObservationWrites([observation])[0];
 const safeUrl=(value:string)=>{
  const url=URL.parse(value);
  return Boolean(url&&url.protocol==="https:"&&!url.username&&!url.password);
@@ -77,11 +88,8 @@ export async function observeSource(name:Source,at:string,read:Reader){
  const inputs=canonical(Object.fromEntries(await Promise.all([...responses].map(async ([key,value])=>[key,await value]))));
  if(Buffer.byteLength(inputs)>bytesPerRun)return {items,writes:[] as Statement[],warning:name+": evidence recording exceeded its size budget"};
  const writes=[evidenceSourceWrite(name,rule.markets,rule.authoritative,parserVersion,sourceRights)];
- for(const item of items){
-  if(!safeUrl(item.url))continue;
-  const {fetchedAt:_fetched,verifiedAt:_verified,...material}=item;
-  writes.push(evidenceObservationWrite({source:name,id:item.id,url:item.url,observed:item.postedAt??null,fetchedAt:at,rights:sourceRights,version:parserVersion,run,material}));
- }
+ writes.push(...evidenceObservationWrites(items.filter(item=>safeUrl(item.url)).map(({fetchedAt:_fetched,verifiedAt:_verified,...material})=>
+  ({source:name,id:material.id,url:material.url,observed:material.postedAt??null,fetchedAt:at,rights:sourceRights,version:parserVersion,run,material}))));
  writes.push({sql:`INSERT OR IGNORE INTO evidence_replays SELECT ?,?,?,?,?,?
   WHERE EXISTS(SELECT 1 FROM evidence_observations WHERE run_id=?)`,args:[run,name,at,parserVersion,hash(inputs),inputs,run]});
  writes.push({sql:"DELETE FROM evidence_replays WHERE source=? AND fetched_at<?",args:[name,new Date(Date.parse(at)-retentionDays*86400000).toISOString()]});

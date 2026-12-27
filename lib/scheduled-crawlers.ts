@@ -1,7 +1,7 @@
 import {createHash,randomUUID} from "node:crypto";
 import {db,type Statement} from "./database";
 import {discoveryCandidate,discoveryLinks,discoverySources,type DiscoverySource} from "./discovery-sources";
-import {evidenceObservationWrite,evidenceSourceWrite} from "./evidence-ingest";
+import {evidenceObservationWrite,evidenceObservationWrites,evidenceSourceWrite} from "./evidence-ingest";
 import {crawledOutcomes,outcomeSources,refreshInternationalDeployments,type OutcomeSource} from "./international-deployments";
 import {runInvestorPortfolios} from "./investor-portfolios";
 import {CrawlDenied,publicCrawler,refused,retryAt} from "./public-crawler";
@@ -82,10 +82,8 @@ export async function crawlKnownSource(name:ResearchSource,runtime?:Runtime){
  return crawl(source,2,async(read,at,_watermark,run)=>{
   const facts=(await adapter.load(read,at)).slice(0,60);
   noteSource({found:facts.length});
-  const writes:Statement[]=[sourceWrite(source)];
-  for(const {fetchedAt,...material} of facts)writes.push(evidenceObservationWrite({source:name,id:material.id,url:material.url,
-   observed:material.observed,fetchedAt,rights:source.rights,version:parserVersion,run,material}));
-  await (await db()).batch(writes);
+  await (await db()).batch([sourceWrite(source),...evidenceObservationWrites(facts.map(({fetchedAt,...material})=>({source:name,id:material.id,url:material.url,
+   observed:material.observed,fetchedAt,rights:source.rights,version:parserVersion,run,material})))]);
   return null;
  },runtime);
 }

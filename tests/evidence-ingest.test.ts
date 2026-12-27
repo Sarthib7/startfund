@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {db} from "../lib/database";
-import {linkEvidenceAlias,observeSource,replayEvidence,resolveEvidenceAlias} from "../lib/evidence-ingest";
+import {evidenceObservationWrites,evidenceSourceWrite,linkEvidenceAlias,observeSource,replayEvidence,resolveEvidenceAlias} from "../lib/evidence-ingest";
 import {approvedOpportunities,pendingSuggestions,reviewSuggestion,submitEvidenceCandidate} from "../lib/suggestions";
 
 process.env.RADAR_DB_PATH=":memory:";
@@ -63,4 +63,24 @@ test("evidence candidates use the existing admin queue and aliases cannot silent
  assert.ok(grant);
  assert.ok(!(await pendingSuggestions()).some(x=>x.id===grant));
  assert.equal((await approvedOpportunities()).find(x=>x.id==="us-1234")?.deadline,"2027-02-01");
+});
+
+test("many records share a statement, unchanged ones write nothing, and a repeated record keeps its history",async()=>{
+ const store=await db(),many=(titles:[string,string][],day:number)=>evidenceObservationWrites(titles.map(([id,title])=>({source:"Bulk",id,url:"https://example.test/"+id,
+  observed:null,fetchedAt:`2026-12-${String(day).padStart(2,"0")}T00:00:00.000Z`,rights:"r",version:"v",run:"bulk-"+day,material:{title}})));
+ const stored=async()=>(await store.all("SELECT record_id,data,run_id,observed_at FROM evidence_observations WHERE source='Bulk' ORDER BY seq")).map(row=>[row.record_id,JSON.parse(String(row.data)).title,row.run_id,row.observed_at]);
+ await store.batch([evidenceSourceWrite("Bulk",["EU"],false,"v","r")]);
+ const names=Array.from({length:1200},(_,index):[string,string]=>["r"+index,"Title "+index+" „ü“ \"q\""]);
+ const first=many(names,10);
+ assert.equal(first.length,3);
+ await store.batch(first);
+ assert.equal((await stored()).length,1200);
+ assert.deepEqual((await stored())[0],["r0",names[0][1],"bulk-10",null]);
+ await store.batch(many([["r0","New"],...names.slice(1)],11));
+ assert.deepEqual((await stored()).slice(1200),[["r0","New","bulk-11",null]]);
+ await store.batch(many([["r0","Stale"]],9));
+ assert.equal((await stored()).length,1201,"an older reading never replaces a newer one");
+ await store.batch(many([["x","one"],["x","one"],["x","two"]],12));
+ assert.deepEqual((await stored()).slice(1201).map(row=>row[1]),["one","two"]);
+ assert.ok(many(Array.from({length:4},(_,index)=>["big"+index,"x".repeat(600*1024)]),13).every(write=>String(write.args![0]).length<1024*1024),"a statement stays well below the database's size limit");
 });

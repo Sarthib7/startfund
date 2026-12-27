@@ -1,7 +1,7 @@
 import {createHash,randomUUID} from "node:crypto";
 import {z} from "zod";
 import {db,type Statement} from "./database";
-import {evidenceObservationWrite,evidenceSourceWrite} from "./evidence-ingest";
+import {evidenceObservationWrites,evidenceSourceWrite} from "./evidence-ingest";
 import {funderSeeds} from "./funders";
 import {cleanText} from "./sources";
 
@@ -48,8 +48,8 @@ export const rights="Official portfolio page; company names and factual labels o
 export function portfolioWrites({funderId,source,market,url}:Pick<RenderTarget,"funderId"|"source"|"market"|"url">,companies:PortfolioRow[],fetchedAt:string,version:string,run:string):Statement[]{
  const funder=funderSeeds.find(row=>row.id===funderId)!.name;
  return [evidenceSourceWrite(source,[market],true,version,rights),
-  ...companies.map(row=>evidenceObservationWrite({source,id:`portfolio-${funderId}-${createHash("sha256").update(row.name.toLowerCase()).digest("hex").slice(0,32)}`,
-   url,observed:fetchedAt.slice(0,10),fetchedAt,rights,version,run,material:{kind:"Portfolio company",funderId,funder,url,...row}}))];
+  ...evidenceObservationWrites(companies.map(row=>({source,id:`portfolio-${funderId}-${createHash("sha256").update(row.name.toLowerCase()).digest("hex").slice(0,32)}`,
+   url,observed:fetchedAt.slice(0,10),fetchedAt,rights,version,run,material:{kind:"Portfolio company",funderId,funder,url,...row}})))];
 }
 const label=z.string().min(1).max(121).regex(/^[^<>\p{Cc}\p{Cf}]+$/u);
 const artifactSchema=z.strictObject({

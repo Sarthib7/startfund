@@ -72,7 +72,7 @@ export const portfolioTargets:readonly PortfolioTarget[]=[
  {funderId:"sequoia",source:"Sequoia portfolio",url:"https://sequoiacap.com/our-companies",market:"US",min:10,parse:parseSequoia},
 ];
 
-const hour=3600000, pagesPerRun=2, budgetMs=25000, batchSize=200;
+const hour=3600000, pagesPerRun=2, budgetMs=25000, batchSize=2;
 // A half-read list comes first so it moves on daily; the other sites share the second place, oldest
 // first. One page per site per run also keeps SOSV's requested 10 seconds between pages.
 export async function runInvestorPortfolios(crawl:typeof crawlSource,runtime:Runtime={},targets=portfolioTargets){
