@@ -96,7 +96,7 @@ Stripe live keys are configured. Checkout session creation is blocked account-si
 
 ### Use Startfund in your browser
 
-| [Explore the catalog](https://startfund.ironvale.llc/catalog) | [Open Funding Radar](https://startfund.ironvale.llc/app) |
+| [Browse funding](https://startfund.ironvale.llc/catalog) | [See your matches](https://startfund.ironvale.llc/app) |
 | --- | --- |
 | [![Search funding by keyword, source and region](docs/assets/readme/catalog.png)](docs/assets/readme/catalog.png) | [![Review ranked matches for a confirmed company profile](docs/assets/readme/dashboard.png)](docs/assets/readme/dashboard.png) |
 
