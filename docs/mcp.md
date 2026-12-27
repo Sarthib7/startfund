@@ -44,6 +44,7 @@ SHIPPED 2026-12-27 (PRs #193/#194, #196), documented 2026-12-26 against this con
 | Anonymous caller | `401`. Sign in through the OAuth flow above and retry with the account's access token. |
 | Non-account credential (service key, agency key, visitor) | `403`. Operator API keys are not account identities. |
 | Payments not yet enabled | `create_checkout` answers `503` with a do-not-retry message. This is non-retryable: retrying cannot succeed until the operator side changes. |
+| Stripe cannot be reached | `create_checkout` answers `503` and says to try again in a few minutes. Nothing was charged. |
 | Account already paid, or an open session belongs to another account | `create_checkout` answers `409`. |
 | Rate limit | `create_checkout` is metered as a checkout attempt with a burst of 3 per minute (`lib/usage.ts`, action `checkout`). |
 

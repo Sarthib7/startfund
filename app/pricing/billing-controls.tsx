@@ -4,6 +4,7 @@ import Link from "next/link";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {paidPrices,type PaidPlan,type Plan} from "../../lib/plans";
 import {registerSubscribeTool,webmcpAvailable,type SubscribeState} from "./webmcp";
+import {billingFallback,requestBilling} from "./billing-request";
 import {pickedPlan,shouldRetryBillingStatus} from "./billing-refresh";
 import {PlanCards,type PlanCard} from "./plan-cards";
 
@@ -102,9 +103,9 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
    },
    startCheckout:async plan=>{
     const data=await act("checkout",{plan},false);
-    if(data?.error)return data;
-    if(data?.url){window.location.assign(data.url);return {url:data.url};}
-    return {error:"Billing is temporarily unavailable."};
+    if(data.error)return data;
+    if(data.url){window.location.assign(data.url);return {url:data.url};}
+    return {error:billingFallback};
    },
   },{signal:controller.signal});
   return ()=>{
@@ -117,25 +118,16 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
 
  async function act(action:"checkout"|"portal"|"restore",input:object={},navigate=true){
   setBusy(true);setError("");
-  try{
-   const response=await fetch(`/api/billing/${action}`,{
-    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(input),
-   });
-   const data=await response.json();
-   if(!response.ok)throw new Error(data.error??"Billing is temporarily unavailable.");
-   if(navigate&&data.url)window.location.assign(data.url);
-   if(action==="restore"){setRestore(false);setAttempt(previous=>previous+1);}
-   return data;
-  }catch(e){
-   const message=e instanceof Error?e.message:"Billing is temporarily unavailable.";
-   setError(message);
-   return {error:message};
-  }
-  finally{setBusy(false);}
+  const data=await requestBilling(action,input);
+  if(data.error)setError(data.error);
+  else if(navigate&&data.url)window.location.assign(data.url);
+  else if(action==="restore"){setRestore(false);setAttempt(previous=>previous+1);}
+  setBusy(false);
+  return data;
  }
  async function open(action:"checkout"|"portal",plan:Plan){
   setOpening(plan);
-  await act(action,action==="checkout"?{plan}:{});
+  await act(action,action==="portal"&&plan===active?{}:{plan});
   setOpening(undefined);
  }
  function restorePro(event:FormEvent<HTMLFormElement>){

@@ -1,6 +1,7 @@
 import {createHash} from "node:crypto";
 import {mkdir,writeFile} from "node:fs/promises";
 import Stripe from "stripe";
+import {ensurePortalConfiguration} from "./stripe-portal.mjs";
 
 const eventTypes=["checkout.session.completed","customer.subscription.updated","customer.subscription.deleted","invoice.payment_failed"];
 const secretKey=process.env.STRIPE_SECRET_KEY?.trim();
@@ -64,6 +65,7 @@ try{
  }
  console.log(`STRIPE_PRICE_ID=${pro}`);
  console.log(`STRIPE_PREMIUM_PRICE_ID=${premium}`);
+ console.log(`STRIPE_PORTAL_CONFIGURATION_ID=${await ensurePortalConfiguration(stripe,{Pro:pro,Premium:premium})}`);
 }catch{
- stop("Stripe setup did not complete. Check the key’s permissions and the existing Startfund product, price, and webhook in Stripe Dashboard; a created webhook’s signing secret is available there.");
+ stop("Stripe setup did not complete. Check the key’s permissions and the existing Startfund product, price, webhook, and customer portal configuration in Stripe Dashboard; a created webhook’s signing secret is available there.");
 }
