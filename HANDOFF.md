@@ -10,7 +10,7 @@ These facts come from `origin/main` at `52cedae`. They describe the routes the a
 - Skill documents: `https://startfund.ironvale.llc/SKILL.md` and `https://startfund.ironvale.llc/SKILLS.md`. Both routes serve the same bytes from `app/.well-known/_lib/skill.ts`.
 - Discovery documents: `/.well-known/mcp/server-card.json`, `/.well-known/api-catalog`, `/.well-known/agent-skills/index.json`, `/.well-known/agent-skills/startfund-funding-report/SKILL.md`, and `/.well-known/ai-catalog.json`. The server card, API catalog, and AI catalog read the shared constants in `app/.well-known/_lib/discovery.ts`.
 - OAuth issuer path: `<app origin>/api/auth`. The Better Auth handler is `app/api/auth/[...all]/route.ts`, and `lib/accounts.ts:55-57` sets the base URL.
-- Operator console: `/admin/sign-in` and `/admin/access` are public shells that still require the operator token. `proxy.ts:54` keeps both out of the beta gate.
+- Operator console: `/admin/sign-in` and `/admin/access` are public shells that still require the operator token, or since 27 December 2026 a signed-in account in `ADMIN_EMAILS`. `proxy.ts:54` keeps both out of the beta gate.
 
 ## Current production
 

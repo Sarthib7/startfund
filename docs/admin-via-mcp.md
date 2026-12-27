@@ -8,7 +8,7 @@ Written against `origin/main` at `6495955`. Code claims cite `path:line` from th
 
 The MCP gate reads a second credential, `MCP_ADMIN_TOKEN` (`mcp-server/auth.mjs:58`). Set it on the MCP server to the same value as the app's `RADAR_ADMIN_TOKEN`.
 
-The gate accepts the bearer and the server forwards that same token upstream (`mcp-server/server.mjs:16-21`). The app checks it again in `isAdmin` (`lib/admin.ts:3-6`). If the two values differ, the gate accepts the token and the admin route answers 404. Set both values from one secret.
+The gate accepts the bearer and the server forwards that same token upstream (`mcp-server/server.mjs:16-21`). The app checks it again in `isAdmin` (`lib/admin.ts`). In the browser, a signed-in account with a verified email in `ADMIN_EMAILS` can use the operator pages without the token; over MCP the token is still needed. If the two values differ, the gate accepts the token and the admin route answers 404. Set both values from one secret.
 
 The compare hashes both sides and uses a timing-safe compare (`mcp-server/auth.mjs:26-31`, `mcp-server/auth.mjs:176`). No token appears in `/health`, in a log line, or in a tool response (`mcp-server/server.mjs:45`).
 
@@ -119,7 +119,7 @@ Schema:
 {"type":"object","properties":{"email":{"type":"string","maxLength":254}},"required":["email"],"additionalProperties":false}
 ```
 
-It returns the admin route body verbatim. On success the route answers 201 with `{ code, expiresAt, emailed }` (`app/api/admin/whitelist/route.ts:47`). A repeat call for the same email answers `{ alreadyInvited: true }` (`app/api/admin/whitelist/route.ts:31`).
+It returns the admin route body verbatim. On success the route answers 201 with `{ code, expiresAt, emailed }` (`app/api/admin/whitelist/route.ts`). A repeat call for the same email makes a new code, ends the old one and sends the email again.
 
 ```sh
 curl -s -X POST "$MCP_ENDPOINT" \
