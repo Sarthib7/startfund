@@ -32,7 +32,7 @@ export const metadata = {
  twitter: { ...preview, card: "summary_large_image" },
 } satisfies Metadata;
 
-const agentPrompt = `Read ${guideUrl} and connect to ${mcpEndpoint} if Startfund MCP isn’t set up yet. Ask me before changing any settings. Review my project and confirm my company profile with me. Then find funding that fits. Include eligibility rules, amounts, deadlines and official links. List credits separately from cash grants.`;
+const agentPrompt = `Read ${guideUrl} and follow it. If Startfund isn’t set up yet, help me choose the right setup. Ask me before changing any settings. Then review my project and confirm my company profile with me. Find funding that fits. Include eligibility rules, amounts, deadlines and official links. List credits separately from cash grants.`;
 const featuredBrands = ["nlnet", "nsf", "yc", "sequoia", "aws", "github"] as const;
 const toolGroups=[
  {title:"Discover & rank",tools:[
@@ -50,15 +50,22 @@ const toolGroups=[
  ]},
  {title:"Account & live feed",tools:[
   {name:"get_account_state",does:"Read your plan, analysis balance, and limits."},
-  {name:"get_funding_updates",does:"Page through the Pro updates journal."},
+  {name:"get_funding_updates",does:"See what changed since your last check."},
   {name:"update_delivery_preferences",does:"Set Premium digest and alert preferences."},
  ]},
 ] as const;
 
 const steps = [
- ["Connect Startfund", "Paste the setup prompt into your agent or add the server URL in its MCP settings. Sign in by email and approve access."],
+ ["Connect Startfund", "Copy the prompt and paste it into your AI agent. The agent reads our guide, helps you choose a setup and asks before it changes anything."],
  ["Describe your project", "Share your website or explain what you’re building. Confirm your location, stage and company details before your agent ranks matches."],
  ["Check the shortlist", "Compare deadlines and eligibility rules against the official sources. Pick a match and ask your agent to draft an introduction."],
+];
+
+const setups = [
+ {name:"MCP",does:<>Use Startfund inside your chat assistant. Sign in by email, no key needed.</>},
+ {name:"API key",does:<>Let your own code use Startfund. Create a key in <Link href="/app/profile">your profile</Link> with a paid plan.</>},
+ {name:"REST API",does:<>Search, match and get reports from a script or server. See the <a href="/openapi-v1.yaml">API reference</a>.</>},
+ {name:"Weekly routine",does:<>Your agent looks for new funding every week. It never applies for you.</>},
 ];
 
 const now = new Date().toISOString();
@@ -130,11 +137,11 @@ export default function Landing() {
     <div className="landing-intro">
      <p className="landing-label">
       <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 12 19 5"/><path d="M12 12V2a10 10 0 0 1 7 3Z" fill="currentColor" opacity=".3"/></svg>
-      Startfund MCP
+      Agent skill and MCP
      </p>
      <h1>Give your agent<br/>a <em>funding radar.</em></h1>
      <p className="landing-sub">Find grants, investors and startup credits that fit your project. Get deadlines, amounts and official links right in your chat.</p>
-     <AgentAudience endpoint={mcpEndpoint} config={remoteInstallConfig} prompt={agentPrompt}/>
+     <AgentAudience guide={guideUrl} endpoint={mcpEndpoint} config={remoteInstallConfig} prompt={agentPrompt}/>
      <p className="landing-web">Not using an AI agent? <Link href="/login?next=%2Fapp">Find funding in your browser</Link></p>
     </div>
    </section>
@@ -156,14 +163,16 @@ export default function Landing() {
    </section>
    <section className="landing-section" id="tools">
     <h2>Developer reference</h2>
+    <p>The <a href="/SKILL.md">setup guide</a> is one file that your agent can read. It helps you set up:</p>
+    <ul className="setup-list">{setups.map(({name, does}) => <li key={name}><h3>{name}</h3><p>{does}</p></li>)}</ul>
+    <details><summary>Agent skill</summary>
+     <p>Give your agent this URL, or run the command to read the guide first.</p>
+     <pre><code>curl -fsS {guideUrl}</code></pre>
+     <div className="skill-actions"><SkillCopy label="Copy skill URL" value={guideUrl}/><SkillCopy label="Copy command" value={`curl -fsS ${guideUrl}`}/></div>
+    </details>
     <details><summary>Remote MCP configuration</summary>
      <p>Add this HTTP server to your MCP client. Sign in with Startfund when prompted.</p>
      <pre><code>{remoteInstallConfig}</code></pre><SkillCopy label="Copy config" value={remoteInstallConfig}/>
-    </details>
-    <details><summary>Agent skill</summary>
-     <p><a href="/SKILL.md">Open SKILL.md</a> for setup instructions, tool selection and troubleshooting.</p>
-     <pre><code>curl -fsS {guideUrl}</code></pre>
-     <div className="skill-actions"><SkillCopy label="Copy skill URL" value={guideUrl}/><SkillCopy label="Copy command" value={`curl -fsS ${guideUrl}`}/></div>
     </details>
     <details><summary>12 public tools</summary><McpTools/></details>
    </section>

@@ -27,7 +27,7 @@ Paste this command into an agent that can run shell commands:
 curl -fsS https://startfund.ironvale.llc/SKILL.md
 ```
 
-The command prints the [setup guide](https://startfund.ironvale.llc/SKILL.md). It does not install or run the downloaded text. Review the guide before you let your agent change its settings.
+The command prints the [setup guide](https://startfund.ironvale.llc/SKILL.md). The guide helps your agent choose between MCP and an API key, and set up a weekly funding check. The command does not install or run the downloaded text. Review the guide before you let your agent change its settings.
 
 If your agent cannot run shell commands, open [Startfund](https://startfund.ironvale.llc) and select **Install MCP**. Copy the server URL below or choose **Use JSON instead**. In your client’s MCP settings, add an HTTP server named `startfund`:
 

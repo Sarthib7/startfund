@@ -148,6 +148,17 @@ test("the hero offers MCP setup and agent handoff before the sample results", ()
  assert.ok(html.includes('href="https://nlnet.nl/restack/"'));
 });
 
+test("the landing page leads with the guide and keeps MCP beside it", () => {
+ const html = renderToStaticMarkup(createElement(Landing));
+ const prompt = html.indexOf('aria-label="Copy agent prompt"');
+ assert.ok(prompt > 0 && prompt < html.indexOf('aria-haspopup="dialog"'));
+ assert.ok(html.includes(`<code>${guideUrl}</code>`), "the guide URL must be ready to copy");
+ const reference = html.slice(html.indexOf('id="tools"'));
+ for (const setup of ["MCP", "API key", "REST API", "Weekly routine"]) assert.ok(reference.includes(`<h3>${setup}</h3>`), setup);
+ for (const href of ["/SKILL.md", "/app/profile", "/openapi-v1.yaml"]) assert.ok(reference.includes(`href="${href}"`), href);
+ assert.ok(reference.indexOf("<summary>Agent skill") < reference.indexOf("<summary>Remote MCP configuration"));
+});
+
 test("the office accompanies setup without a chapter gate before examples", () => {
  const html = renderToStaticMarkup(createElement(Landing));
  const start = html.indexOf('class="founder-journey"');
