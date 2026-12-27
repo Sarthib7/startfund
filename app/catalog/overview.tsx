@@ -20,7 +20,7 @@ export function Overview({data}:{data:ReturnType<typeof catalogOverview>}){
     <BarChart layout="vertical" data={rows} margin={{right:12}} accessibilityLayer={false}>
      <XAxis type="number" hide allowDecimals={false}/>
      <YAxis type="category" dataKey="label" width={108} axisLine={false} tickLine={false} tick={{fontSize:12,fill:"var(--overview-ink)"}}/>
-     <Tooltip cursor={{fill:"var(--overview-wash)"}} contentStyle={{borderColor:"var(--overview-line)",borderRadius:8}} formatter={value=>[String(value),"Listings"]}/>
+     <Tooltip cursor={{fill:"var(--overview-wash)"}} contentStyle={{background:"var(--surface,#fff)",borderColor:"var(--overview-line)",borderRadius:8,fontSize:14}} itemStyle={{color:"inherit"}} formatter={value=>[String(value),"Listings"]}/>
      <Bar dataKey="count" fill="var(--overview-green)" radius={[0,4,4,0]} maxBarSize={15} isAnimationActive={false}/>
     </BarChart>
    </ResponsiveContainer></div><ul className="overview-legend" aria-label={`Counts by ${groups[group].toLowerCase()}`}>{rows.map(row=><li key={row.label}>{row.label} <strong>{row.count}</strong></li>)}</ul></>:
