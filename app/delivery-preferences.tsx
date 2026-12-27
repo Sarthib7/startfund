@@ -25,7 +25,7 @@ export function DeliveryPreferences({initial}:{initial:DeliverySettings}){
   finally{setBusy(false);}
  }
  return <form onSubmit={save}>
-  <p>Choose which funding updates Startfund emails to your account address.</p>
+  <p>We email you new funding that fits any of your products, and anything that fits the topics and regions you choose here. Each email says which product a listing is for.</p>
   <p><label><input type="checkbox" checked={weeklyDigest} onChange={event=>setWeeklyDigest(event.target.checked)}/> Weekly newsletter</label></p>
   <p><label>Funding alerts <select value={alertFrequency} onChange={event=>setAlertFrequency(event.target.value as DeliverySettings["alertFrequency"])}>
    <option value="off">Off</option><option value="daily">Daily</option><option value="weekly">Weekly</option>

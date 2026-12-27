@@ -3,13 +3,15 @@ import {mcpEndpoint} from "../../../.well-known/_lib/discovery";
 import {listAgencyKeys} from "../../../../lib/agency-keys";
 import {analysisBalance} from "../../../../lib/analysis-allowance";
 import {billingAccount,billingConfig} from "../../../../lib/billing-state";
-import {paidPrices,plans} from "../../../../lib/plans";
+import {paidPrices,plans,productLimitMessage,productLimits} from "../../../../lib/plans";
+import {productSummary} from "../../../../lib/products";
 import {usageToday} from "../../../../lib/usage";
 import {ApiKeys} from "../../../profile/api-keys";
 import {CopyField} from "../../../profile/copy-field";
 import {ManageBilling} from "../../../profile/manage-billing";
+import {Products} from "../../../profile/products";
 import {ThemeChoice} from "../../../theme";
-import {currentIdentity,currentUser} from "../../identity";
+import {currentIdentity,currentProducts,currentUser} from "../../identity";
 
 export const metadata={title:"Your profile — Startfund"};
 export const dynamic="force-dynamic";
@@ -17,7 +19,7 @@ export const dynamic="force-dynamic";
 const daily=[["scan","Searches"],["draft","Draft emails"],["lookup","Website lookups"],["share","Share links"],["agent","Agent requests"]] as const;
 
 export default async function Profile(){
- const [identity,user]=await Promise.all([currentIdentity(),currentUser()]);
+ const [identity,user,{products}]=await Promise.all([currentIdentity(),currentUser(),currentProducts()]);
  if(!identity||!user)return <>
   <div className="ws-head"><div><h1>Your profile</h1><p className="ws-lead">Sign in to keep your matches, manage your plan and create API keys.</p></div></div>
   <Link className="primary" href="/login?next=%2Fapp%2Fprofile">Sign in</Link>
@@ -37,6 +39,9 @@ export default async function Profile(){
     <p className="ws-plan"><strong>{plan}</strong><span>{paid?`$${paidPrices[plan]} per month`:"No card needed"}</span></p>
     <p>{paid?"You see every match. Change your card or cancel on Stripe’s billing page.":"You see your top matches. A paid plan opens all of them and adds API keys."}</p>
     <div className="action-strip">{billing?.customer&&<ManageBilling/>}<Link className={paid?"secondary":"primary"} href="/pricing">{paid?"Compare plans":"See paid plans"}</Link></div>
+   </div></section>
+   <section aria-labelledby="products"><h2 id="products">Products</h2><div>
+    <Products products={products.map(productSummary)} limit={products.length>=productLimits[plan]?productLimitMessage(plan):null} plans={plan!=="Premium"}/>
    </div></section>
    <section aria-labelledby="usage"><h2 id="usage">Usage today</h2><div>
     <ul className="ws-usage">{usage.map(({label,used,limit})=><li key={label}><span>{label}</span><strong>{Math.min(used,limit)} of {limit}</strong>

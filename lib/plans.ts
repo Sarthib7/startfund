@@ -4,6 +4,10 @@ export const plans={
  Pro:pro,
  Premium:pro,
 } as const;
+// How many products one account can keep. A smaller plan never deletes any; it only stops new ones.
+export const productLimits={Free:1,Pro:5,Premium:15} as const;
+export const productCount=(plan:keyof typeof plans)=>`${productLimits[plan]} ${productLimits[plan]===1?"product":"products"}`;
+export const productLimitMessage=(plan:keyof typeof plans)=>`Your ${plan} plan includes ${productCount(plan)}. ${plan==="Premium"?"Remove one to add another.":"A bigger plan lets you add more."}`;
 export const paidPrices={Pro:9,Premium:19} as const;
 export type PaidPlan=keyof typeof paidPrices;
 export type Plan=keyof typeof plans;

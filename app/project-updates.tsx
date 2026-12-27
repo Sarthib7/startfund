@@ -20,13 +20,13 @@ function UpdateRow({update:{match,at,text,inResults},stage}:{update:ProjectUpdat
  </li>;
 }
 
-export function ProjectUpdates({stage,updates,locked,checked}:{stage:Profile["stage"]|null;updates:ProjectUpdate[];locked:number;checked:string}){
+export function ProjectUpdates({name,stage,updates,locked,checked}:{name:string|null;stage:Profile["stage"]|null;updates:ProjectUpdate[];locked:number;checked:string}){
  return <section className="ws-updates" aria-labelledby="updates-title">
-  <h2 id="updates-title">What’s new for your project</h2>
+  <h2 id="updates-title">What’s new for {name??"your product"}</h2>
   <p className="meta">{checked}</p>
-  {!stage?<div className="panel ws-empty"><p>Tell us about your startup or idea first. Then you’ll see new funding, changed deadlines and reopened programs that fit it.</p><Link className="primary" href="/app">Add your project</Link></div>:
+  {!stage?<div className="panel ws-empty"><p>Tell us about your startup or idea first. Then you’ll see new funding, changed deadlines and reopened programs that fit it.</p><Link className="primary" href="/app">Add your product</Link></div>:
    updates.length?<ul className="ws-matches panel">{updates.map(update=><UpdateRow key={update.match.id} update={update} stage={stage}/>)}</ul>:
-   <div className="panel ws-empty"><p>{locked?"Nothing new for the matches you can see.":"Nothing new fits your project right now."} New funding, changed deadlines and reopened programs will show up here.</p></div>}
-  {locked>0&&<aside className="ws-more"><p><strong>{locked} more {locked===1?"update fits":"updates fit"} your project</strong><br/>Paid plans show every match and what changed.</p><Link className="secondary" href="/pricing">See plans</Link></aside>}
+   <div className="panel ws-empty"><p>{locked?"Nothing new for the matches you can see.":"Nothing new fits this product right now."} New funding, changed deadlines and reopened programs will show up here.</p></div>}
+  {locked>0&&<aside className="ws-more"><p><strong>{locked} more {locked===1?"update fits":"updates fit"} this product</strong><br/>Paid plans show every match and what changed.</p><Link className="secondary" href="/pricing">See plans</Link></aside>}
  </section>;
 }

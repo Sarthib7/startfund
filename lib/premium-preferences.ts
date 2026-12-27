@@ -2,7 +2,7 @@ import {createHmac,randomUUID,timingSafeEqual} from "node:crypto";
 import {z} from "zod";
 import {db} from "./database";
 import {regions} from "./domain";
-import {saved} from "./store";
+import {listProducts} from "./products";
 
 export const deliveryRegions=Object.keys(regions) as (keyof typeof regions)[];
 export const deliverySettings=z.object({
@@ -18,8 +18,8 @@ export const deliveryDay=(time:number)=>Math.floor(time/deliveryDayMs);
 export async function premiumPreferences(accountId:string):Promise<DeliverySettings>{
  const [row]=await (await db()).all("SELECT settings FROM premium_delivery_preferences WHERE account_id=?",accountId);
  if(row)return deliverySettings.parse(JSON.parse(String(row.settings)));
- const profile=(await saved("account:"+accountId))?.profile;
- return {weeklyDigest:false,alertFrequency:"off",topics:profile?[profile.sector]:[],regions:profile?[profile.region]:[]};
+ const profiles=(await listProducts(accountId)).map(({profile})=>profile);
+ return {weeklyDigest:false,alertFrequency:"off",topics:[...new Set(profiles.map(({sector})=>sector))].slice(0,10),regions:[...new Set(profiles.map(({region})=>region))]};
 }
 
 export async function savePremiumPreferences(accountId:string,settings:DeliverySettings,now=Date.now()){

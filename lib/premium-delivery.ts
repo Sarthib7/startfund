@@ -2,8 +2,9 @@ import {createHash,randomUUID} from "node:crypto";
 import {setTimeout as delay} from "node:timers/promises";
 import {billingConfig,premiumAccountsSql,type StripeMode} from "./billing-state";
 import {db,type Statement} from "./database";
-import {catalogMatch,euCountryCodes} from "./domain";
+import {catalogMatch,euCountryCodes,rank,shortlist,type Opportunity} from "./domain";
 import {deliveryDay,deliveryDayMs,deliverySettings,premiumUnsubscribeUrl,type DeliverySettings} from "./premium-preferences";
+import {listProducts,type Product} from "./products";
 import {fundingJournalPage} from "./store";
 
 const defaultCap=70;
@@ -48,7 +49,7 @@ function sendWithResend(key:string,from:string):Send{
 }
 
 const alertTypes=new Set(["opportunity.new","opportunity.deadline_changed","funder.new","funder.status_changed","market.signal","market.regulatory_filing"]);
-function matches(entry:JournalEntry,settings:DeliverySettings){
+function matches(entry:JournalEntry,settings:Pick<DeliverySettings,"regions"|"topics">){
  const {item,region,countries,topicText}=entry;
  if(!alertTypes.has(item.type))return false;
  if(settings.regions.length&&!settings.regions.some(selected=>countries.length
@@ -58,7 +59,22 @@ function matches(entry:JournalEntry,settings:DeliverySettings){
  return !settings.topics.length||settings.topics.some(topic=>catalogMatch(topic,`${item.title} ${topicText}`));
 }
 
-type DeliveryItem=Pick<JournalEntry,"opportunityId"|"deadline"|"closed"> & {item:Pick<JournalEntry["item"],"title"|"source"|"kind"|"url">};
+// `products` are the account's products a listing fits, `chosen` says it also fits the person's own topics and regions.
+// Mail queued before accounts could have several products has neither.
+type DeliveryItem=Pick<JournalEntry,"opportunityId"|"deadline"|"closed"> & {item:Pick<JournalEntry["item"],"title"|"source"|"kind"|"url">;
+ products?:{id:string;name:string}[];chosen?:boolean};
+
+// A listing fits a product by the same ranking as its matches in /app. News about funders and markets can't be ranked,
+// so there the product's field and region decide.
+async function productMatcher(store:Awaited<ReturnType<typeof db>>,products:Product[],events:JournalEntry[],now:number){
+ const ids=products.length?[...new Set(events.flatMap(event=>event.opportunityId?[event.opportunityId]:[]))]:[];
+ const listings=ids.length?(await store.all("SELECT data FROM opportunities WHERE id IN (SELECT value FROM json_each(?))",JSON.stringify(ids)))
+  .map(row=>JSON.parse(String(row.data)) as Opportunity):[];
+ const fitting=products.map(({id,profile})=>({id,profile,listings:new Set(shortlist(rank(listings,profile,now),listings.length).map(match=>match.id))}));
+ return (event:JournalEntry)=>fitting.filter(({profile,listings})=>event.item.type.startsWith("opportunity.")
+  ? alertTypes.has(event.item.type)&&event.opportunityId!==null&&listings.has(event.opportunityId)
+  : matches(event,{topics:[profile.sector],regions:profile.region?[profile.region]:[]})).map(({id,profile})=>({id,name:profile.name}));
+}
 
 function stillOpen({closed,deadline}:DeliveryItem,now:number){
  return !closed&&(!deadline||(deadline.includes("T")?!(Date.parse(deadline)<=now):deadline>=new Date(now).toISOString().slice(0,10)));
@@ -78,15 +94,26 @@ async function currentDeliveryItems(store:Awaited<ReturnType<typeof db>>,entries
    ? {...entry,deadline:typeof row.deadline==="string"?row.deadline:null,closed:row.status==="Closed"||Number(row.sourceClosed)===1}
    : entry;
   const key=entry.opportunityId?JSON.stringify([entry.item.source,entry.opportunityId]):entry;
-  byOpportunity.set(key,refreshed);
+  const earlier=byOpportunity.get(key);
+  byOpportunity.set(key,earlier?.products&&refreshed.products?{...refreshed,chosen:earlier.chosen||refreshed.chosen,
+   products:[...new Map([...earlier.products,...refreshed.products].map(product=>[product.id,product])).values()]}:refreshed);
  }
  return [...byOpportunity.values()];
 }
 
+// A product can be removed while its mail waits. What only fitted that product goes too.
+async function withoutRemoved(store:Awaited<ReturnType<typeof db>>,entries:DeliveryItem[]){
+ const ids=[...new Set(entries.flatMap(entry=>entry.products?.map(product=>product.id)??[]))];
+ if(!ids.length)return entries;
+ const kept=new Set((await store.all("SELECT id FROM profiles WHERE id IN (SELECT value FROM json_each(?))",JSON.stringify(ids))).map(row=>row.id));
+ return entries.map(entry=>entry.products?{...entry,products:entry.products.filter(product=>kept.has(product.id))}:entry)
+  .filter(entry=>!entry.products||entry.chosen||entry.products.length);
+}
+
 function render(entries:DeliveryItem[],kind:string,unsubscribe:string){
  const subject=kind==="digest"?"Your Startfund weekly digest":"Your Startfund funding alerts";
- const html=`<!doctype html><html lang="en"><body><main><h1>${subject}</h1><ul>${entries.map(({item,deadline})=>
-  `<li><a href="${esc(item.url)}">${esc(item.title)}</a> · ${esc(item.source)} · ${esc(item.kind)}${deadline?` · Due ${esc(deadline)}`:""}</li>`
+ const html=`<!doctype html><html lang="en"><body><main><h1>${subject}</h1><ul>${entries.map(({item,deadline,products})=>
+  `<li><a href="${esc(item.url)}">${esc(item.title)}</a> · ${esc(item.source)} · ${esc(item.kind)}${deadline?` · Due ${esc(deadline)}`:""}${products?.length?` · For ${esc(products.map(product=>product.name).join(", "))}`:""}</li>`
  ).join("")}</ul><p><a href="${esc(unsubscribe)}">Unsubscribe from funding emails</a></p></main></body></html>`;
  return {subject,html};
 }
@@ -105,7 +132,9 @@ async function enqueue(mode:StripeMode,origin:string,now:number,deadline:number,
    const account=String(row.account_id),kind=String(row.kind),revision=String(row.revision),cursor=Number(row.cursor);
    const page=await fundingJournalPage(cursor,100);
    const settings=deliverySettings.parse(JSON.parse(String(row.settings)));
-   const eligible=page.events.filter(event=>matches(event,settings)&&stillOpen(event,now));
+   const productsFor=await productMatcher(store,await listProducts(account),page.events,now);
+   const eligible=page.events.filter(event=>stillOpen(event,now)).map(event=>({...event,chosen:matches(event,settings),products:productsFor(event)}))
+    .filter(event=>event.chosen||event.products.length);
    const entries=eligible.slice(0,10);
    const through=eligible.length>entries.length?entries.at(-1)!.seq:Number(page.cursor);
    const nextAt=entries.length||!page.hasMore?(deliveryDay(now)+Number(row.interval_days))*deliveryDayMs:Number(row.next_at);
@@ -119,7 +148,8 @@ async function enqueue(mode:StripeMode,origin:string,now:number,deadline:number,
      (id,account_id,kind,revision,recipient,subject,html,unsubscribe_url,created_at)
      SELECT ?,?,?,?,?,?,?,?,? WHERE ${sameStream}`,
      args:[id,account,kind,revision,String(row.email),subject,html,unsubscribe,now,...identity]});
-    const items:DeliveryItem[]=entries.map(({opportunityId,deadline,closed,item:{title,source,kind,url}})=>({opportunityId,deadline,closed,item:{title,source,kind,url}}));
+    const items:DeliveryItem[]=entries.map(({opportunityId,deadline,closed,chosen,products,item:{title,source,kind,url}})=>
+     ({opportunityId,deadline,closed,chosen,products,item:{title,source,kind,url}}));
     statements.push({sql:`INSERT OR IGNORE INTO premium_delivery_items
      SELECT id,? FROM premium_delivery_outbox WHERE id=? AND ${sameStream}`,args:[JSON.stringify(items),id,...identity]});
    }
@@ -165,7 +195,7 @@ export async function runPremiumDelivery({
     }
     let html=String(row.html);
     if(typeof row.entries==="string"){
-     const entries=await currentDeliveryItems(store,JSON.parse(row.entries) as DeliveryItem[]);
+     const entries=await withoutRemoved(store,await currentDeliveryItems(store,JSON.parse(row.entries) as DeliveryItem[]));
      const open=entries.filter(item=>stillOpen(item,clock()));
      const current=render(open,String(row.kind),String(row.unsubscribe_url)).html;
      if(row.first_attempt_at!==null&&current!==html){

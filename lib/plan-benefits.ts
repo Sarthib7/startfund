@@ -1,4 +1,4 @@
-import { analysisLimit,freeVisibleOpportunities,plans,type PaidPlan,type Plan } from "./plans";
+import { analysisLimit,freeVisibleOpportunities,plans,productLimits,type PaidPlan,type Plan } from "./plans";
 
 export const planNames=Object.keys(plans) as Plan[];
 type Benefit={icon:"list"|"star"|"pen"|"code"|"mail"|"bell";title:string;text:string};
@@ -15,12 +15,15 @@ export const planBenefits=():Record<PaidPlan,Benefit[]>=>({
   {icon:"mail",title:"Get new funding by email",text:"One email a week with what’s new for your topics and regions."},
   {icon:"bell",title:"Hear about it sooner",text:"Choose daily alerts for new funding and changed deadlines."},
   {icon:"star",title:"Ask for advice more often",text:`Run ${analysisLimit("Premium")} AI analyses a month instead of ${analysisLimit("Pro")}.`},
+  {icon:"list",title:"Keep more products",text:`Look for funding for ${productLimits.Premium} products instead of ${productLimits.Pro}.`},
  ],
 });
 
 // One row per limit, with a value for each plan in the order of planNames.
 export const planLimits=():{label:string;values:(string|number)[]}[]=>[
+ {label:"Products",values:planNames.map(plan=>productLimits[plan])},
  {label:"Matches you see",values:[freeVisibleOpportunities(),"All","All"]},
+ {label:"Listings in a search",values:[freeVisibleOpportunities(),"All","All"]},
  {label:"Searches a day",values:planNames.map(plan=>plans[plan].scan)},
  {label:"Draft emails a day",values:planNames.map(plan=>plans[plan].draft)},
  {label:"Share links a day",values:planNames.map(plan=>plans[plan].share)},

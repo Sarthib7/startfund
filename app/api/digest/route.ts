@@ -20,7 +20,7 @@ export async function GET(request:Request) {
     page("Unsubscribe from the weekly digest","Unsubscribe");
   const identity=await usageIdentity(request);
   const eligible=Boolean(identity?.accountId&&identity.plan==="Premium");
-  const profile=radarProfileId(request.headers,identity?.accountId);
+  const profile=await radarProfileId(request.headers,identity?.accountId);
   const pending=profile&&await digestSubscription(profile)==="pending";
   const preferences=identity?.accountId&&eligible?await premiumPreferences(identity.accountId):undefined;
   return Response.json({eligible,available:eligible,...(preferences?{preferences}:{}),...(pending?{pending:true}:{})},{headers:{"cache-control":"no-store"}});
@@ -36,7 +36,7 @@ export async function POST(request:Request) {
   const bearerOnly=request.headers.has("authorization");
   const identity=await usageIdentity(request,undefined,{bearerOnly});
   const input=await request.json().catch(()=>null);
-  const profile=radarProfileId(request.headers,identity?.accountId);
+  const profile=await radarProfileId(request.headers,identity?.accountId);
   if (input?.action==="unsubscribe"&&profile) {
     if (!await cancelPendingSubscription(profile))
       return Response.json({error:"This request is no longer pending."},{status:409});

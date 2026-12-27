@@ -10,6 +10,8 @@ import {jwt,magicLink} from "better-auth/plugins";
 import {Kysely,SqliteDialect} from "kysely";
 import {inviteCodeHash} from "./beta-auth";
 import {DEFAULT_MCP_RESOURCE,mcpPluginOptions,uniformClientMetadataFetch} from "./mcp-oauth-options";
+import {productHeader} from "./product-keys";
+import {chosenProduct,listProducts,productRowId} from "./products";
 import {joinWaitlist} from "./waitlist";
 import {db} from "./database";
 
@@ -200,9 +202,10 @@ export async function readAccount(headers:Headers){
 export const profileCookie="startfund-profile";
 export const clearProfileCookie=`${profileCookie}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 
-export function radarProfileId(headers:Headers,accountId?:string){
- return accountId?`account:${accountId}`:
-  headers.get("cookie")?.match(/(?:^|;\s*)startfund-profile=([0-9a-f-]{36})(?:;|$)/i)?.[1];
+// The product a request is about: the one its page names, else the remembered one, else the account's first.
+export async function radarProfileId(headers:Headers,accountId?:string){
+ if(!accountId)return headers.get("cookie")?.match(/(?:^|;\s*)startfund-profile=([0-9a-f-]{36})(?:;|$)/i)?.[1];
+ return productRowId(accountId,headers.get(productHeader))??chosenProduct(await listProducts(accountId),headers)?.id??`account:${accountId}`;
 }
 
 export async function readRadarProfileId(headers:Headers){

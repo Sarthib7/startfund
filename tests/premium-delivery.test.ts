@@ -11,6 +11,7 @@ import { db } from "../lib/database";
 import { demo } from "../lib/domain";
 import { premiumMailPayload,runPremiumDelivery } from "../lib/premium-delivery";
 import { deliveryDayMs,premiumPreferences,savePremiumPreferences,type DeliverySettings } from "../lib/premium-preferences";
+import { addProduct,listProducts,removeProduct } from "../lib/products";
 import { save } from "../lib/store";
 import proxy from "../proxy";
 
@@ -267,5 +268,82 @@ test("funding alerts include matching funder directory and market trend events",
  assert.match(String(draft.html),/New clean energy VC tracked/);
  assert.match(String(draft.html),/registration status changed/);
  assert.doesNotMatch(String(draft.html),/Student loan|outside regions/);
+ await savePremiumPreferences(owner.id,{...settings,weeklyDigest:false,alertFrequency:"off"});
+});
+
+// Accounts of earlier tests still get mail.
+const onlyNewStreams=async()=>(await db()).batch([{sql:"DELETE FROM premium_delivery_streams"},{sql:"DELETE FROM premium_delivery_outbox WHERE state='pending'"}]);
+test("one alert covers every product, names it, lists shared funding once, and drops removed products",async()=>{
+ const owner=await account("products-premium",true),other=await account("products-other",true),store=await db();
+ await onlyNewStreams();
+ const today=date+90*deliveryDayMs,queueAt=today+deliveryDayMs,sendAt=queueAt+60_000;
+ const empty={matches:[],warnings:[],scannedAt:new Date(date).toISOString()};
+ const water={...demo,name:"Water <Lab>",sector:"Water",description:"Desalination membranes for clean drinking water.",needs:["Grant" as const]};
+ const school={...demo,name:"School Desk",sector:"Education",description:"Software that helps teachers plan classroom literacy lessons.",needs:["Grant" as const]};
+ const [waterId,schoolId]=await (async()=>{
+  for(const profile of [water,school])assert.ok(await addProduct(owner.id,"Premium",profile,empty));
+  assert.ok(await addProduct(other.id,"Premium",{...school,name:"Someone else"},empty));
+  return (await listProducts(owner.id)).map(({id})=>id);
+ })();
+ assert.deepEqual((await premiumPreferences(owner.id)).topics,["Water","Education"]);
+ // Topics and regions that fit none of it: the products alone decide.
+ for(const user of [owner,other])await savePremiumPreferences(user.id,{weeklyDigest:false,alertFrequency:"daily",topics:["quantum sensors"],regions:["UK"]},today);
+ const listing=async(id:string,title:string,description:string)=>{
+  await store.run("INSERT INTO opportunities VALUES (?,?,NULL,?)",id,"Official source",JSON.stringify({id,title,kind:"Grant",region:"US",source:"Official source",
+   url:"https://example.test/"+id,deadline:null,amount:null,currency:"USD",eligibility:description,description,fetchedAt:new Date(today).toISOString(),status:"Open"}));
+  await journal("event-"+id,"US",title,undefined,{opportunityId:id});
+ };
+ await listing("p-water","Desalination membranes for clean drinking water grant","Desalination membranes for drinking water");
+ await listing("p-school","Classroom literacy lessons for teachers grant","Education software that helps teachers plan classroom literacy lessons");
+ await listing("p-both","Desalination membranes and classroom literacy lessons grant","Clean drinking water desalination membranes; education software for teachers and classroom literacy lessons");
+ await journal("event-p-both-again","US","Desalination membranes and classroom literacy lessons grant",undefined,{opportunityId:"p-both",kind:"Deadline changed",deadline:null});
+ await listing("p-none","Antarctic penguin census grant","Counting penguins");
+ await journal("p-market","US","Education investors raise a new fund",undefined,{kind:"Market signal"});
+ assert.equal((await runPremiumDelivery({clock:()=>queueAt,limit:0})).queued,2);
+ const line=(html:string,title:string)=>html.split("<li>").filter(part=>part.includes(title)).map(part=>part.split("</li>")[0].split(" · For ")[1]);
+ const queued=String((await store.all("SELECT html FROM premium_delivery_outbox WHERE account_id=? AND state='pending'",owner.id))[0].html);
+ assert.deepEqual(line(queued,"clean drinking water grant"),["Water &lt;Lab&gt;"]);
+ // The same mail is tried again after an error: same id, same words.
+ const tries:{id:string;to:string;html:string}[]=[];
+ const send=async(mail:{to:string;html:string},id:string)=>{tries.push({id,to:mail.to,html:mail.html});return tries.filter(row=>row.to===mail.to).length===1?500:200;};
+ assert.equal((await runPremiumDelivery({clock:()=>sendAt,pause:fast,send})).sent,2);
+ const mine=tries.filter(row=>row.to===owner.email),theirs=tries.filter(row=>row.to===other.email);
+ assert.equal(mine.length,2);
+ assert.deepEqual(mine[0],mine[1]);
+ const {html}=mine[0];
+ assert.deepEqual(line(html,"clean drinking water grant"),["Water &lt;Lab&gt;"]);
+ assert.deepEqual(line(html,"for teachers grant"),["School Desk"]);
+ assert.deepEqual(line(html,"membranes and classroom"),["Water &lt;Lab&gt;, School Desk"]);
+ assert.deepEqual(line(html,"raise a new fund"),["School Desk"]);
+ assert.doesNotMatch(html,/penguin|Someone else/);
+ assert.doesNotMatch(theirs[0].html,/Water &lt;|School Desk|clean drinking water grant/);
+ assert.equal((await runPremiumDelivery({clock:()=>sendAt+1000,pause:fast,send})).attempted,0);
+ // Removed while the next mail waits: what only fitted that product isn't sent.
+ await listing("p-water-2","Second desalination membranes for clean drinking water grant","Desalination membranes for drinking water");
+ await listing("p-both-2","Second desalination membranes and classroom literacy lessons grant","Clean drinking water desalination membranes; education software for teachers and classroom literacy lessons");
+ const nextQueue=queueAt+deliveryDayMs;
+ await runPremiumDelivery({clock:()=>nextQueue,limit:0});
+ await removeProduct(waterId);
+ const later:string[]=[];
+ await runPremiumDelivery({clock:()=>nextQueue+60_000,pause:fast,send:async mail=>{if(mail.to===owner.email)later.push(mail.html);return 200;}});
+ assert.equal(later.length,1);
+ assert.deepEqual(line(later[0],"Second desalination membranes and"),["School Desk"]);
+ assert.doesNotMatch(later[0],/Water &lt;|Second desalination membranes for/);
+ assert.deepEqual((await listProducts(owner.id)).map(({id})=>id),[schoolId]);
+ for(const user of [owner,other])await savePremiumPreferences(user.id,{...settings,weeklyDigest:false,alertFrequency:"off"});
+});
+
+test("mail queued before products had names is sent as it was",async()=>{
+ const owner=await account("before-products",true),today=date+110*deliveryDayMs,store=await db();
+ await onlyNewStreams();
+ await savePremiumPreferences(owner.id,{...settings,weeklyDigest:false},today);
+ await journal("before-products-event","US","Older clean energy grant");
+ await runPremiumDelivery({clock:()=>today+deliveryDayMs,limit:0});
+ const [row]=await store.all("SELECT q.id,q.html,i.entries FROM premium_delivery_outbox q JOIN premium_delivery_items i ON i.outbox_id=q.id WHERE q.account_id=? AND q.state='pending'",owner.id);
+ const old=(JSON.parse(String(row.entries)) as Record<string,unknown>[]).map(({products:_products,chosen:_chosen,...entry})=>entry);
+ await store.run("UPDATE premium_delivery_items SET entries=? WHERE outbox_id=?",JSON.stringify(old),String(row.id));
+ const messages:string[]=[];
+ await runPremiumDelivery({clock:()=>today+deliveryDayMs+60_000,pause:fast,send:async mail=>{messages.push(mail.html);return 200;}});
+ assert.deepEqual(messages,[row.html]);
  await savePremiumPreferences(owner.id,{...settings,weeklyDigest:false,alertFrequency:"off"});
 });
