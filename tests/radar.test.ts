@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { catalogMatch, demo, profileQueries, rank, shortlist, template, type Opportunity } from "../lib/domain";
 import { digestHtml } from "../lib/digest";
 import { enrichUs, parseEu, parseHn, parseInnovateUk, parseUs, searchUs, sources } from "../lib/sources";
-import { cordisFact, nsfFacts, secFacts, ukriFact, ycFacts } from "../lib/facts";
+import { cordisFact, nsfFacts, secFacts, ycFacts } from "../lib/facts";
 import { curatedProgramRows } from "../lib/programs";
 import { catalogOverview } from "../lib/catalog-overview";
 import { mergeOpportunities } from "../lib/store";
@@ -388,9 +388,6 @@ test("award and contribution amounts retain currency and evidence semantics",()=
  assert.throws(()=>cordisFact(page,"9",at));
  assert.equal(eu.kind,"Committed project contribution");
  assert.equal(eu.currency,"EUR");
- const uk=ukriFact({id:"3",valuePounds:{currencyCode:"GBP",amount:1500},start:1515024000000},{id:"4",title:"Project"},at);
- assert.equal(uk.amount,1500);
- assert.equal(uk.currency,"GBP");
 });
 test("batch and SEC evidence do not imply grants, commitments, or investor checks",()=>{
  const [batch]=ycFacts([{batch:"Summer 2026"},{batch:"Summer 2026"},{batch:"Winter 2027"}],at);

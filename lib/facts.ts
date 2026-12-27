@@ -53,11 +53,6 @@ export function cordisFact(body:string,id:string,fetchedAt:string):Fact{
  if(r.id!==id||!r.title)throw new Error("CORDIS page does not match the requested project");
  return {id:`cordis-${id}`,entityId:"eu-research",entity:"EU research & innovation funding",entityType:"Program",title:r.title,kind:"Committed project contribution",source:"CORDIS",url:cordisUrl(id),amount:r.amount,currency:"EUR",observed:r.observed,fetchedAt,rights:rights.CORDIS};
 }
-const fundSchema=z.object({id:s,valuePounds:z.object({currencyCode:z.literal("GBP"),amount:z.unknown()}).nullish(),start:z.unknown()});
-export function ukriFact(input:unknown,project:{id:string;title:string},fetchedAt:string):Fact{
- const r=fundSchema.parse(input);
- return {id:`ukri-${r.id}`,entityId:"ukri-innovation",entity:"UKRI innovation research",entityType:"Program",title:project.title,kind:"Award",source:"UKRI GtR",url:`https://gtr.ukri.org/projects?ref=${encodeURIComponent(project.id)}`,amount:money(r.valuePounds?.amount),currency:"GBP",observed:at(r.start),fetchedAt,rights:rights["UKRI GtR"]};
-}
 export function ycFacts(input:unknown,fetchedAt:string):Fact[]{
  const rows=z.array(z.object({batch:z.string().nullish()})).parse(input);
  const counts=new Map<string,number>();
@@ -106,20 +101,9 @@ export async function searchCordis(read:Reader,t:string){
  if(results.every(r=>r.status==="rejected"))throw new Error("No CORDIS project pages succeeded");
  return results.flatMap(r=>r.status==="fulfilled"?[r.value]:[]);
 }
-export async function searchUkri(read:Reader,t:string,keyword="innovation"){
-  const projects=z.object({project:z.array(z.object({id:s,title:s,links:z.object({link:z.array(z.object({rel:s,href:s}))})})).optional()})
-   .parse(await read("https://gtr.ukri.org/gtr/api/projects?"+new URLSearchParams({q:keyword,s:"10"}))).project ?? [];
-  const results=await Promise.allSettled(projects.slice(0,6).flatMap(p=>{
-   const path=p.links.link.find(l=>l.rel==="FUND")?.href.match(/^https?:\/\/gtr\.ukri\.org\/gtr\/api\/funds\/([0-9A-F-]{36})$/i)?.[1];
-   return path ? [read(`https://gtr.ukri.org/gtr/api/funds/${path}`).then(raw=>ukriFact(raw,p,t))] : [];
-  }));
-  if(results.length && results.every(r=>r.status==="rejected"))throw new Error("No UKRI detail requests succeeded");
-  return results.flatMap(r=>r.status==="fulfilled"?[r.value]:[]);
-}
 export const factSources={
  "NSF Awards":searchNsf,
  "CORDIS":searchCordis,
- "UKRI GtR":searchUkri,
  "YC batches":async (read:Reader,t:string)=>ycFacts(await read("https://yc-oss.github.io/api/companies/all.json"),t),
  "SEC EDGAR":async (read:Reader,t:string)=>{
   const from=new Date(Date.parse(t)-30*86400000).toISOString().slice(0,10);

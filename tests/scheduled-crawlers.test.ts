@@ -2,11 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {db} from "../lib/database";
 import {discoveryCandidate,discoveryLinks,discoverySources,type DiscoverySource} from "../lib/discovery-sources";
-import {crawlDiscoverySource,crawlFundingOutcomes,crawlKnownSource,runDiscoveryScan,runFunderScan} from "../lib/scheduled-crawlers";
+import {crawlDiscoverySource,crawlFundingOutcomes,crawlKnownSource,runDiscoveryScan,runFunderScan,runFundingOutcomes,runScheduledCrawlers} from "../lib/scheduled-crawlers";
+import {evidenceSourceWrite} from "../lib/evidence-ingest";
 import {withTrackRecords} from "../lib/track-record";
 import {savePublishedTrackEvidence} from "../lib/published-track-evidence";
 import {pendingSuggestions} from "../lib/suggestions";
 import {retryAt} from "../lib/public-crawler";
+import {catalog} from "../lib/store";
 
 process.env.RADAR_DB_PATH=":memory:";
 
@@ -131,34 +133,39 @@ test("CORDIS tags and cites programme samples; denied refresh leaves existing da
  assert.equal((await withTrackRecords(subjects))[0].trackRecord.recency?.value,"2026-12-02");
 });
 
-test("UKRI verifies the funder UUID, deduplicates awards, and does not score a thin sample",async()=>{
- const ids=[1,2,3,4].map(i=>"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa"+i);
- const right="12E03F45-B517-4D83-A182-3D142D1A471A";
- const href=(type:string,id:string)=>"https://gtr.ukri.org/gtr/api/"+type+"/"+id;
- const r=runtime(url=>{
-  if(url.pathname==="/robots.txt")return new Response("User-agent: *\nDisallow: /api");
-  if(url.pathname.endsWith("/projects"))return Response.json({project:[ids[3],...ids.slice(0,1),...ids.slice(0,3)].map(id=>({
-   leadFunder:id===ids[3]?"NERC":"Innovate UK",links:{link:[{rel:"FUND",href:href("funds",id)}]},
-   identifiers:{identifier:[{type:"RCUK",value:"UK/"+id.at(-1)}]},
-  }))});
-  const id=url.pathname.split("/").at(-1)!.toLowerCase();
-  return Response.json({id,start:Date.parse("2015-04-30T23:00:00Z"),valuePounds:id===ids[2]?null:{currencyCode:"GBP",amount:120000},
-   links:{link:[{rel:"FUNDER",href:href("organisations",id===ids[1]?ids[3]:right)}]}});
- });
- assert.equal(await crawlFundingOutcomes("UKRI GtR program awards",r),"ok");
- assert.equal(r.requests.length,5);
- assert.ok(r.requests.every(request=>!request.url.toLowerCase().endsWith(ids[3])));
+test("the retired UKRI API is never requested, and stored UKRI awards keep their date",async t=>{
+ const store=await db(), awardUrls=["UK%2F1","UK%2F2"].map(ref=>"https://gtr.ukri.org/projects?ref="+ref);
+ await store.batch([evidenceSourceWrite("UKRI GtR program awards",["GB"],true,"v","r"),
+  {sql:"INSERT INTO funder_identifiers VALUES (?,?,?,?)",args:["innovate-uk-competitions","UKRI GtR program awards","funder_organisation_id","iuk"]},
+  {sql:"INSERT INTO funder_deployments VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",args:["innovate-uk-competitions","UKRI GtR program awards",2015,2,
+   "GBP",120000,0,1,"2015-05-01","2015-05-01",at,JSON.stringify({grants:2,contracts:0,dated:2,outlay:null,outlayRecords:0,obligationRecords:1,
+    logAmount:Math.log1p(120000),independent:0,url:awardUrls[0],awardUrls,independentUrls:[]})]},
+  {sql:"INSERT INTO evidence VALUES (?,?,?,?)",args:["ukri-1","UKRI GtR","ukri-innovation",JSON.stringify({id:"ukri-1",entityId:"ukri-innovation",
+   entity:"UKRI innovation research",entityType:"Program",title:"Stored UKRI project",kind:"Award",source:"UKRI GtR",url:awardUrls[0],
+   amount:1500,currency:"GBP",observed:"2015-05-01",fetchedAt:at,rights:"r"})]},
+ ]);
+ const hosts=new Set<string>();
+ t.mock.method(console,"warn",()=>{});
+ t.mock.method(globalThis,"fetch",async(input:RequestInfo|URL)=>{hosts.add(new URL(String(input)).hostname);throw new Error("source down");});
+ const {facts,outcomes}=await runScheduledCrawlers();
+ await runFundingOutcomes();
+ assert.ok(hosts.has("cordis.europa.eu"));
+ assert.ok(!hosts.has("gtr.ukri.org"));
+ assert.deepEqual([...Object.keys(facts),...Object.keys(outcomes)].filter(name=>name.startsWith("UKRI")),[]);
+
+ const {evidence}=await catalog({source:"UKRI GtR"});
+ assert.deepEqual(evidence.map(fact=>[fact.title,fact.fetchedAt]),[["Stored UKRI project",at]]);
  await savePublishedTrackEvidence();
  const [{trackRecord}]=await withTrackRecords([{id:"innovate-uk-competitions"}]);
  assert.equal(trackRecord.status,"insufficient");
  assert.equal(trackRecord.score,null);
  assert.equal(trackRecord.awardCount?.value,2);
+ assert.equal(trackRecord.recency?.value,at.slice(0,10));
  assert.equal(trackRecord.commitments?.[0].value.amount,120000);
  assert.ok(trackRecord.commitments?.[0].citations.some(c=>c.url.endsWith("UK%2F1")));
  const caseStudy=trackRecord.commitments?.find(item=>item.value.amount===95_000);
  assert.match(caseStudy?.citations[0].url??"",/^https:\/\/www\.ukri\.org\/who-we-are\//);
  assert.match(trackRecord.outcomes?.[0].value??"",/Space Forge/);
- assert.equal(trackRecord.coverage.records,2);
  assert.deepEqual(trackRecord.coverage.window,{from:"2015-05-01",to:"2015-05-01"});
  assert.equal(trackRecord.capitalDeployed,null);
 });
