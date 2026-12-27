@@ -125,7 +125,10 @@ async function open():Promise<Database>{
  if(path!==":memory:")mkdirSync(dirname(path),{recursive:true});
  const db=new DatabaseSync(path);
  db.function("catalog_match",(q,value)=>Number(catalogMatch(String(q),String(value))));
- db.exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=4000;");
+ db.exec("PRAGMA busy_timeout=4000");
+ // SQLite never waits when it switches a file to WAL. Another process using a new file at that moment is fine: the file
+ // works in its old mode too, everything below waits its turn, and a later start makes the switch.
+ try{db.exec("PRAGMA journal_mode=WAL");}catch(error){if((error as {errcode?:number}).errcode!==5)throw error;}
  db.exec(schema.join(";"));
  return {
   remote:false,
