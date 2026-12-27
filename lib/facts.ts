@@ -1,4 +1,6 @@
+import { decodeHTML } from "entities";
 import { z } from "zod";
+import { publicCrawler } from "./public-crawler";
 import type { Reader } from "./transport";
 import type { Opportunity } from "./domain";
 
@@ -36,9 +38,20 @@ export function nsfFacts(input:unknown,fetchedAt:string):Fact[]{
  const {response} = z.object({response:z.object({award:z.array(z.object({id:s.regex(/^\d+$/),title:s, fundsObligatedAmt:z.unknown(),date:z.unknown()})).optional()})}).parse(input);
  return (response.award??[]).map(r=>{const seed=/\b(?:SBIR|STTR)\b/.test(r.title);return {id:`nsf-${r.id}`,entityId:seed?"nsf-sbir":"nsf-research",entity:seed?"NSF SBIR / STTR":"NSF research awards",entityType:"Program",title:r.title,kind:"Award",source:"NSF Awards",url:`https://www.nsf.gov/awardsearch/showAward?AWD_ID=${r.id}`,amount:money(r.fundsObligatedAmt),currency:"USD",observed:at(r.date),fetchedAt,rights:rights["NSF Awards"]};});
 }
-export function cordisFacts(input:unknown,fetchedAt:string):Fact[]{
- const {hits}=z.object({hits:z.object({hit:z.array(z.object({project:z.object({id:s.regex(/^\d+$/),title:s,ecMaxContribution:z.unknown(),startDate:z.unknown()})})).optional()}).optional()}).parse(input);
- return (hits?.hit??[]).map(({project:r})=>({id:`cordis-${r.id}`,entityId:"eu-research",entity:"EU research & innovation funding",entityType:"Program",title:r.title,kind:"Committed project contribution",source:"CORDIS",url:`https://cordis.europa.eu/project/id/${r.id}`,amount:money(r.ecMaxContribution),currency:"EUR",observed:at(r.startDate),fetchedAt,rights:rights.CORDIS}));
+const cordis="https://cordis.europa.eu";
+export const horizon=cordis+"/programme/id/HORIZON";
+export const cordisUrl=(id:string)=>cordis+"/project/id/"+id;
+export function cordisProject(body:string){
+ const start=/>Start date<\/span>\s*(\d{1,2} [A-Za-z]+ \d{4})\s*</.exec(body)?.[1];
+ const published=/class="c-project-info__eu">[\s\S]*?<\/div>\s*<\/div>\s*€\s*([\d \u00a0\u202f]+,\d{2})\s*<\/div>/.exec(body)?.[1];
+ return {id:/class="c-project-info__id">\s*Grant agreement ID:\s*(\d+)\s*</.exec(body)?.[1],
+  title:decodeHTML(/class="c-header-project__title">([^<]+)</.exec(body)?.[1]??"").replace(/\s+/g," ").trim(),
+  observed:at(start&&start+" UTC"),amount:money(published?.replace(/\s/g,"").replace(",","."))};
+}
+export function cordisFact(body:string,id:string,fetchedAt:string):Fact{
+ const r=cordisProject(body);
+ if(r.id!==id||!r.title)throw new Error("CORDIS page does not match the requested project");
+ return {id:`cordis-${id}`,entityId:"eu-research",entity:"EU research & innovation funding",entityType:"Program",title:r.title,kind:"Committed project contribution",source:"CORDIS",url:cordisUrl(id),amount:r.amount,currency:"EUR",observed:r.observed,fetchedAt,rights:rights.CORDIS};
 }
 const fundSchema=z.object({id:s,valuePounds:z.object({currencyCode:z.literal("GBP"),amount:z.unknown()}).nullish(),start:z.unknown()});
 export function ukriFact(input:unknown,project:{id:string;title:string},fetchedAt:string):Fact{
@@ -82,8 +95,16 @@ export function corporateProgramRows(fetchedAt:string):Opportunity[]{
 export async function searchNsf(read:Reader,t:string,keyword="SBIR"){
  return nsfFacts(await read("https://api.nsf.gov/services/v1/awards.json?"+new URLSearchParams({keyword,rpp:keyword==="SBIR"?"12":"20"})),t);
 }
-export async function searchCordis(read:Reader,t:string,keyword="European Innovation Council"){
- return cordisFacts(await read("https://cordis.europa.eu/search/en?"+new URLSearchParams({q:`contenttype='project' AND '${keyword}'`,p:"1",num:"10",format:"json"})),t);
+// robots.txt disallows CORDIS search and bulk data, so read featured projects on the allowed programme page, EIC ones first.
+export async function searchCordis(read:Reader,t:string){
+ const sample=6,html={headers:{accept:"text/html"}};
+ const visit=publicCrawler(read,{origin:cordis,contact:process.env.RADAR_SOURCE_CONTACT,requestBudget:sample+2});
+ const cards=[...String(await visit(horizon,html)).matchAll(/href="\/project\/id\/(\d+)"\s+class="c-card-search__title"([\s\S]*?)(?=href="\/project\/id\/|$)/g)];
+ const eic=(card:string)=>Number(card.includes('"/programme/id/HORIZON.3.1"'));
+ const ids=[...new Set(cards.sort((a,b)=>eic(b[2])-eic(a[2])).map(card=>card[1]))].slice(0,sample);
+ const results=await Promise.allSettled(ids.map(async id=>cordisFact(String(await visit(cordisUrl(id),html)),id,t)));
+ if(results.every(r=>r.status==="rejected"))throw new Error("No CORDIS project pages succeeded");
+ return results.flatMap(r=>r.status==="fulfilled"?[r.value]:[]);
 }
 export async function searchUkri(read:Reader,t:string,keyword="innovation"){
   const projects=z.object({project:z.array(z.object({id:s,title:s,links:z.object({link:z.array(z.object({rel:s,href:s}))})})).optional()})
