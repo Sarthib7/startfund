@@ -1,12 +1,11 @@
 import {z} from "zod";
 import {db,type Statement} from "./database";
 import {evidenceObservationWrite,evidenceSourceWrite} from "./evidence-ingest";
-import {rights} from "./facts";
+import {cordisProject,cordisUrl,horizon,rights} from "./facts";
 import type {Reader} from "./transport";
 
-const cordis="https://cordis.europa.eu", ukri="https://gtr.ukri.org";
+const ukri="https://gtr.ukri.org";
 const innovateUk="12E03F45-B517-4D83-A182-3D142D1A471A";
-const horizon=cordis+"/programme/id/HORIZON";
 const eicProjects=["101217884","101248098","101247935"];
 const ukriApi=ukri+"/gtr/api";
 const sampleSize=3;
@@ -26,10 +25,6 @@ export type OutcomeSource=keyof typeof outcomeSources;
 type ProgramAward={id:string;funderId:string;url:string;observed:string|null;amount:number|null};
 
 const validTimestamp=(at:number)=>Number.isFinite(at)&&at>0&&at<8.64e15;
-const date=(value:string|undefined)=>{
- const at=Date.parse(value??"");
- return validTimestamp(at)?new Date(at).toISOString().slice(0,10):null;
-};
 const ukCalendar=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"});
 function ukriDate(at:number|null|undefined){
  if(at==null||!validTimestamp(at))return null;
@@ -37,19 +32,14 @@ function ukriDate(at:number|null|undefined){
  return `${parts.year}-${parts.month}-${parts.day}`;
 }
 const positive=(n:number|null|undefined)=>typeof n==="number"&&Number.isFinite(n)&&n>0?n:null;
-const projectUrl=(id:string)=>cordis+"/project/id/"+id;
-const accord=/class="c-project-info__id">\s*Grant agreement ID:\s*(\d+)\s*</;
 const eicScheme=/name=['"]DCSext\.w_pro_funding['"]\s+content=['"]HORIZON-EIC-ACC\s+-/;
 const horizonBreadcrumb=/"item"\s*:\s*"https:\/\/cordis\.europa\.eu\/programme\/id\/HORIZON"/;
-const euContribution=/class="c-project-info__eu">[\s\S]*?<\/div>\s*<\/div>\s*€\s*([\d \u00a0\u202f]+,\d{2})\s*<\/div>/;
-const startDate=/>Start date<\/span>\s*(\d{1,2} [A-Za-z]+ \d{4})\s*</;
 
 function cordisAward(body:string,id:string,funderId:"eic-accelerator"|"horizon-europe"):ProgramAward{
- if(accord.exec(body)?.[1]!==id||!horizonBreadcrumb.test(body)||(funderId==="eic-accelerator"&&!eicScheme.test(body)))
+ const {id:grant,observed,amount}=cordisProject(body);
+ if(grant!==id||!horizonBreadcrumb.test(body)||(funderId==="eic-accelerator"&&!eicScheme.test(body)))
   throw new Error("CORDIS project does not match the requested award and programme");
- const published=euContribution.exec(body)?.[1];
- return {id,funderId,url:projectUrl(id),observed:date(startDate.exec(body)?.[1]),
-  amount:published?positive(Number(published.replace(/\s/g,"").replace(",","."))):null};
+ return {id,funderId,url:cordisUrl(id),observed,amount};
 }
 
 async function cordisAwards(read:Reader){
@@ -58,7 +48,7 @@ async function cordisAwards(read:Reader){
  if(recent.length<sampleSize)throw new Error("CORDIS programme sample is incomplete");
  const awards:ProgramAward[]=[];
  for(const [ids,funderId] of [[eicProjects,"eic-accelerator"],[recent,"horizon-europe"]] as const)
-  for(const id of ids)awards.push(cordisAward(String(await read(projectUrl(id),html)),id,funderId));
+  for(const id of ids)awards.push(cordisAward(String(await read(cordisUrl(id),html)),id,funderId));
  return awards;
 }
 
