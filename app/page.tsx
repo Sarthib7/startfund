@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { FounderJourney, ThemeToggle } from "./founder-journey";
+import { FounderJourney } from "./founder-journey";
+import { ThemeToggle } from "./theme";
 import Link from "next/link";
 import { BrandMark } from "./brand-mark";
 import { FundingLogo } from "./funding-logo";

@@ -178,7 +178,6 @@ footer{padding:28px 0;font-size:9px}
 .panel{padding:16px}
 .topline{display:none}}
 :root{color-scheme:light;--ink:#10231b;--muted:#607066;--line:#ddd8c9;--surface:#fffdf7;--surface-soft:#f0ecdf;--accent:#0B2B22;--accent-strong:#071D17;--accent-soft:#e7e2d2;--brass:#C4A15D;--brand-mark-ink:#0B2B22;--brand-mark-brass:#C4A15D;--motion:cubic-bezier(.22,1,.36,1)}
-[data-theme="dark"],.theme-dark{--brand-mark-ink:#E9E1CC;--brand-mark-brass:#D7B66F}
 body{background:#f4efe4;color:var(--ink);text-rendering:optimizeLegibility}
 .shell{padding-bottom:24px}
 .shell>header{position:sticky;top:12px;z-index:20;height:auto;min-height:64px;margin-top:12px;padding:8px 16px;border:1px solid rgb(219 229 220 / .9);border-radius:12px;background:rgb(255 255 255 / .88);backdrop-filter:blur(18px);box-shadow:0 12px 30px rgb(31 61 45 / .08)}
@@ -290,6 +289,10 @@ footer{color:#6c7c71}
 .app-nav-note{display:none}}
 /* Sign-in, app authorization and not-found: one centered column in the landing palette. */
 :root:has(.auth-shell){color-scheme:light dark}
+:root[data-theme-switch] *{transition:none!important}
+/* A chosen theme wins over the system on every page that has both. The operator pages are light only. */
+:root[data-theme="light"]:has(.ws,.auth-shell,.landing-shell){color-scheme:light}
+:root[data-theme="dark"]:has(.ws,.auth-shell,.landing-shell){color-scheme:dark}
 body:has(.auth-shell){background:light-dark(#faf9f1,#0e1d19)}
 .auth-shell{--auth-surface:light-dark(#fffef9,#182823);--auth-soft:light-dark(#eff2e8,#20332c);--auth-ink:light-dark(#172820,#f7f5e9);--auth-muted:light-dark(#526158,#bdccc2);--auth-line:light-dark(#d9ddd2,#30443b);--auth-edge:light-dark(#83907f,#71877b);--auth-accent:light-dark(#146044,#9adeb6);--auth-accent-ink:light-dark(#fff,#0e2c1f);--auth-error:light-dark(#a1301f,#ffb4a4);--brand-mark-ink:var(--auth-accent);min-height:100dvh;color:var(--auth-ink);font:16px/1.55 var(--font-geist),system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 .auth-shell p{margin:0}
