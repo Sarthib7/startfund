@@ -115,20 +115,20 @@ function insertRows<C extends string>(table:string,columns:readonly C[],rows:Rec
 const pageSize=1000;
 // Reads stored evidence only. Each funder is replaced in one transaction, so a run that stops early leaves whole funders, old or new.
 export async function rebuildFunderMoney({budgetMs=30_000,now=Date.now}:{budgetMs?:number;now?:()=>number}={}){
- const store=await db(),started=now(),sources=JSON.stringify(Object.keys(mappers));
+ const store=await db(),started=now();
  const checkBudget=()=>{if(now()-started>budgetMs)throw new Error("Funder money rebuild ran out of time; remaining funders keep their previous totals");};
  const latest=new Map<string,MoneyObservation>();
- for(let after=0,full=true;full;){
+ for(const source of Object.keys(mappers))for(let after="",full=true;full;){
   checkBudget();
+  // Pages follow the (source,record_id) index, so each one reads only its own records.
   const page=await store.all(`SELECT o.seq,o.source,o.record_id,o.url,o.fetched_at,s.authoritative,json_remove(o.data,'$.description') AS data
    FROM evidence_observations o JOIN evidence_sources s ON s.name=o.source
-   WHERE o.seq>? AND o.source IN (SELECT value FROM json_each(?)) AND NOT EXISTS (
-    SELECT 1 FROM evidence_observations p WHERE p.source=o.source AND p.record_id=o.record_id AND p.seq>o.seq)
-   ORDER BY o.seq LIMIT ${pageSize}`,after,sources);
-  // Keyed, because a crawl can add a newer observation of a record between two pages.
+   WHERE o.source=? AND o.record_id>? AND o.seq=(
+    SELECT max(p.seq) FROM evidence_observations p WHERE p.source=o.source AND p.record_id=o.record_id)
+   ORDER BY o.record_id LIMIT ${pageSize}`,source,after);
   for(const row of page)latest.set(JSON.stringify([row.source,row.record_id]),{seq:Number(row.seq),source:String(row.source),record_id:String(row.record_id),
    url:String(row.url),fetched_at:String(row.fetched_at),official:Number(row.authoritative)===1,data:JSON.parse(String(row.data))});
-  after=Number(page.at(-1)?.seq);
+  after=String(page.at(-1)?.record_id);
   full=page.length===pageSize;
  }
  const mapped=[...latest.values()].flatMap(observation=>moneyRow(observation)??[]);

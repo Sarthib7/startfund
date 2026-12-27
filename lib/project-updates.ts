@@ -1,4 +1,4 @@
-import { db } from "./database";
+import { db,eventListing } from "./database";
 import { listingStatus,rank,shortlist,type Match,type Opportunity,type Profile } from "./domain";
 import { formatDate } from "./match-copy";
 import type { PipelineRunView } from "./pipeline-runs";
@@ -57,14 +57,14 @@ export function projectUpdates({journal,opportunities,profile,matches,plan,now}:
 
 export async function savedProjectUpdates(profile:Profile,matches:Match[],plan:Plan,now:string){
  const store=await db();
- const rows=await store.all(`SELECT e.seq,e.kind,e.opportunityId,e.at,e.deadline,e.dated FROM (
-   SELECT seq,source,json_extract(value,'$.kind') AS kind,json_extract(value,'$.opportunityId') AS opportunityId,
-    coalesce(json_extract(value,'$.fetchedAt'),observed) AS at,
-    coalesce(json_extract(value,'$.deliveryDeadline'),json_extract(value,'$.deadline')) AS deadline,
-    coalesce(json_type(value,'$.deliveryDeadline'),json_type(value,'$.deadline')) IS NOT NULL AS dated
-   FROM (SELECT seq,source,observed,CASE WHEN json_valid(data) THEN data END AS value FROM signal_events)
-  ) e JOIN opportunities o ON o.id=e.opportunityId AND o.source=e.source
-  WHERE e.kind IN ('Newly observed','Deadline changed') AND json_extract(o.data,'$.kind') IN (SELECT value FROM json_each(?))
+ // From the few hundred current listings to their events, so the cost doesn't grow with the journal; an event found by its listing holds valid JSON.
+ // The + removes the column's type, which would keep SQLite from using the index.
+ const rows=await store.all(`SELECT e.seq,json_extract(e.data,'$.kind') AS kind,o.id AS opportunityId,
+   coalesce(json_extract(e.data,'$.fetchedAt'),e.observed) AS at,
+   coalesce(json_extract(e.data,'$.deliveryDeadline'),json_extract(e.data,'$.deadline')) AS deadline,
+   coalesce(json_type(e.data,'$.deliveryDeadline'),json_type(e.data,'$.deadline')) IS NOT NULL AS dated
+  FROM opportunities o CROSS JOIN signal_events e INDEXED BY signal_events_listing ON ${eventListing.replaceAll("data","e.data")}=+o.id AND e.source=o.source
+  WHERE json_extract(o.data,'$.kind') IN (SELECT value FROM json_each(?)) AND json_extract(e.data,'$.kind') IN ('Newly observed','Deadline changed')
   ORDER BY e.seq DESC LIMIT ?`,JSON.stringify(profile.needs),journalRows);
  const journal=rows.map(row=>({seq:Number(row.seq),opportunityId:String(row.opportunityId),kind:row.kind as JournalRow["kind"],at:String(row.at),
   ...(Number(row.dated)?{deadline:typeof row.deadline==="string"?row.deadline:null}:{})}));
