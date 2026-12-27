@@ -247,6 +247,28 @@ test("proxy lets /mcp, the subdomain /v1, and both skill paths through and still
  assert.equal(login.searchParams.get("next"), "/app");
 });
 
+test("proxy bypasses the whole /mcp subtree without a nonce and still gates /pricing", async () => {
+ for (const path of ["/mcp/", "/mcp/x", "/mcp/server-card"]) {
+  const response = await proxy(new NextRequest(`${discovery.origin}${path}`));
+  assert.equal(response.status, 200, path);
+  assert.equal(response.headers.get("x-middleware-next"), "1", `${path} must reach Next`);
+  assert.equal(response.headers.get("location"), null, `${path} must not redirect`);
+  assert.equal(response.headers.get("content-security-policy"), null, `${path} must not receive a nonce CSP`);
+  assert.equal(response.headers.get("x-middleware-request-x-nonce"), null, `${path} must not receive a nonce`);
+ }
+ const mcp = await proxy(new NextRequest(`${discovery.origin}/mcp`));
+ assert.equal(mcp.status, 200);
+ assert.equal(mcp.headers.get("x-middleware-next"), "1", "/mcp must reach its route");
+ assert.equal(mcp.headers.get("location"), null, "/mcp must not redirect");
+ assert.equal(mcp.headers.get("content-security-policy"), null, "/mcp must not receive a nonce CSP");
+ assert.equal(mcp.headers.get("x-middleware-request-x-nonce"), null, "/mcp must not receive a nonce");
+ const pricing = await proxy(new NextRequest(`${discovery.origin}/pricing`));
+ assert.equal(pricing.status, 307);
+ const login = new URL(pricing.headers.get("location")!);
+ assert.equal(login.pathname, "/login");
+ assert.equal(login.searchParams.get("next"), "/pricing");
+});
+
 test("proxy challenges unauthenticated v1 API callers with Bearer", async () => {
  const v1 = await proxy(new NextRequest(`${discovery.origin}/api/v1/search`));
  assert.equal(v1.status, 401);
