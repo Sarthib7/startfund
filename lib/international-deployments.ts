@@ -1,13 +1,9 @@
-import {z} from "zod";
 import {db,type Statement} from "./database";
 import {evidenceObservationWrite,evidenceSourceWrite} from "./evidence-ingest";
 import {cordisProject,cordisUrl,horizon,rights} from "./facts";
 import type {Reader} from "./transport";
 
-const ukri="https://gtr.ukri.org";
-const innovateUk="12E03F45-B517-4D83-A182-3D142D1A471A";
 const eicProjects=["101217884","101248098","101247935"];
-const ukriApi=ukri+"/gtr/api";
 const sampleSize=3;
 const html={headers:{accept:"text/html"}};
 export const outcomeSources={
@@ -15,23 +11,16 @@ export const outcomeSources={
   name:"CORDIS program awards",url:horizon,market:"EU",authoritative:true,rights:rights.CORDIS,budget:8,currency:"EUR",version:"program-awards-v1",
   identifiers:{"eic-accelerator":["funding_scheme","HORIZON-EIC-ACC"],"horizon-europe":["framework_programme","HORIZON"]},
  },
+ // Not crawled, only describes stored awards: UKRI retired this API (HTTP 410, checked 2026-12-27)
+ // and robots.txt disallows /api, the path of its replacement.
  "UKRI GtR program awards":{
-  name:"UKRI GtR program awards",url:ukriApi+"/organisations/"+innovateUk+"/projects?s=10",market:"UK",authoritative:true,
-  rights:rights["UKRI GtR"],budget:5,currency:"GBP",version:"program-awards-v2",
-  identifiers:{"innovate-uk-competitions":["funder_organisation_id",innovateUk]},
+  currency:"GBP",
  },
 } as const;
-export type OutcomeSource=keyof typeof outcomeSources;
+export const crawledOutcomes=["CORDIS program awards"] as const;
+export type OutcomeSource=typeof crawledOutcomes[number];
 type ProgramAward={id:string;funderId:string;url:string;observed:string|null;amount:number|null};
 
-const validTimestamp=(at:number)=>Number.isFinite(at)&&at>0&&at<8.64e15;
-const ukCalendar=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/London",year:"numeric",month:"2-digit",day:"2-digit"});
-function ukriDate(at:number|null|undefined){
- if(at==null||!validTimestamp(at))return null;
- const parts=Object.fromEntries(ukCalendar.formatToParts(at).map(({type,value})=>[type,value]));
- return `${parts.year}-${parts.month}-${parts.day}`;
-}
-const positive=(n:number|null|undefined)=>typeof n==="number"&&Number.isFinite(n)&&n>0?n:null;
 const eicScheme=/name=['"]DCSext\.w_pro_funding['"]\s+content=['"]HORIZON-EIC-ACC\s+-/;
 const horizonBreadcrumb=/"item"\s*:\s*"https:\/\/cordis\.europa\.eu\/programme\/id\/HORIZON"/;
 
@@ -52,45 +41,12 @@ async function cordisAwards(read:Reader){
  return awards;
 }
 
-const uuidPattern="[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
-const uuid=new RegExp("^"+uuidPattern+"$","i");
-const links=z.object({link:z.array(z.object({rel:z.string(),href:z.string()}))});
-const projects=z.object({project:z.array(z.object({
- leadFunder:z.string().nullish(),links,identifiers:z.object({identifier:z.array(z.object({type:z.string(),value:z.string()}))}),
-}))});
-const fund=z.object({id:z.string().regex(uuid),links,start:z.number().nullish(),
- valuePounds:z.object({currencyCode:z.literal("GBP"),amount:z.number().nullish()}).nullish()});
-function gtrId(url:string,type:"organisations"|"funds"){
- return new RegExp("^https?://gtr\\.ukri\\.org/gtr/api/"+type+"/("+uuidPattern+")$","i").exec(url)?.[1].toUpperCase();
-}
-
-async function ukriAwards(read:Reader){
- const {project}=projects.parse(await read(outcomeSources["UKRI GtR program awards"].url));
- const selected=new Map<string,string>();
- for(const row of project){
-  if(row.leadFunder!=="Innovate UK")continue;
-  const ref=row.identifiers.identifier.find(item=>item.type==="RCUK")?.value;
-  const id=gtrId(row.links.link.find(item=>item.rel==="FUND")?.href??"","funds");
-  if(ref&&id&&!selected.has(id))selected.set(id,ref);
-  if(selected.size===sampleSize)break;
- }
- const awards:ProgramAward[]=[];
- for(const [id,ref] of selected){
-  const award=fund.parse(await read(ukriApi+"/funds/"+id));
-  if(award.id.toUpperCase()!==id||award.links.link.filter(item=>item.rel==="FUNDER").length!==1||
-   !award.links.link.some(item=>item.rel==="FUNDER"&&gtrId(item.href,"organisations")===innovateUk))continue;
-  awards.push({id,funderId:"innovate-uk-competitions",url:ukri+"/projects?ref="+encodeURIComponent(ref),
-   observed:ukriDate(award.start),amount:positive(award.valuePounds?.amount)});
- }
- return awards;
-}
-
 export async function refreshInternationalDeployments(name:OutcomeSource,read:Reader,at:string,run:string){
  const source=outcomeSources[name];
  const {version}=source;
- const awards=await (name==="CORDIS program awards"?cordisAwards(read):ukriAwards(read));
+ const awards=await cordisAwards(read);
  if(!awards.length)throw new Error("No joined programme awards returned");
- const writes:Statement[]=[evidenceSourceWrite(name,[source.market==="UK"?"GB":source.market],true,version,source.rights)];
+ const writes:Statement[]=[evidenceSourceWrite(name,[source.market],true,version,source.rights)];
  const groups=new Map<string,{id:string;year:number;rows:ProgramAward[]}>();
  for(const award of awards){
   writes.push(evidenceObservationWrite({source:name,id:award.funderId+":"+award.id,url:award.url,observed:award.observed,

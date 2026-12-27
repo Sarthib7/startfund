@@ -1,5 +1,5 @@
 import {configureOperatorDatabase} from "../lib/database-target.mjs";
-import {outcomeSources,type OutcomeSource} from "../lib/international-deployments";
+import {crawledOutcomes} from "../lib/international-deployments";
 import {crawlFundingOutcomes} from "../lib/scheduled-crawlers";
 
 async function run(){
@@ -8,7 +8,7 @@ async function run(){
  configureOperatorDatabase(flags);
  if(!process.env.TURSO_AUTH_TOKEN||!["libsql:","https:"].includes(URL.parse(process.env.TURSO_DATABASE_URL??"")?.protocol??""))
   throw new Error("--production requires TURSO_DATABASE_URL and TURSO_AUTH_TOKEN.");
- for(const source of Object.keys(outcomeSources) as OutcomeSource[]){
+ for(const source of crawledOutcomes){
   const status=await crawlFundingOutcomes(source);
   console.log(JSON.stringify({source,status}));
   if(status!=="ok"){

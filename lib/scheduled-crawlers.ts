@@ -2,7 +2,7 @@ import {createHash,randomUUID} from "node:crypto";
 import {db,type Statement} from "./database";
 import {discoveryCandidate,discoveryLinks,discoverySources,type DiscoverySource} from "./discovery-sources";
 import {evidenceObservationWrite,evidenceSourceWrite} from "./evidence-ingest";
-import {outcomeSources,refreshInternationalDeployments,type OutcomeSource} from "./international-deployments";
+import {crawledOutcomes,outcomeSources,refreshInternationalDeployments,type OutcomeSource} from "./international-deployments";
 import {CrawlDenied,publicCrawler,retryAt} from "./public-crawler";
 import {researchRights,researchSources,type ResearchSource} from "./research-sources";
 import {factSources,type FactSource} from "./facts";
@@ -125,7 +125,6 @@ export function crawlFundingOutcomes(name:OutcomeSource,runtime?:Runtime){
 // scheduling spreads work instead of duplicating it.
 export async function runScheduledCrawlers(){
  const research=Object.keys(researchSources) as ResearchSource[];
- const outcomes=Object.keys(outcomeSources) as OutcomeSource[];
  const catalog=Object.keys(scanSources) as ScanSource[];
  const facts=Object.keys(factSources) as FactSource[];
  const settled=async<T extends string>(names:readonly T[],work:(name:T)=>Promise<string|null>)=>report(names,await Promise.allSettled(names.map(work)));
@@ -133,14 +132,13 @@ export async function runScheduledCrawlers(){
   settled(catalog,async name=>(await sourceRows(name)).warning?"warning":"ok"),
   settled(facts,async name=>await refreshFacts(name)?"warning":"ok"),
   settled(research,name=>crawlKnownSource(name)),
-  settled(outcomes,name=>crawlFundingOutcomes(name)),
+  settled(crawledOutcomes,name=>crawlFundingOutcomes(name)),
  ]);
  return {catalog:catalogResults,facts:factResults,sources,outcomes:outcomeResults};
 }
 
 export async function runFundingOutcomes(){
- const names=Object.keys(outcomeSources) as OutcomeSource[];
- return report(names,await Promise.allSettled(names.map(name=>crawlFundingOutcomes(name))));
+ return report(crawledOutcomes,await Promise.allSettled(crawledOutcomes.map(name=>crawlFundingOutcomes(name))));
 }
 export async function runFundingDiscovery(){
  const results=await Promise.allSettled(discoverySources.map(source=>crawlDiscoverySource(source)));
