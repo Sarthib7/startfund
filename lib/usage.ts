@@ -146,6 +146,11 @@ export async function meterUsage(identity:Identity,action:Action,endpoint:string
  return deniedUsage(store,identity,action,endpoint,now,recipient);
 }
 
+export async function usageToday(actor:string,now=Date.now()):Promise<Partial<Record<Action,number>>>{
+ const rows=await (await db()).all("SELECT action,sum(runs) AS runs FROM usage_daily WHERE day=? AND actor=? GROUP BY action",firstOfDay(now),actor);
+ return Object.fromEntries(rows.map(row=>[String(row.action),Number(row.runs)]));
+}
+
 async function deniedUsage(store:Awaited<ReturnType<typeof db>>,identity:Identity,action:Action,endpoint:string,now:number,recipient?:string):Promise<Decision>{
  const {ip,plan}=identity;
  const actor=action==="catalog"&&identity.cookie?"network:"+ip:identity.actor;

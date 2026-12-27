@@ -41,6 +41,14 @@ export function setTheme(theme:Theme|null){
  apply(theme);
 }
 
+const choices=[[null,"Same as my device"],["light","Light"],["dark","Dark"]] as const;
+export function ThemeChoice(){
+ // The server can't know the choice, so nothing is marked until the page is ready.
+ const current=useSyncExternalStore<Theme|null|undefined>(subscribe,chosen,()=>undefined);
+ return <div className="ws-switch ws-theme" role="group" aria-label="Color theme">{choices.map(([theme,label])=>
+  <button type="button" key={label} aria-pressed={current===theme} onClick={()=>setTheme(theme)}>{label}</button>)}</div>;
+}
+
 export function ThemeToggle(){
  const theme=useSyncExternalStore<Theme|null>(subscribe,()=>chosen()??(systemDark().matches?"dark":"light"),()=>null);
  const dark=theme==="dark",label=dark?"Switch to light mode":"Switch to dark mode";

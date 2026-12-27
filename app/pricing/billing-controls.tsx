@@ -7,7 +7,7 @@ import {registerSubscribeTool,webmcpAvailable,type SubscribeState} from "./webmc
 import {shouldRetryBillingStatus} from "./billing-refresh";
 import {PlanCards,type PlanCard} from "./plan-cards";
 
-type BillingStatus={enabled:boolean;signedIn:boolean;plan:Plan;pro:boolean;issued:boolean;customer:boolean;premiumEnabled:boolean;legacyRestore:boolean};
+type BillingStatus={enabled:boolean;signedIn:boolean;plan:Plan;pro:boolean;customer:boolean;premiumEnabled:boolean;legacyRestore:boolean};
 const statusError="Could not check billing status. Try refreshing this page.";
 
 export function BillingControls({success=false,cards,current}:{success?:boolean;cards?:readonly PlanCard[];current?:Plan}){
@@ -15,7 +15,6 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
  const [error,setError]=useState("");
  const [busy,setBusy]=useState(false);
  const [restore,setRestore]=useState(false);
- const [key,setKey]=useState("");
  const [waiting,setWaiting]=useState(success);
  const [attempt,setAttempt]=useState(0);
  const [confirm,setConfirm]=useState<{plan:PaidPlan;resolve:(ok:boolean)=>void}|null>(null);
@@ -106,7 +105,7 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
   };
  },[]);
 
- async function act(action:"checkout"|"portal"|"restore"|"claim",input:object={},navigate=true){
+ async function act(action:"checkout"|"portal"|"restore",input:object={},navigate=true){
   setBusy(true);setError("");
   try{
    const response=await fetch(`/api/billing/${action}`,{
@@ -115,13 +114,11 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
    const data=await response.json();
    if(!response.ok)throw new Error(data.error??"Billing is temporarily unavailable.");
    if(navigate&&data.url)window.location.assign(data.url);
-   if(action==="claim"){setKey(data.key);setStatus(previous=>previous&&({...previous,issued:true}));}
    if(action==="restore"){setRestore(false);setAttempt(previous=>previous+1);}
    return data;
   }catch(e){
    const message=e instanceof Error?e.message:"Billing is temporarily unavailable.";
    setError(message);
-   if(action==="claim")setAttempt(previous=>previous+1);
    return {error:message};
   }
   finally{setBusy(false);}
@@ -139,7 +136,7 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
   return <button type="button" className={plan==="Pro"?"primary":"secondary"} disabled={busy||!status?.signedIn} onClick={()=>void act("checkout",{plan})}>Upgrade to {plan} ↗</button>;
  }
  // Under the cards this panel is only for people who have something to manage.
- const manages=!cards||Boolean(key||(status?.enabled&&(!status.signedIn||status.pro||status.customer||status.legacyRestore)));
+ const manages=!cards||Boolean(status?.enabled&&(!status.signedIn||status.pro||status.customer||status.legacyRestore));
 
  return <>
   {cards&&<PlanCards cards={cards} current={active} action={planAction}/>}
@@ -150,17 +147,11 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
    {!status.signedIn?<Link href="/login?next=/pricing" className="primary nav-link">Sign in to manage billing ↗</Link>:null}
    {status.pro&&!cards?<p className="badge" role="status">{status.plan} is active</p>:
     success&&status.signedIn?<p className="muted" role="status">{waiting?"Waiting for Stripe to confirm your subscription…":"Your subscription hasn’t been confirmed yet."}</p>:null}
-   {key&&<label>Save this API key now. It won’t be shown again.
-    <input type="text" value={key} readOnly onFocus={event=>event.currentTarget.select()}/>
-   </label>}
-   {status.pro&&status.issued&&!key&&<p className="muted">Replacing your API key invalidates the old key.</p>}
    <div className="action-strip">
     {success&&status.signedIn&&!status.pro&&!waiting&&<button className="secondary" onClick={()=>{setWaiting(true);setAttempt(previous=>previous+1);}}>Check again</button>}
-    {status.pro&&!status.issued&&<button className="primary" disabled={busy} onClick={()=>void act("claim")}>Show my API key</button>}
-    {status.pro&&status.issued&&!key&&<button className="secondary" disabled={busy} onClick={()=>void act("claim",{rotate:true})}>Replace API key</button>}
     {status.customer&&<button className="secondary" disabled={busy} onClick={()=>void act("portal")}>Manage billing ↗</button>}
     {status.signedIn&&status.legacyRestore&&<button className="secondary" aria-expanded={restore} onClick={()=>setRestore(!restore)}>Restore a test subscription</button>}
-    {success&&status.pro&&<Link className="secondary nav-link pricing-link" href="/app">Open funding radar ↗</Link>}
+    {success&&status.pro&&<><Link className="primary" href="/app">See your matches</Link><Link className="secondary" href="/app/profile">Open your profile</Link></>}
    </div>
    {restore&&<form onSubmit={restorePro}>
     <label>Legacy Pro key<input name="proKey" type="password" required maxLength={50} autoComplete="off"/></label>

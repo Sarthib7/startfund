@@ -24,7 +24,7 @@ export default async function Alerts(){
    <AlertsPanel preview={preview}/>
    <section className="panel"><h2>Use your own agent</h2>
     <p>Connect an AI assistant you already use, and it can look up funding for you and help you prepare an application. You always send the application yourself.</p>
-    <Link className="secondary" href="/">How to connect it</Link></section>
+    <Link className="secondary" href="/app/profile#agent">How to connect it</Link></section>
   </div>
  </>;
 }
