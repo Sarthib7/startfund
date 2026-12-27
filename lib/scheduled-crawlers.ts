@@ -11,6 +11,8 @@ import {sources as scanSources,type Source as ScanSource} from "./sources";
 import {refreshFacts,sourceRows} from "./store";
 import {syncFunders} from "./funders";
 import {importAwardBatch} from "./funding-deployments";
+import {runFundFilings} from "./fund-filings";
+import {runPublishedFigures} from "./funder-facts";
 import {rebuildFunderMoney} from "./funder-money";
 import {runFundingBriefs} from "./briefs";
 import {collectSources,noteSource,safeReason,sourceEntries,sourceRuns,trackSource} from "./run-details";
@@ -162,8 +164,8 @@ export async function runFundingDiscovery(){
 // outcome and investor-portfolio crawlers. Mirrors the former Eve funder-scan schedule.
 export async function runFunderScan(){
  const funders=await trackSource("Funder directory",()=>syncFunders(),result=>result.warnings.length?"warning":"ok");
- const [known,outcomes,portfolios]=await Promise.all([runKnownFundingCrawlers(),runFundingOutcomes(),runInvestorPortfolios(crawl)]);
- return {funders,registry:{"SEC IAPD":funders.warnings.length?"warning":"ok"},known,outcomes,portfolios};
+ const [known,outcomes,portfolios,figures,funds]=await Promise.all([runKnownFundingCrawlers(),runFundingOutcomes(),runInvestorPortfolios(crawl),runPublishedFigures(),runFundFilings(crawl)]);
+ return {funders,registry:{"SEC IAPD":funders.warnings.length?"warning":"ok"},known,outcomes,portfolios,figures,funds};
 }
 // Run the discovery feeds into the suggestion queue.
 export async function runDiscoveryScan(){

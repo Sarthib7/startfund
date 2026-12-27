@@ -3,6 +3,10 @@
 .ws .funder-head{align-items:flex-start;margin-top:8px}
 .ws .funder-head>div{flex:1;min-width:0;overflow-wrap:anywhere}
 .ws .funder-head .warning{margin-top:8px}
+.ws .funder-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:24px 40px}
+.ws .funder-facts>div{display:grid;gap:4px;align-content:start;min-width:0}
+.ws .funder-facts .meta a{display:inline-block;padding-block:4px}
+.ws .funder-facts+div{margin-top:24px}
 .ws .funder-money>div{display:grid;gap:4px}
 .ws .funder-money>div+div{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
 .ws .funder-money .meta a{display:inline-block;padding-block:4px}

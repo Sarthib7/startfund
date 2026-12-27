@@ -5,7 +5,8 @@ import {evidenceObservationWrite,evidenceSourceWrite} from "../lib/evidence-inge
 import {listingFunderHref} from "../lib/funder-links";
 import type {FunderMoney,MoneyRecord,MoneySplit,MoneyTotal} from "../lib/funder-money";
 import {funderPortfolio,portfolioSql} from "../lib/funder-portfolio";
-import {companyBars,directionCharts,moneyFigures,recordLine,topAndOther,yearView} from "../lib/funder-view";
+import type {FunderFact} from "../lib/funder-facts";
+import {companyBars,directionCharts,factViews,moneyFigures,recordLine,splitFunds,topAndOther,yearView} from "../lib/funder-view";
 import {funderSeeds} from "../lib/funders";
 import {curatedProgramRows} from "../lib/programs";
 import {sources} from "../lib/sources";
@@ -107,6 +108,40 @@ test("years run in order with undated money last, and a single year or period is
   recent:[record({basis:"programme_total",source:"Report",date:null,periodStart:"2007-01-01",periodEnd:"2025-12-31"})]}));
  assert.deepEqual(view.charts.map(chart=>chart.bars.map(bar=>bar.label)),[["2024","2026","No date"]]);
  assert.deepEqual(view.notes,["Awarded in GBP, from CORDIS: everything we have read is dated 2025.","Awarded in EUR, from Report: one figure for 2007 to 2025, not split by year."]);
+});
+
+const fact=(over:Partial<FunderFact>):FunderFact=>({kind:"standard_deal",amount:null,amountMax:null,currency:null,count:null,bound:"exact",place:null,note:null,
+ quote:"words",asOf:null,checked:"2026-12-27",source:"Published figures",url:"https://www.example.test/deal",...over});
+test("facts read as one short line each, with what they mean, their date and their page",()=>{
+ const views=factViews([fact({kind:"assets",amount:1_500_000_000,currency:"USD",asOf:"2026"}),fact({kind:"companies_backed",count:5000,bound:"at_least",note:"Since 2005."}),
+  fact({kind:"prizes",amount:19_000_000,currency:"USD",bound:"at_least",asOf:"2025-04-15",url:"https://www.prnewswire.com/x"}),
+  fact({kind:"first_cheque",amount:60_000,amountMax:1_000_000,currency:"USD"}),fact({amount:500_000,currency:"USD"}),
+  fact({amount:400_000,currency:"USD",bound:"up_to",place:"Asia"}),fact({kind:"companies_supported",count:1000,bound:"at_least"})]);
+ assert.deepEqual(views.map(row=>row.value),["$500,000 for each company","Up to $400,000","$60,000 to $1M as a first investment","$19M+ in prizes",
+  "5,000+ companies backed","1,000+ startups supported","$1.5B under management"]);
+ assert.deepEqual(views[0],{kind:"standard_deal",value:"$500,000 for each company",place:null,text:"What they offer each company they accept.",
+  when:"Checked Dec 27, 2026",source:"example.test",url:"https://www.example.test/deal"});
+ assert.deepEqual([views[1].place,views[1].text],["Asia",""]);
+ assert.deepEqual([views[3].when,views[3].source],["As of Apr 15, 2025. Checked Dec 27, 2026","Their press release"]);
+ assert.deepEqual([views[4].text,views[6].when],["Since 2005.","As of 2026. Checked Dec 27, 2026"]);
+ assert.match(views[5].text,/doesn’t mean they invested/);
+});
+
+test("money raised for a fund is a fact of its own and never part of what a funder announced",()=>{
+ const raised=total({basis:"fund_size",currency:"USD",source:"SEC Form D",amount:300_000_000,records:3,recordsWithoutAmount:1,coverage:"partial"}),call=total({basis:"call_budget"});
+ const all=money({announced:[raised,call],byYear:[{...raised,class:"announced",year:2015},{...raised,class:"announced",year:2021},{...call,class:"announced",year:2026}],
+  byDirection:{sector:[split("unclassified",300_000_000,{...raised,class:"announced"}),split("Health",100,{...call,class:"announced"})],productType:[],stage:[],country:[]},
+  recent:[record({class:"announced",basis:"fund_size",currency:"USD",source:"SEC Form D",url:"https://example.test/d"})]});
+ const {funds,given}=splitFunds(all),[view]=factViews([],funds);
+ assert.deepEqual(view,{kind:"raised",value:"$300M raised for its funds",place:null,text:"Money they can invest, not what they invested.",
+  when:"Only part of the record: 3 filings we have read so far. 1 of them doesn’t state an amount and isn’t in this figure. Dated 2015 to 2021",
+  source:"SEC Form D",url:"https://example.test/d"});
+ assert.deepEqual([given.status,given.announced,given.byYear.map(row=>row.year),given.byDirection.sector.map(row=>row.value)],["recorded",[call],[2026],["Health"]]);
+ const only=splitFunds(money({announced:[{...raised,amount:null}],byYear:[{...raised,class:"announced",year:2021}]}));
+ assert.deepEqual([only.funds,only.given.status],[[],"no_record"],"a fund that has raised nothing yet shows no figure");
+ const line=recordLine(record({class:"announced",basis:"fund_size",currency:"USD",amount:150_000_000}));
+ assert.deepEqual([line.amount,line.detail],["$150,000,000","Raised for a fund. It isn’t money given to startups."]);
+ assert.equal(recordLine(record({basis:"fund_size",amount:null})).amount,"Nothing raised yet");
 });
 
 test("company groups that don't fit are counted, not added up",()=>{
