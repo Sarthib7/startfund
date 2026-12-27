@@ -4,6 +4,7 @@ import { euCountryCodes, type Opportunity } from "./domain";
 import { corporateProgramRows } from "./facts";
 import { governmentProgramRows } from "./government-programs";
 import { curatedProgramRows } from "./programs";
+import { withOffers } from "./program-offers";
 import { post, reader, type Reader } from "./transport";
 const str = z.string().min(1);
 const date = (value?: string) => {
@@ -403,7 +404,7 @@ export const sources = {
     {id:"yc",title:"Y Combinator — Spring 2027",url:"https://www.ycombinator.com/apply", eligibility:"Spring 2027 batch runs March to June in San Francisco. On-time deadline Feb 15, 2027 at 8 p.m. PT; late applications accepted. Early-stage founders.",
       deadline:"2027-02-15",status:"Open" as const,deadlineNote:"On-time deadline Feb 15, 2027 at 8 p.m. PT; late applications accepted.",verifiedAt:"2026-12-16"},
     {id:"ts",title:"Techstars Accelerators",url:"https://www.techstars.com/accelerators",eligibility:"Official program directory; confirm each program’s dates and eligibility. Early-stage founders.",deadlineNote:"Varies by accelerator cohort; check official directory.",verifiedAt:"2026-12-16"},
-  ].map((o):Opportunity=>({deadline:null,...o,kind:"Accelerator",region:"Global",source:"Accelerator directory",amount:null,currency:"USD",fetchedAt:at,programId:o.id})).concat(corporateProgramRows(at)),
+  ].map((o):Opportunity=>withOffers({deadline:null,...o,kind:"Accelerator",region:"Global",source:"Accelerator directory",amount:null,currency:"USD",fetchedAt:at,programId:o.id})).concat(corporateProgramRows(at)),
   "Official program links":async(at:string)=>curatedProgramRows(at),
 };
 export type Source = keyof typeof sources;

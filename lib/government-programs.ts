@@ -1,4 +1,5 @@
 import type { Opportunity } from "./domain";
+import { withOffers } from "./program-offers";
 
 type Program = [id:string,title:string,location:string,currency:Opportunity["currency"],url:string,description:string,eligibility:string,generic?:boolean];
 const programs:Program[]=[
@@ -26,14 +27,14 @@ const programs:Program[]=[
  ["au-igp","Australia Industry Growth Program","AU","AUD","https://business.gov.au/Grants-and-Programs/Industry-Growth-Program","Commercialisation and growth grants for innovative SMEs in priority industry areas.","Check Australian registration, advisory prerequisites and current availability."],
  ["sg-founder","Startup SG Founder","SG","SGD","https://www.startupsg.gov.sg/programmes/4894/startup-sg-founder","Startup grant and mentorship for eligible first-time entrepreneurs.","Check Singapore incorporation, founder and accredited mentor requirements.",true],
 ];
-type Focus=[Opportunity["targetStages"],string[],number?];
+type Focus=[Opportunity["targetStages"],string[]];
 const focus:Record<string,Focus>={
- "fr-french-tech":[["Idea","Pre-seed"],["feasibility","prototype","deep tech"],30_000],
+ "fr-french-tech":[["Idea","Pre-seed"],["feasibility","prototype","deep tech"]],
  "fr-2030":[undefined,["industrial decarbonisation","clean energy","manufacturing","healthcare","digital technology"]],
  "fr-innovup":[["Pre-seed","Seed"],["feasibility","experimentation","prototype","product development"]],
  "in-seed-fund":[["Idea","Pre-seed"],["proof of concept","prototype","product trials"]],
  "in-nidhi":[["Pre-seed","Seed"],["prototype","product development","commercialization"]],
- "in-birac":[["Idea","Pre-seed"],["biotechnology","medical devices","healthcare"],5_000_000],
+ "in-birac":[["Idea","Pre-seed"],["biotechnology","medical devices","healthcare"]],
  "in-elevate":[["Pre-seed","Seed"],["proof of concept","prototype","technology"]],
  "in-ksum":[["Idea","Pre-seed","Seed"],["prototype","product development","commercialization"]],
  "in-tanseed":[["Pre-seed","Seed"],["prototype","product development","commercialization"]],
@@ -55,11 +56,11 @@ const focus:Record<string,Focus>={
 
 export function governmentProgramRows(fetchedAt:string):Opportunity[] {
  return programs.map(([id,title,location,currency,url,description,eligibility,generic])=>{
-  const [targetStages,focusTopics,amount]=focus[id];
-  return {
+  const [targetStages,focusTopics]=focus[id];
+  return withOffers({
   id,title,kind:"Grant",region:"Global",countries:[location.slice(0,2)],
   ...(location.includes("-")?{subdivisions:[location]}:{}),currency,url,description,eligibility,generic,
-  programme:location,source:"Government program links",status:"Program link",targetStages,focusTopics,amount:amount??null,deadline:null,fetchedAt,
-  };
+  programme:location,source:"Government program links",status:"Program link",targetStages,focusTopics,amount:null,deadline:null,fetchedAt,
+  });
  });
 }

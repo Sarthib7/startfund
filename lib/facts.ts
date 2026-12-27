@@ -1,6 +1,7 @@
 import { decodeHTML } from "entities";
 import { z } from "zod";
 import { publicCrawler } from "./public-crawler";
+import { withOffers } from "./program-offers";
 import type { Reader } from "./transport";
 import type { Opportunity } from "./domain";
 
@@ -89,7 +90,7 @@ export const corporate:readonly {id:string;name:string;url:string;terms:string}[
  {id:"nvidia",name:"NVIDIA Inception",url:"https://www.nvidia.com/en-us/startups/",terms:"Free rolling startup program with technical support, preferred pricing, and partner cloud-credit offers; not a cash grant."}
 ];
 export function corporateProgramRows(fetchedAt:string):Opportunity[]{
- return corporate.map(r=>({id:r.id,title:r.name,kind:"Perks",region:"Global",source:"Accelerator directory",url:r.url,deadline:null,amount:null,currency:"USD",eligibility:r.terms,status:"Rolling",openSourceEligibility:"startup-dependent",verifiedAt:"2026-11-27",fetchedAt,programId:r.id}));
+ return corporate.map(r=>withOffers({id:r.id,title:r.name,kind:"Perks",region:"Global",source:"Accelerator directory",url:r.url,deadline:null,amount:null,currency:"USD",eligibility:r.terms,status:"Rolling",openSourceEligibility:"startup-dependent",verifiedAt:"2026-11-27",fetchedAt,programId:r.id}));
 }
 
 export async function searchNsf(read:Reader,t:string,keyword="SBIR"){
