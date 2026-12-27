@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { profileSchema } from "../lib/domain";
 import { adminSpecs, publicSpecs, respond, specs } from "../scripts/mcp-protocol.mjs";
 
 const root=fileURLToPath(new URL("..",import.meta.url));
@@ -195,6 +196,22 @@ test("the extracted specs list the fourteen public tools and the three operator-
   assert.equal(typeof tool.description,"string");
   assert.equal(tool.inputSchema.type,"object");
  }
+});
+
+test("the profile schema states the length limits the app enforces",()=>{
+ const tool=specs.find(entry=>entry.name==="recommend");
+ const fields=(tool?.inputSchema.properties as unknown as {profile:{properties:Record<string,{description?:string}>}}).profile.properties;
+ const profile={name:"Example",description:"Energy software",sector:"Climate",stage:"Seed",needs:["Grant"]};
+ for(const field of ["name","description","sector"]){
+  const max=Number(fields[field].description?.match(/^Max (\d+) characters$/)?.[1]);
+  assert.ok(profileSchema.safeParse({...profile,[field]:"x".repeat(max)}).success,field);
+  assert.ok(!profileSchema.safeParse({...profile,[field]:"x".repeat(max+1)}).success,field);
+ }
+});
+
+test("tools/list stays under 15,000 bytes, because every agent session loads it",async()=>{
+ const list=await respond({jsonrpc:"2.0",id:1,method:"tools/list"},{url:"https://startfund.test"});
+ assert.ok(Buffer.byteLength(JSON.stringify(list))<15_000);
 });
 
 test("the container copy of the protocol core matches scripts/mcp-protocol.mjs",async()=>{

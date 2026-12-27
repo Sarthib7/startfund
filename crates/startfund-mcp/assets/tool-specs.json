@@ -2,7 +2,7 @@
   "public": [
     {
       "name": "search_funding",
-      "description": "Search startup funding opportunities, evidence, and news/filing signals. Historical awards and filings are not open funding.",
+      "description": "Search the funding catalog by keyword: listings, evidence, and news or filing signals. Needs no profile; to find funding that fits one company, use recommend. Historical awards and filings are not open funding. Long descriptions are cut; the full text is at each url.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -24,7 +24,7 @@
     },
     {
       "name": "analyze_company",
-      "description": "Infer a draft profile from a public company website.",
+      "description": "Draft a company profile from its public website. Fields can be wrong or empty (often sector), so confirm them with the user, then pass the profile to recommend.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -41,7 +41,7 @@
     },
     {
       "name": "recommend",
-      "description": "Rank funding opportunities and return a project funding check. Ranges are estimates from public data, not financial advice.",
+      "description": "Rank open funding for one confirmed profile and return a project funding check. Use it first for \"what funding fits this company\". Next, call funding_report for a cited report, or draft_outreach with a match id. Ranges are estimates from public data, not financial advice.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -49,13 +49,16 @@
             "type": "object",
             "properties": {
               "name": {
-                "type": "string"
+                "type": "string",
+                "description": "Max 80 characters"
               },
               "description": {
-                "type": "string"
+                "type": "string",
+                "description": "Max 400 characters"
               },
               "sector": {
-                "type": "string"
+                "type": "string",
+                "description": "Max 80 characters"
               },
               "stage": {
                 "enum": [
@@ -172,7 +175,7 @@
     },
     {
       "name": "builder_bundle",
-      "description": "Find official free tiers and startup credits.",
+      "description": "List official free tiers and startup credits. For grants and investors use recommend.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -180,13 +183,16 @@
             "type": "object",
             "properties": {
               "name": {
-                "type": "string"
+                "type": "string",
+                "description": "Max 80 characters"
               },
               "description": {
-                "type": "string"
+                "type": "string",
+                "description": "Max 400 characters"
               },
               "sector": {
-                "type": "string"
+                "type": "string",
+                "description": "Max 80 characters"
               },
               "stage": {
                 "enum": [
@@ -300,7 +306,7 @@
     },
     {
       "name": "funding_report",
-      "description": "Return a funding report for a confirmed profile: shortlisted grants, accelerators and investors, the published amount for each, per-currency ranges with their basis, totals and source citations. Amounts are estimates from public data, not financial advice, and a missing amount stays null. The default returns the same report twice, as report data and as markdown text: set format to json or markdown to get one and halve the response.",
+      "description": "Return a cited funding report for a confirmed profile: shortlisted grants, accelerators and investors with published amounts, per-currency ranges and their basis, totals and sources. Amounts are estimates from public data, not financial advice, and a missing amount stays null. The default sends the report twice, as data and as markdown: set format to json or markdown to halve the response.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -308,13 +314,16 @@
             "type": "object",
             "properties": {
               "name": {
-                "type": "string"
+                "type": "string",
+                "description": "Max 80 characters"
               },
               "description": {
-                "type": "string"
+                "type": "string",
+                "description": "Max 400 characters"
               },
               "sector": {
-                "type": "string"
+                "type": "string",
+                "description": "Max 80 characters"
               },
               "stage": {
                 "enum": [
@@ -460,7 +469,7 @@
     },
     {
       "name": "get_account_state",
-      "description": "Read the signed-in account's plan, subscription status, analysis balance, and usage limits. Requires a browser-backed OAuth access token. Operator API keys are not account identities. Read-only and returns no secrets.",
+      "description": "Read the signed-in account's plan, subscription status, analysis balance and usage limits. For prices, use get_billing_status. Requires an OAuth access token; operator API keys are not account identities. Read-only.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -469,7 +478,7 @@
     },
     {
       "name": "get_funding_updates",
-      "description": "Read the funding update journal. In OAuth mode the adapter forwards the caller's own token and the account plan quota applies (Free: 10 per UTC day, Pro: 500); in shared-secret and open modes it sends STARTFUND_API_KEY, a Pro agency credential. limit caps journal rows scanned, not returned events. cursor is the sequence of the last scanned row. Rows skipped by the type filter and rows excluded as invalid or non-HTTPS still advance cursor. Keep paging while hasMore is true, even when events is empty. opportunity.deadline_changed events include newDeadline when recorded. The burst limit is 8 per minute.",
+      "description": "Read funding changes after a cursor: new listings, deadline changes and signals across all funding, not for one profile. Start with cursor \"0\" (the oldest), save the returned cursor, and keep paging while hasMore is true, even when events is empty. limit caps rows scanned, not returned events. opportunity.deadline_changed events include newDeadline when recorded. Plan limits apply (Free: 10 per UTC day, Pro: 500) and the burst limit is 8 per minute.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -500,7 +509,7 @@
     },
     {
       "name": "draft_outreach",
-      "description": "Draft outreach for one ranked listing: why it fits, a subject line, and a body. Pass the same confirmed profile used for recommend and the id of a listing from its matches, or an id returned by search_funding. The scan behind the draft is the same coalesced scan recommend uses; catalog ids are resolved against your plan's visible listings. Uses the caller's draft quota and uses scan quota if it must run a new scan. The draft is a template unless the caller is a non-Free signed-in account and the agent is configured.",
+      "description": "Draft outreach for one listing: why it fits, a subject line and a body. Nothing is sent. Pass the profile you used for recommend and an id from its matches; paid plans can also use an id from search_funding. Uses draft quota, plus scan quota if the profile needs a new scan. mode says whether the draft is a template or AI-written.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -508,13 +517,16 @@
             "type": "object",
             "properties": {
               "name": {
-                "type": "string"
+                "type": "string",
+                "description": "Max 80 characters"
               },
               "description": {
-                "type": "string"
+                "type": "string",
+                "description": "Max 400 characters"
               },
               "sector": {
-                "type": "string"
+                "type": "string",
+                "description": "Max 80 characters"
               },
               "stage": {
                 "enum": [
@@ -637,7 +649,7 @@
     },
     {
       "name": "share_report",
-      "description": "Create a public read-only report snapshot for a confirmed profile and return its path. The snapshot includes the company name, sector, region, stage and source-linked top matches, but not email or profile notes. Anyone with the URL can view it. Uses the caller's scan quota. If the response is lost or times out, retry promptly with the same profile and credentials (or the same anonymous visitor cookie) to recover a saved link without charging again. Anonymous callers without a visitor cookie need a requestId for recovery. Optionally pass a new random UUID v4 requestId to make a distinct share or recover it beyond the short retry window; reuse that ID with the same profile when retrying.",
+      "description": "Publish a read-only snapshot of a profile's top matches and return its link. Ask the user first: anyone with the link can see the company name, sector, region, stage and matches, but not the email or profile notes. Uses scan quota. After a timeout, retry within five minutes with the same profile to get the same link at no extra cost. To retry later or without an account, or to make a separate snapshot, pass a new UUID v4 requestId and reuse it on each retry.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -645,13 +657,16 @@
             "type": "object",
             "properties": {
               "name": {
-                "type": "string"
+                "type": "string",
+                "description": "Max 80 characters"
               },
               "description": {
-                "type": "string"
+                "type": "string",
+                "description": "Max 400 characters"
               },
               "sector": {
-                "type": "string"
+                "type": "string",
+                "description": "Max 80 characters"
               },
               "stage": {
                 "enum": [
@@ -772,7 +787,7 @@
     },
     {
       "name": "suggest_opportunity",
-      "description": "Suggest a funding opportunity for operator review. Only approved records feed the catalog and ranking, so a successful call means the suggestion is pending, not listed. url must be the official HTTPS page without credentials. deadline is an ISO date or an empty string. amount is null when unknown. email is optional contact for the operator and is never echoed back.",
+      "description": "Suggest a funding opportunity the catalog lacks. It stays pending and unlisted until the operator approves it. url must be the official HTTPS page without credentials. deadline is an ISO date or an empty string. amount is null when unknown. email is an optional contact for the operator.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -850,7 +865,7 @@
     },
     {
       "name": "submit_feedback",
-      "description": "Submit product feedback, a listing dispute, or a bug ticket to the operator. Before calling, obtain the user's explicit consent and pass userConsent:true; without it the call is rejected. Never include personal data in message — the ticket is bound to the authenticated account automatically. kind=feedback is product or data commentary; kind=dispute challenges a specific listing, pass its page as relatedUrl; kind=ticket reports something broken, optionally with severity. The response contains a ticketId to relay to the user. Free 5/day, Pro 20/day, burst 3 per minute.",
+      "description": "Send feedback, a listing dispute or a bug ticket to the operator. Get the user's explicit consent first and pass userConsent:true; without it the call is rejected. Never put personal data in message; the ticket is linked to the signed-in account. kind=feedback is a comment; kind=dispute challenges a listing, with its page as relatedUrl; kind=ticket reports something broken, with an optional severity. Give the returned ticketId to the user. Free 5/day, Pro 20/day, burst 3 per minute.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -891,7 +906,7 @@
     },
     {
       "name": "update_delivery_preferences",
-      "description": "Set the signed-in account's newsletter and funding alert preferences. Requires a Premium account reached through a browser-backed OAuth access token; other callers receive a 403. Set weeklyDigest and alertFrequency to off values to unsubscribe from everything. Returns the saved preferences. Delivery itself needs operator mail configuration; a saved preference is not a delivery guarantee.",
+      "description": "Set newsletter and funding alert preferences. Requires a signed-in Premium account; others get an error. To unsubscribe from everything, set weeklyDigest to false and alertFrequency to off. Returns the saved preferences. A saved preference does not guarantee delivery.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -939,7 +954,7 @@
     },
     {
       "name": "create_checkout",
-      "description": "Create a Stripe-hosted checkout URL for the signed-in account's monthly subscription; plan defaults to Pro. This call charges nothing itself: a human must open the returned url and complete payment in the browser before the plan changes. Requires the account's OAuth access token; operator API keys are not account identities. A 409 means the account already has a paid plan or an unfinished checkout. When payments are disabled the call returns a 503 with a do-not-retry message; do not retry until the operator enables payments.",
+      "description": "Create a Stripe-hosted checkout URL for a monthly plan (default Pro). It charges nothing: give the url to the user, who must pay in the browser before the plan changes. Requires the account's OAuth access token; operator API keys are not account identities. Do not retry if the account already has a paid plan or an unfinished checkout, or if payments are disabled.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -956,7 +971,7 @@
     },
     {
       "name": "get_billing_status",
-      "description": "Read the signed-in account's billing status: current plan, subscription state, whether a Pro API key was issued, the published plan prices, and whether Premium is offered. Requires the account's OAuth access token; operator API keys are not account identities. Read-only: it queries the app database, calls no payment provider, charges nothing, and returns no customer or account identifiers.",
+      "description": "Read the signed-in account's plan, subscription state, plan prices, whether a Pro API key was issued and whether Premium is offered. Use it before create_checkout. Requires the account's OAuth access token; operator API keys are not account identities. Read-only; it charges nothing.",
       "inputSchema": {
         "type": "object",
         "properties": {},
