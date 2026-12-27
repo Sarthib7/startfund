@@ -12,7 +12,7 @@ import { guideUrl, mcpEndpoint, origin } from "./.well-known/_lib/discovery";
 import { remoteInstallConfig } from "./.well-known/_lib/skill";
 import { curatedProgramRows } from "../lib/programs";
 import { planCards } from "../lib/plan-cards";
-import { LandingShortlist, exampleShortlist } from "./landing-shortlist";
+import { LandingShortlist, landingExample } from "./landing-shortlist";
 import { PlanCards } from "./pricing/plan-cards";
 
 const preview = {
@@ -70,7 +70,7 @@ const setups = [
 
 const now = new Date().toISOString();
 const catalog = curatedProgramRows(now);
-const shortlisted = exampleShortlist(catalog, now);
+const example = landingExample(catalog, now);
 const samples = [
  ["nlnet-restack", "€5,000 to €50,000", "Open internet projects must release their work under a free and open-source license."],
  ["nsf-seed", "Up to $2M across phases", "US small businesses start with a Project Pitch. Full proposals need an invitation."],
@@ -177,14 +177,14 @@ export default function Landing() {
     <details><summary>12 public tools</summary><McpTools/></details>
    </section>
   </div>
-  {shortlisted.length > 1 && <section className="landing-wide landing-browser" id="browser">
+  {example.matches.length > 1 && <section className="landing-wide landing-browser" id="browser">
    <div>
     <h2>No agent? Use your browser.</h2>
-    <p>Describe your idea once. You get a ranked list that says why each program fits, what isn’t clear yet and when it closes.</p>
+    <p>Describe your idea once. You see how much you could apply for, and a ranked list that says why each program fits, what isn’t clear yet and when it closes.</p>
     <Link className="landing-button install-button" href="/login?next=%2Fapp">Find my funding</Link>
     <p className="landing-small">Free. You only need an email address.</p>
    </div>
-   <LandingShortlist matches={shortlisted} now={now}/>
+   <LandingShortlist {...example} now={now}/>
   </section>}
   <section className="landing-wide" id="pricing">
    <h2>Start free. Upgrade to see it all.</h2>
