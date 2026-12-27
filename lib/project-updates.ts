@@ -74,14 +74,14 @@ export async function savedProjectUpdates(profile:Profile,matches:Match[],plan:P
  return projectUpdates({journal,opportunities,profile,matches,plan,now});
 }
 
-// The nightly run also writes summaries, which says nothing about the sources, so that group is left out.
+// The nightly run also writes summaries and adds up money, which says nothing about the sources, so those groups are left out.
 export function sourcesChecked(runs:PipelineRunView[],now:string){
  const checked=runs.findIndex(run=>run.groups.some(group=>group.name==="crawl"&&!group.error));
  if(checked<0)return runs.length?"The last check of our sources didn’t finish.":"We don’t have a record of a check yet.";
  const {finishedAt,groups}=runs[checked];
  const days=Math.round((Date.parse(now.slice(0,10))-Date.parse(finishedAt.slice(0,10)))/86_400_000);
  const when=days<=0?"today":days===1?"yesterday":`on ${formatDate(finishedAt)}`;
- const sources=groups.filter(group=>group.name!=="briefs");
+ const sources=groups.filter(group=>!["briefs","money"].includes(group.name));
  const silent=new Set(sources.flatMap(group=>group.issues?.map(issue=>issue.source)??[])).size;
  return [checked?"The latest check didn’t finish.":"",`Last checked ${when}.`,
   silent?`${silent} ${silent===1?"source":"sources"} didn’t answer.`:"",sources.some(group=>group.error)?"Part of the check didn’t finish.":""].filter(Boolean).join(" ");
