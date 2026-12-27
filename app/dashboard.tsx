@@ -75,14 +75,14 @@ function Summary({matches,locked,now,onOpen}:{matches:Match[];locked:number;now:
  </dl>{missing&&<p className="ws-missing">These listings don’t publish {missing}. You’ll find them on the official pages.</p>}</>;
 }
 
-export default function Dashboard({initialProfile,initialRadar,initialSample,initialNow,signedIn,initialBalance,plan,initialView="matches"}:{initialProfile:Profile;initialRadar:Radar;initialSample:boolean;initialNow:string;signedIn:boolean;initialBalance:AnalysisBalance|null;plan:Plan;initialView?:View}){
+export default function Dashboard({initialProfile,initialRadar,initialSample,initialNow,signedIn,initialBalance,plan,initialView="matches",initialMatch}:{initialProfile:Profile;initialRadar:Radar;initialSample:boolean;initialNow:string;signedIn:boolean;initialBalance:AnalysisBalance|null;plan:Plan;initialView?:View;initialMatch?:string}){
  const [profile,setProfile]=useState(initialProfile),[radar,setRadar]=useState(initialRadar);
  // True until the visitor has a profile of their own.
  const [isNew,setIsNew]=useState(initialSample);
  const [balance,setBalance]=useState(initialBalance);
  const [view,setView]=useState<View>(initialView),[filter,setFilter]=useState<"All"|(typeof kinds)[number]>("All");
  const [sort,setSort]=useState<Sort>("fit");
- const [editing,setEditing]=useState(false),[selected,setSelected]=useState<Match|null>(null);
+ const [editing,setEditing]=useState(false),[selected,setSelected]=useState<Match|null>(()=>initialRadar.matches.find(match=>match.id===initialMatch)??null);
  const [pending,setPending]=useState(false),[error,setError]=useState("");
  const [bundle,setBundle]=useState<Opportunity[]|null>(null),[bundleBusy,setBundleBusy]=useState(false),[bundleError,setBundleError]=useState("");
  const heading=useRef<HTMLHeadingElement>(null);
@@ -161,6 +161,6 @@ export default function Dashboard({initialProfile,initialRadar,initialSample,ini
   {view==="briefs"&&(signedIn?<BriefsPanel signedIn/>:<div className="panel"><p>Sign in with your email to read summaries of new funding.</p><Link className="secondary" href="/login?next=/app">Sign in</Link></div>)}
 
   {editing&&<EditDialog profile={profile} pending={pending} error={error} scansPerDay={limits.scan} onSubmit={scan} onClose={()=>setEditing(false)}/>}
-  {selected&&<MatchDialog key={selected.id} match={selected} now={initialNow} stage={profile.stage} draftsPerDay={limits.draft} onClose={()=>setSelected(null)}/>}
+  {selected&&<MatchDialog key={selected.id} match={selected} now={initialNow} stage={profile.stage} draftsPerDay={limits.draft} onClose={()=>{setSelected(null);show(view);}}/>}
  </>;
 }

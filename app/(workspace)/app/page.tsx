@@ -10,8 +10,8 @@ import Dashboard from "../../dashboard";
 import { currentIdentity } from "../identity";
 export const dynamic="force-dynamic";
 export const metadata={title:"My funding — Startfund"};
-export default async function FundingRadarApp({searchParams}:{searchParams:Promise<{view?:string|string[]}>}){
- const [{view},requestHeaders,identity]=await Promise.all([searchParams,headers(),currentIdentity()]);
+export default async function FundingRadarApp({searchParams}:{searchParams:Promise<{view?:string|string[];match?:string|string[]}>}){
+ const [{view,match},requestHeaders,identity]=await Promise.all([searchParams,headers(),currentIdentity()]);
  const plan=identity?.plan??"Free",accountId=identity?.accountId;
  const id=radarProfileId(requestHeaders,accountId);
  const [current,balance]=await Promise.all([id?saved(id):null,accountId?analysisBalance(accountId,plan):null]);
@@ -22,5 +22,5 @@ export default async function FundingRadarApp({searchParams}:{searchParams:Promi
   radar={...visible,matches:visible.matches.some(match=>!match.trackRecord)?await withTrackRecords(visible.matches):visible.matches};
  }
  return <Dashboard initialProfile={current?.profile??blankProfile} initialRadar={radar} initialSample={!current}
-  initialNow={now} signedIn={Boolean(accountId)} initialBalance={balance} plan={plan} initialView={view==="insights"||view==="report"||view==="briefs"?view:"matches"}/>;
+  initialNow={now} signedIn={Boolean(accountId)} initialBalance={balance} plan={plan} initialView={view==="insights"||view==="report"||view==="briefs"?view:"matches"} initialMatch={typeof match==="string"?match:undefined}/>;
 }
