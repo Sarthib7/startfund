@@ -56,8 +56,8 @@ test("every program offer has its amount in the words of an official page",()=>{
 
 test("credits for startups with an investor stand apart from the ones anyone can get",()=>{
  const tiers=(needs?:string)=>Object.fromEntries(Object.entries(programOffers).flatMap(([id,offers])=>offers.filter(offer=>offer.type==="credits"&&offer.needs===needs).map(offer=>[id,offer.high])));
- assert.deepEqual(tiers("investor"),{aws:200_000,google:350_000,"vercel-startups":30_000,"datadog-startups":100_000,"mongodb-startups":15_000,"github-startups":10_000,"cloudflare-startups":350_000});
- assert.deepEqual(tiers(),{aws:5_000,google:2_000,microsoft:150_000,"devin-startups":15_000,"databricks-startups":200_000,"posthog-startups":50_000,"cloudflare-startups":10_000});
+ assert.deepEqual(tiers("investor"),{aws:200_000,google:350_000,"vercel-startups":30_000,"databricks-startups":200_000,"datadog-startups":100_000,"mongodb-startups":15_000,"github-startups":10_000,"cloudflare-startups":350_000});
+ assert.deepEqual(tiers(),{aws:5_000,google:2_000,microsoft:150_000,"devin-startups":15_000,"posthog-startups":50_000,"cloudflare-startups":10_000});
  assert.ok(Object.values(programOffers).flat().every(offer=>offer.type==="credits"||!offer.needs));
 });
 
