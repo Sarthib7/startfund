@@ -163,3 +163,24 @@ test("every split adds up to its total, with untagged money shown as unclassifie
  assert.deepEqual(summary.filter(r=>r.dimension==="sector"&&r.year===2025&&r.currency==="EUR").map(r=>[r.value,r.amount_minor]),
   [["Health",100],["Energy",250],["unclassified",null]]);
 });
+
+test("a rebuild writes only the funders whose records changed",async()=>{
+ await reset();
+ const store=await db(),batch=store.batch;
+ await saveFederalDeployments([federal("a",500)],at);
+ await programme(cordis,"horizon-europe","1",10);
+ const written=async()=>{
+  const ids:unknown[]=[];
+  store.batch=async statements=>{ids.push(...statements.filter(({sql})=>sql.startsWith("DELETE FROM funder_money WHERE funder_id=")).map(({args})=>args![0]));await batch(statements);};
+  try{await rebuildFunderMoney();}finally{store.batch=batch;}
+  return ids.sort();
+ };
+ assert.deepEqual(await written(),["horizon-europe","nsf-sbir"]);
+ assert.deepEqual(await written(),[]);
+ await programme(cordis,"horizon-europe","2",20);
+ assert.deepEqual(await written(),["horizon-europe"]);
+ assert.equal((await funderMoney("horizon-europe")).awarded[0].amount,30);
+ assert.equal((await funderMoney("nsf-sbir")).awarded[0].amount,500);
+ await store.run("DELETE FROM funder_money WHERE funder_id='nsf-sbir'");
+ assert.deepEqual(await written(),["nsf-sbir"],"rows that went missing are restored");
+});

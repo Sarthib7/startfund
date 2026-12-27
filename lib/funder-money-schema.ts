@@ -1,4 +1,4 @@
-// Both tables are derived: rebuildFunderMoney() recreates every row from evidence_observations.
+// All tables are derived: rebuildFunderMoney() recreates every row from evidence_observations.
 export const funderMoneySchema=[
  `CREATE TABLE IF NOT EXISTS funder_money (
   source TEXT NOT NULL REFERENCES evidence_sources(name), record_id TEXT NOT NULL, funder_id TEXT NOT NULL,
@@ -17,4 +17,6 @@ export const funderMoneySchema=[
   coverage TEXT NOT NULL CHECK(coverage IN ('sample','partial','complete')), updated TEXT NOT NULL,
   PRIMARY KEY(funder_id,class,basis,currency,source,dimension,value,year)
  )`,
+ // A digest of the rows above per funder, so a rebuild leaves a funder alone when nothing about it changed.
+ "CREATE TABLE IF NOT EXISTS funder_money_state (funder_id TEXT PRIMARY KEY, digest TEXT NOT NULL)",
 ];
