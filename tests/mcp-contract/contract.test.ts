@@ -1,6 +1,6 @@
 // Contract freeze harness (M0). Pins the externally visible wire behavior of
-// the MCP server. Goldens captured from the production Node implementation;
-// the Rust parity server must match them.
+// the MCP server. Goldens captured from the production Node implementation,
+// the only MCP implementation.
 // Run: MCP_CONTRACT_URL=https://startfund.ironvale.llc/mcp node --test tests/mcp-contract/contract.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";

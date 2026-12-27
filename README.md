@@ -166,8 +166,7 @@ The nightly pipeline refreshes listings, checks funder records and proposes new 
 | --- | --- |
 | [app/](app/) | Next.js pages, API routes, MCP gateway and the published skill guide |
 | [lib/](lib/) | Catalog, funder evidence, ranking, accounts and billing |
-| [mcp-server/](mcp-server/) | Node MCP server and tool definitions |
-| [crates/](crates/) | Rust MCP server and crawler |
+| [mcp-server/](mcp-server/) | Node MCP server and tool definitions (the only MCP implementation) |
 | [scripts/](scripts/) | Local stdio bridge, evaluation and pipeline jobs |
 | [docs/](docs/) | [MCP tools](docs/mcp.md#tools), [operator guide](docs/admin-via-mcp.md), [x402 report purchases](docs/x402.md) and deployment notes |
 
@@ -225,7 +224,6 @@ Design discussions and implementation notes:
 
 - [#119 Phase B: build the Hermes funding agent](https://github.com/Sarthib7/startfund/issues/119)
 - [#120 Pipeline phase 3: proactive next-open prediction + curated deadline freshness](https://github.com/Sarthib7/startfund/issues/120)
-- [#121 Complete the Rust MCP cutover (M2) or formally keep Node](https://github.com/Sarthib7/startfund/issues/121)
 - [#130 Residual pen-test hardening: CSP unsafe-inline, cron length leak, outreach/analysis injection, profile cookie](https://github.com/Sarthib7/startfund/issues/130)
 - [#136 Product call: Free catalog q-enumeration can dump the full catalog](https://github.com/Sarthib7/startfund/issues/136)
 

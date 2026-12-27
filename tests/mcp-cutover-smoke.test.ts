@@ -153,16 +153,6 @@ test("latency breach alone exits 3 for consecutive watch-loop counting", async (
  }
 });
 
-test("runbook keeps env rm non-fatal and consecutive latency watch loop", async () => {
- const text = await readFile(join(root, "docs/mcp-cutover-runbook.md"), "utf8");
- assert.match(text, /vercel env rm MCP_UPSTREAM_URL production --yes \|\| true/);
- assert.match(text, /vercel env rm MCP_UPSTREAM_URL preview --yes \|\| true/);
- assert.match(text, /--probe \\\s*\n\s*--baseline-in/);
- assert.match(text, /consecutive_latency/);
- assert.match(text, /code" -eq 3/);
- assert.doesNotMatch(text, /vercel env rm MCP_UPSTREAM_URL production --yes \\\n&&/);
-});
-
 const NO_CREDS = {
  MCP_CONTRACT_TOKEN: undefined,
  MCP_CUTOVER_WRITE_TOKEN: undefined,
