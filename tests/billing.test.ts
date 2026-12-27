@@ -120,6 +120,9 @@ test("signed accounts own Checkout, plan changes, recovery across browsers, and 
  assert.equal(checkoutResponse.headers.has("set-cookie"),false);
  assert.deepEqual(checkout,{mode:"subscription",customer:"cus_mock",client_reference_id:first.id,
   line_items:[{price:priceId,quantity:1}],metadata:{startfund_price:priceId},
+  ui_mode:"hosted_page",billing_address_collection:"auto",phone_number_collection:{enabled:false},
+  automatic_tax:{enabled:false},allow_promotion_codes:false,payment_method_collection:"always",
+  submit_type:"auto",integration_identifier:"hosted_web_0001",origin_context:"web",
   success_url:`${origin}/pricing/success?session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${origin}/pricing`});
  latestSession={id:"cs_mock",status:"open",url:"https://checkout.stripe.test/reuse",client_reference_id:first.id,metadata:{startfund_price:priceId}};
  assert.deepEqual(await (await call("checkout",second.cookie)).json(),{url:"https://checkout.stripe.test/reuse"});

@@ -66,6 +66,9 @@ async function checkoutCore(stripe:Stripe,config:Config,input:{plan?:unknown}|nu
  }
  const session=await stripe.checkout.sessions.create({
   mode:"subscription",customer,client_reference_id:id,line_items:[{price:priceId,quantity:1}],
+  ui_mode:"hosted_page",billing_address_collection:"auto",phone_number_collection:{enabled:false},
+  automatic_tax:{enabled:false},allow_promotion_codes:false,payment_method_collection:"always",
+  submit_type:"auto",integration_identifier:"hosted_web_0001",origin_context:"web",
   metadata:{startfund_price:priceId},
   success_url:`${origin}/pricing/success?session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${origin}/pricing`,
  },{idempotencyKey:`startfund-checkout-${mode}-${customer}-${latest?.id??"first"}`});
