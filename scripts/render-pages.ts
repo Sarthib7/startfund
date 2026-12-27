@@ -8,7 +8,7 @@ import {existsSync,readFileSync,statSync,writeFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {z} from "zod";
 import {type LinkRenderArtifact,parseLinkTargetList} from "../lib/link-render-targets";
-import {publicCrawler,refused,retryAt} from "../lib/public-crawler";
+import {CrawlDenied,publicCrawler,refused,retryAt} from "../lib/public-crawler";
 import {quoteFound} from "../lib/quote-match";
 import {ingestRender,renderTargets,type RenderArtifact,type RenderTarget} from "../lib/render-targets";
 import {reader,SourceHttpError,userAgent} from "../lib/transport";
@@ -98,9 +98,11 @@ export async function renderPages(options:{engine:EngineName;state?:Record<strin
  return {artifact,state};
 }
 
-// Link checks marked needs_browser take the same guard path: robots and one plain request first,
-// then the browser, with origin, challenge and size checks on the browser result. Only a verified
-// non-challenge 200 enters a check entry; anything else is an error for the next job to ignore.
+// Link checks marked needs_browser take the same guard path: robots.txt and one plain request come
+// first, so a site that refuses robots or fails outright is dropped without starting a browser. A
+// plain 403 or a plain 200 challenge page still falls through to the browser, whose result then gets
+// the same origin, challenge, size and 200 checks. Only a verified non-challenge 200 enters a check
+// entry; anything else is an error for the next job to ignore.
 export async function renderLinkPages(options:{engine:EngineName;targets?:unknown;state?:Record<string,number>;cap?:number;
  run?:typeof runEngine;fetch?:typeof fetch;now?:()=>number;wait?:(ms:number)=>Promise<void>}){
  const {engine,cap=5,run=runEngine,now=Date.now,wait=ms=>new Promise<void>(done=>setTimeout(done,ms))}=options;
@@ -114,9 +116,25 @@ export async function renderLinkPages(options:{engine:EngineName;targets?:unknow
   if(index)await wait(pauseMs);
   state[url]=now()+20*hour;
   try{
-   const read=publicCrawler(reader({contact,maxBytes,fetch:options.fetch}),{origin,contact,now,wait,fetchRobots:options.fetch,requestBudget:2});
-   const plain=String(await read(url,{headers:{accept:"text/html"}}));
-   if(challenge.test(plain))throw new Blocked("Challenge page");
+   // robots.txt answers of 401, 403 or 429 end the check before a browser starts, whatever the body.
+   const robotsFetcher:typeof fetch=async(input,init)=>{
+    const response=await (options.fetch??fetch)(input,init);
+    if(response.status===401||response.status===403||response.status===429){
+     await response.body?.cancel();
+     throw new CrawlDenied("robots.txt refused");
+    }
+    return response;
+   };
+   const read=publicCrawler(reader({contact,maxBytes,fetch:options.fetch}),{origin,contact,now,wait,fetchRobots:robotsFetcher,requestBudget:2});
+   try{
+    const plain=String(await read(url,{headers:{accept:"text/html"}}));
+    if(challenge.test(plain))throw new Blocked("Challenge page");
+   }catch(error){
+    // A robots denial or a plain request that failed any other way stops the check here; a plain
+    // 403 or a challenge page only means the plain read is useless, so the browser tries instead.
+    if(error instanceof CrawlDenied)throw error;
+    if(!(error instanceof Blocked)&&!(error instanceof SourceHttpError&&error.status===403))throw error;
+   }
    await wait(pauseMs);
    const page=await run(engine,url,"body");
    if(page.status!==null&&page.status!==200)throw new SourceHttpError(page.status,null);

@@ -39,16 +39,33 @@ test("link render enforces robots, blocked plain request, challenge, origin and 
  assert.equal(robots.artifact.errors[0].error,"URL disallowed by robots.txt");
  assert.ok(robots.state[u1]>=start+7*day);
 
- const blocked=world(url=>url.endsWith("/robots.txt")?undefined:new Response("",{status:403}));
- const forbidden=await renderLinkPages({...blocked.options,targets});
- assert.deepEqual(blocked.rendered,[]);
- assert.equal(forbidden.artifact.checks.length,0);
- assert.equal(forbidden.artifact.errors[0].error,"Source HTTP 403");
+ const refusedRobots=world(url=>url.endsWith("/robots.txt")?new Response("",{status:403}):undefined);
+ const robotsRefused=await renderLinkPages({...refusedRobots.options,targets});
+ assert.deepEqual(refusedRobots.rendered,[]);
+ assert.deepEqual(robotsRefused.artifact.checks,[]);
+ assert.equal(robotsRefused.artifact.errors[0].error,"robots.txt refused");
+ assert.ok(robotsRefused.state[u1]>=start+7*day);
 
- const plainChallenge=world(url=>url.endsWith("/robots.txt")?undefined:new Response("<title>Just a moment...</title>"));
- const beforeBrowser=await renderLinkPages({...plainChallenge.options,targets});
- assert.deepEqual(plainChallenge.rendered,[]);
- assert.equal(beforeBrowser.artifact.errors[0].error,"Challenge page");
+ const blocked=world(url=>url.endsWith("/robots.txt")?undefined:new Response("",{status:403}));
+ const recovered=await renderLinkPages({...blocked.options,targets});
+ assert.equal(blocked.rendered.length,1);
+ assert.equal(recovered.artifact.checks.length,1);
+ assert.equal(recovered.artifact.checks[0].url,u1);
+ assert.equal(recovered.artifact.checks[0].status,200);
+ assert.equal(recovered.artifact.checks[0].quoteState,null);
+ assert.deepEqual(recovered.artifact.errors,[]);
+
+ const blockedBrowser=world(url=>url.endsWith("/robots.txt")?undefined:new Response("",{status:403}),()=>({status:403}));
+ const stillForbidden=await renderLinkPages({...blockedBrowser.options,targets});
+ assert.equal(blockedBrowser.rendered.length,1);
+ assert.equal(stillForbidden.artifact.checks.length,0);
+ assert.equal(stillForbidden.artifact.errors[0].error,"Source HTTP 403");
+
+ const plainChallenge=world(url=>url.endsWith("/robots.txt")?undefined:new Response("<title>Just a moment...</title>"),()=>({html:"<title>Just a moment...</title>"}));
+ const plainChallengeResult=await renderLinkPages({...plainChallenge.options,targets});
+ assert.equal(plainChallenge.rendered.length,1);
+ assert.equal(plainChallengeResult.artifact.checks.length,0);
+ assert.equal(plainChallengeResult.artifact.errors[0].error,"Challenge page");
 
  const browserChallenge=world(undefined,()=>({html:"<title>Attention Required</title>"}));
  const afterBrowser=await renderLinkPages({...browserChallenge.options,targets});
@@ -137,7 +154,7 @@ test("challenge, failed, non-200 and forged browser results preserve state, need
  const cases=[
   world(url=>url.endsWith("/robots.txt")?new Response("User-agent: *\nDisallow: /"):undefined),
   world(undefined,url=>({status:url===failUrl?500:403})),
-  world(url=>url.endsWith("/robots.txt")?undefined:new Response("<title>Just a moment...</title>")),
+  world(undefined,()=>({html:"<title>Just a moment...</title>"})),
   world(undefined,()=>({url:"https://elsewhere.example/"})),
  ];
  for(const caseWorld of cases){
@@ -215,11 +232,20 @@ test("link target export is capped and deterministic, includes quotes, and skips
  await store.run("INSERT INTO link_checks(url,state,checked,next_check,needs_browser) VALUES (?,'unknown',?,?,1)","http://insecure.test/",startIso,startIso);
  await store.run("INSERT INTO link_checks(url,state,checked,next_check,needs_browser) VALUES (?,'unknown',?,?,0)","https://no.test/z",startIso,startIso);
  const {exportBrowserLinkTargets}=await import("../lib/link-checks");
- const capped=await exportBrowserLinkTargets({limit:2});
+ const capped=await exportBrowserLinkTargets({limit:2,now:0});
  assert.deepEqual(capped,{version:1,targets:[{url:"https://b.test/x",quote:null},{url:"https://speedrun.a16z.com/faq",quote}]});
- const all=await exportBrowserLinkTargets();
+ const all=await exportBrowserLinkTargets({now:0});
  assert.deepEqual(all.targets.map(target=>target.url),["https://b.test/x","https://speedrun.a16z.com/faq","https://a.test/y"]);
  assert.doesNotThrow(()=>parseLinkTargetList(all));
+ const sortedUrls=["https://a.test/y","https://b.test/x","https://speedrun.a16z.com/faq"];
+ const dayWindow=await exportBrowserLinkTargets({limit:2,now:day});
+ const nextWindow=await exportBrowserLinkTargets({limit:2,now:2*day});
+ assert.deepEqual(dayWindow.targets.map(target=>target.url),["https://a.test/y","https://b.test/x"],"the day window must move the exported targets");
+ assert.deepEqual(nextWindow.targets.map(target=>target.url),["https://speedrun.a16z.com/faq","https://a.test/y"],"the next day window must rotate the exported target order");
+ for(const window of [dayWindow,nextWindow]){
+  assert.doesNotThrow(()=>parseLinkTargetList(window));
+ }
+ assert.deepEqual([...new Set([...dayWindow.targets,...nextWindow.targets].map(target=>target.url))].sort(),sortedUrls,"consecutive limit-2 windows must expose every target beyond the first window");
  await assert.rejects(exportBrowserLinkTargets({limit:0}),/limit/);
 });
 

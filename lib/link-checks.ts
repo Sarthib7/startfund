@@ -62,14 +62,18 @@ export async function linkTargets():Promise<Map<string,string|undefined>>{
 }
 
 // The browser job never sees the database. This export carries only the capped URLs that asked
-// for a browser plus their quote, oldest next_check first, with URL as a stable tie-break.
-export async function exportBrowserLinkTargets(options:{limit?:number}={}):Promise<LinkTargetList>{
+// for a browser plus their quote, oldest next_check first, with URL as a stable tie-break. Eligible
+// rows are rotated by UTC day so all of them are reached over successive days.
+export async function exportBrowserLinkTargets(options:{limit?:number;now?:number}={}):Promise<LinkTargetList>{
  const limit=options.limit??maxLinkTargets;
  if(!Number.isInteger(limit)||limit<1||limit>maxLinkTargets)throw new Error("Invalid browser target limit");
- const rows=await (await db()).all("SELECT url FROM link_checks WHERE needs_browser=1 AND url LIKE 'https://%' ORDER BY next_check ASC, url ASC LIMIT ?",limit);
+ const rows=await (await db()).all("SELECT url FROM link_checks WHERE needs_browser=1 AND url LIKE 'https://%' ORDER BY next_check ASC, url ASC");
+ const utcDay=Math.floor((options.now??Date.now())/dayMs);
+ const startIndex=rows.length?(utcDay*limit)%rows.length:0;
+ const rotated=rows.slice(startIndex).concat(rows.slice(0,startIndex));
  const quotes=await linkTargets();
  const targets:LinkRenderTarget[]=[];
- for(const row of rows){
+ for(const row of rotated.slice(0,limit)){
   const url=String(row.url);
   if(!httpsUrl(url))continue;
   const quote=quotes.get(url);
