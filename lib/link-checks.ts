@@ -2,8 +2,12 @@ import {db} from "./database";
 import {deadStatus,probeLink,type LinkProbe} from "./funders";
 import {funderOffers} from "./offers";
 import {programOffers} from "./program-offers";
+import {quoteFound} from "./quote-match";
 import {noteSource} from "./run-details";
+import {httpsUrl,maxLinkTargets,type LinkRenderTarget,type LinkTargetList} from "./link-render-targets";
 import type {Source} from "./sources";
+
+export {quoteFound} from "./quote-match";
 
 // Runner: checks whether a catalog link and a program's offer link still work, and whether an
 // amount we quote is still on the page. A link gone on two checks on different days is hidden
@@ -27,25 +31,6 @@ export const defaultBatchSize=40;
 const atOnce=5, batchMs=150_000;
 const thinPageChars=300;
 const epoch=new Date(0).toISOString();
-
-function normalizeText(value:string){
- return value.normalize("NFKC")
-  .replace(/&#x([0-9a-f]+);/gi,(_,hex)=>String.fromCodePoint(parseInt(hex,16)))
-  .replace(/&#(\d+);/g,(_,dec)=>String.fromCodePoint(Number(dec)))
-  .replace(/[\u2018\u2019\u201A\u2032]/g,"'")
-  .replace(/[\u201C\u201D\u201E\u2033]/g,"\"")
-  .replace(/[\u2010-\u2015\u2212]/g,"-")
-  .replace(/&nbsp;/gi," ").replace(/&amp;/gi,"&").replace(/&quot;/gi,"\"")
-  .replace(/&#39;|&apos;|&rsquo;|&lsquo;/gi,"'").replace(/&ldquo;|&rdquo;/gi,"\"")
-  .replace(/\s+/g," ").trim().toLowerCase();
-}
-// Crude but enough: the page text we check against is never shown, only compared.
-function textOf(html:string){
- return normalizeText(html.replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<[^>]+>/g," "));
-}
-export function quoteFound(html:string,quote:string){
- return textOf(html).includes(normalizeText(quote));
-}
 
 // Every offer's source link and its exact quote, static (lib/program-offers.ts) and published-figure
 // (lib/offers.ts, read once per run). The first quote seen for a URL wins; programs don't repeat a URL.
@@ -74,6 +59,27 @@ export async function linkTargets():Promise<Map<string,string|undefined>>{
  for(const url of catalog)targets.set(url,quotes.get(url));
  for(const [url,quote] of quotes)if(!targets.has(url))targets.set(url,quote);
  return targets;
+}
+
+// The browser job never sees the database. This export carries only the capped URLs that asked
+// for a browser plus their quote, oldest next_check first, with URL as a stable tie-break. Eligible
+// rows are rotated by UTC day so all of them are reached over successive days.
+export async function exportBrowserLinkTargets(options:{limit?:number;now?:number}={}):Promise<LinkTargetList>{
+ const limit=options.limit??maxLinkTargets;
+ if(!Number.isInteger(limit)||limit<1||limit>maxLinkTargets)throw new Error("Invalid browser target limit");
+ const rows=await (await db()).all("SELECT url FROM link_checks WHERE needs_browser=1 AND url LIKE 'https://%' ORDER BY next_check ASC, url ASC");
+ const utcDay=Math.floor((options.now??Date.now())/dayMs);
+ const startIndex=rows.length?(utcDay*limit)%rows.length:0;
+ const rotated=rows.slice(startIndex).concat(rows.slice(0,startIndex));
+ const quotes=await linkTargets();
+ const targets:LinkRenderTarget[]=[];
+ for(const row of rotated.slice(0,limit)){
+  const url=String(row.url);
+  if(!httpsUrl(url))continue;
+  const quote=quotes.get(url);
+  targets.push({url,quote:quote&&quote.length<=500?quote:null});
+ }
+ return {version:1,targets};
 }
 
 export type ProbeInput={status:number|null;redirectedHome:boolean;text:string;bodyFetched:boolean};
