@@ -14,8 +14,11 @@ const backed=(...terms:Terms):Offer=>({...credits(...terms),needs:"investor"});
 
 export const programOffers:Readonly<Record<string,readonly Offer[]>>={
  // Accelerators and grants
- "a16z-speedrun":[cash(500_000,1_000_000,"USD","Our standard deal is up to $1M: $500K for 10% upfront on a SAFE, and up to an additional $500K in your next qualifying round ($2M+) within 18 months.","https://speedrun.a16z.com/faq","For equity. $500K comes at the start. The rest needs a new round of at least $2M within 18 months.")],
- "nsf-seed":[cash(null,2_000_000,"USD","Apply for up to $2 million in seed funding with zero equity.","https://seedfund.nsf.gov/our-program/","Across all phases. The first phase pays up to $305,000.")],
+ "a16z-speedrun":[cash(500_000,500_000,"USD","Our standard deal is up to $1M: $500K for 10% upfront on a SAFE, and up to an additional $500K in your next qualifying round ($2M+) within 18 months.","https://speedrun.a16z.com/faq","For equity. Up to $500K more can follow with a new round.")],
+ "nsf-seed":[
+  cash(null,305_000,"USD","Receive up to $305,000 in non-dilutive funding for research and development (R&D) to build your prototype or proof-of-concept over six to 18 months.","https://seedfund.nsf.gov/our-program/","The first phase."),
+  cash(null,2_000_000,"USD","Apply for up to $2 million in seed funding with zero equity.","https://seedfund.nsf.gov/our-program/","Across all phases; later phases need a finished first phase."),
+ ],
  "nlnet-restack":[cash(5_000,50_000,"EUR","We are seeking project proposals between 5.000 and 50.000 €","https://nlnet.nl/restack/")],
  "nlnet-codesupply":[cash(5_000,50_000,"EUR","We are seeking project proposals between 5.000 and 50.000 €","https://nlnet.nl/codesupply/")],
  "sovereign-tech-fund":[cash(50_000,null,"EUR","The estimated cost of the proposed work must exceed €50,000 (our current minimum commission threshold).","https://www.sovereign.tech/programs/fund","Paid as a commission for agreed work on open source software.")],

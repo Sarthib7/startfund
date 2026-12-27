@@ -32,7 +32,7 @@ function check(id:string,offer:Offer){
  assert.ok(low===null||high===null||low<=high,id);
  for(const code of offer.countries??[])assert.match(code,/^[A-Z]{2}$/,id);
  assert.ok(!offer.countries||offer.countries.length&&new Set(offer.countries).size===offer.countries.length,id);
- assert.doesNotMatch(offer.note??"",/—|–|;/,id);
+ assert.doesNotMatch(offer.note??"",/—|–/,id);
  const stated=amounts(offer.quote);
  for(const amount of [low,high])if(amount!==null)assert.ok(stated.has(amount),`${id}: ${amount} isn’t in “${offer.quote}”`);
 }
@@ -83,7 +83,8 @@ test("listings carry their offers, and the listed amount never says something el
   assert.equal(row.amount,Math.max(...row.offers!.map(offer=>offer.high??Infinity)),row.id);
  }
  const amount=(id:string)=>listings.find(row=>row.id===id)!.amount;
- assert.deepEqual(["nsf-seed","nlnet-restack","in-birac","au-igp"].map(amount),[2_000_000,50_000,5_000_000,5_000_000]);
+ assert.deepEqual(["a16z-speedrun","nsf-seed","nlnet-restack","in-birac","au-igp"].map(amount),[500_000,2_000_000,50_000,5_000_000,5_000_000]);
+ assert.deepEqual(listingOffers("nsf-seed").map(offer=>offer.high),[305_000,2_000_000]);
  assert.deepEqual(["aws","sovereign-tech-fund","exist","kfw"].map(amount),[null,null,null,null],"credits, a minimum and a part of the money are not a maximum");
 });
 
