@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { opportunityLocation, regions, type Match, type Profile } from "../lib/domain";
+import { listingFunderHref } from "../lib/funder-links";
 import { amountFigure, dateFigure, fitLabels, fitLevel, formatDate, formatMoney, kindLine, matchReasons } from "../lib/match-copy";
 import { fitSignals, signalNames } from "../lib/match-insights";
 import { FitMeter, SignalMark } from "./fit";
@@ -17,7 +19,7 @@ export function MatchDialog({match,now,stage,draftsPerDay,onClose}:{match:Match;
  // The three signals already say these; only extra conditions need a line of their own.
  const conditions=checks.filter(text=>text!==match.regionNote&&!/your field|which stages|check yours$/.test(text));
  const amount=amountFigure(match),date=dateFigure(match,now);
- const level=fitLevel(match.score);
+ const level=fitLevel(match.score),about=listingFunderHref(match);
  const emailUseful=Boolean(match.contact)||["VC","Grant","Tender","Growth"].includes(match.kind);
  async function write(){
   setBusy(true);setError("");
@@ -45,7 +47,7 @@ export function MatchDialog({match,now,stage,draftsPerDay,onClose}:{match:Match;
    </dl>
    {match.deadline&&match.deadlineNote&&<p className="meta">{match.deadlineNote}</p>}
    {match.noticeExpires&&<p className="meta">The notice expires {formatDate(match.noticeExpires)}.</p>}
-   <div className="ws-dialog-actions"><a className="primary" href={match.url} target="_blank" rel="noreferrer">Open official page ↗</a></div>
+   <div className="ws-dialog-actions"><a className="primary" href={match.url} target="_blank" rel="noreferrer">Open official page ↗</a>{about&&<Link className="funder-link" href={about}>About this funder</Link>}</div>
    <section className="ws-fitbox"><div className="ws-fitbox-head"><h3>{fitLabels[level]}</h3><p><strong>{match.score}</strong> of 100</p></div>
     <FitMeter score={match.score} scale/>
     <dl className="ws-signals">{signals.map(({key,state,text})=><div key={key}><dt>{signalNames[key]}</dt><dd><SignalMark state={state}/>{text}</dd></div>)}</dl>

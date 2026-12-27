@@ -11,6 +11,9 @@ export const evidenceSchema=[
  )`,
  "CREATE INDEX IF NOT EXISTS evidence_observation_history ON evidence_observations(source,record_id,seq DESC)",
  "CREATE INDEX IF NOT EXISTS evidence_observation_run ON evidence_observations(run_id)",
+ // lib/funder-portfolio.ts repeats these expressions word for word, or SQLite would scan the whole table.
+ `CREATE INDEX IF NOT EXISTS evidence_portfolio_funder ON evidence_observations(coalesce(json_extract(data,'$.funderId'),json_extract(data,'$.entityId')))
+  WHERE json_extract(data,'$.kind')='Portfolio company'`,
  ...["UPDATE","DELETE"].map(event=>`CREATE TRIGGER IF NOT EXISTS evidence_observation_no_${event.toLowerCase()}
   BEFORE ${event} ON evidence_observations BEGIN SELECT RAISE(ABORT,'Evidence observations are immutable'); END`),
  `CREATE TABLE IF NOT EXISTS evidence_replays (

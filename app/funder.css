@@ -1,0 +1,30 @@
+/* The page for one funder. Everything else on it comes from workspace.css. */
+.ws .funder-link{position:relative;z-index:1;display:inline-flex;align-items:center;width:fit-content;min-height:44px;font-size:15px;font-weight:500}
+.ws .funder-head{align-items:flex-start;margin-top:8px}
+.ws .funder-head>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.ws .funder-head .warning{margin-top:8px}
+.ws .funder-money>div{display:grid;gap:4px}
+.ws .funder-money>div+div{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.ws .funder-money .meta a{display:inline-block;padding-block:4px}
+.ws .funder-money .ws-unknown{font-weight:500}
+.ws .funder-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:28px 40px}
+.ws .funder-chart{display:grid;gap:12px;align-content:start;min-width:0}
+.ws .funder-chart h3+.meta{margin-top:-8px}
+.ws .funder-chart small{margin-left:8px;color:var(--muted);font-size:13px;font-weight:400}
+.ws .funder-rows{display:grid;padding:0;list-style:none}
+.ws .funder-rows li{display:flex;justify-content:space-between;gap:4px 24px;padding:12px 0}
+.ws .funder-rows li+li{border-top:1px solid var(--line)}
+.ws .funder-rows li>div{display:grid;align-content:start;min-width:0;overflow-wrap:anywhere}
+.ws .funder-rows li>div+div{flex:none;justify-items:end;text-align:right}
+.ws .funder-rows strong{font-weight:600;font-variant-numeric:tabular-nums}
+.ws .funder-rows :is(span,a){font-size:14px}
+.ws .funder-rows span{color:var(--muted)}
+.ws .funder-rows a{padding-block:4px}
+.ws .funder-sources{display:grid;gap:8px;padding:0;list-style:none;font-size:15px}
+.ws .funder-sources a{display:inline-block;padding-block:4px}
+@media(max-width:600px){
+ .ws .funder-head{flex-wrap:wrap}
+ .ws .funder-head>div{flex-basis:calc(100% - 80px)}
+ .ws .funder-rows li{flex-direction:column}
+ .ws .funder-rows li>div+div{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;text-align:left}
+}

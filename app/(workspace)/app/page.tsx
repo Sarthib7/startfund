@@ -8,6 +8,7 @@ import { withTrackRecords } from "../../../lib/track-record";
 import { blankProfile } from "../../../lib/blank-profile";
 import Dashboard from "../../dashboard";
 import { currentIdentity } from "../identity";
+import "../../funder.css";
 export const dynamic="force-dynamic";
 export const metadata={title:"My funding — Startfund"};
 export default async function FundingRadarApp({searchParams}:{searchParams:Promise<{view?:string|string[];match?:string|string[]}>}){
