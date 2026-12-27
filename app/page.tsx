@@ -10,6 +10,9 @@ import { LandingRadarPreview, type RadarPreviewRow } from "./landing-radar-previ
 import { guideUrl, mcpEndpoint, origin } from "./.well-known/_lib/discovery";
 import { remoteInstallConfig } from "./.well-known/_lib/skill";
 import { curatedProgramRows } from "../lib/programs";
+import { planCards } from "../lib/plan-cards";
+import { LandingShortlist, exampleShortlist } from "./landing-shortlist";
+import { PlanCards } from "./pricing/plan-cards";
 
 const preview = {
  title: "Startfund — Give your agent a funding radar.",
@@ -57,7 +60,9 @@ const steps = [
  ["Check the shortlist", "Compare deadlines and eligibility rules against the official sources. Pick a match and ask your agent to draft an introduction."],
 ];
 
-const catalog = curatedProgramRows(new Date().toISOString());
+const now = new Date().toISOString();
+const catalog = curatedProgramRows(now);
+const shortlisted = exampleShortlist(catalog, now);
 const samples = [
  ["nlnet-restack", "€5,000 to €50,000", "Open internet projects must release their work under a free and open-source license."],
  ["nsf-seed", "Up to $2M across phases", "US small businesses start with a Project Pitch. Full proposals need an invitation."],
@@ -111,14 +116,15 @@ export default function Landing() {
   <header className="landing-nav">
    <Link href="/" className="brand"><BrandMark size={32}/>Startfund</Link>
    <nav aria-label="Primary">
-    <a href="#product">How it works</a><Link href="/catalog">Catalog</Link><Link href="/pricing">Pricing</Link><a href="#tools">Developers</a>
+    <a href="#product">How it works</a><Link href="/catalog">Catalog</Link><a href="#pricing">Pricing</a><a href="#tools">Developers</a>
    </nav>
    <div className="landing-actions">
     <ThemeToggle/>
     <Link className="landing-login" href="/login?next=%2Fapp">Sign in <span aria-hidden="true">↗</span></Link>
    </div>
   </header>
-  <main className="landing-layout">
+  <main>
+  <div className="landing-layout">
    <section className="landing-hero">
     <div className="landing-intro">
      <p className="landing-label">
@@ -128,6 +134,7 @@ export default function Landing() {
      <h1>Give your agent<br/>a <em>funding radar.</em></h1>
      <p className="landing-sub">Find grants, investors and startup credits that fit your project. Get deadlines, amounts and official links right in your chat.</p>
      <AgentAudience endpoint={mcpEndpoint} config={remoteInstallConfig} prompt={agentPrompt}/>
+     <p className="landing-web">Not using an AI agent? <Link href="/login?next=%2Fapp">Find funding in your browser</Link></p>
     </div>
    </section>
    <div className="office-backdrop"><FounderJourney/></div>
@@ -143,7 +150,7 @@ export default function Landing() {
    <section className="landing-section" id="product">
     <h2>How it works</h2>
     <ol className="landing-steps">{steps.map(([title, body],i) => <li key={title}>
-     <span className="landing-label">0{i+1}</span><h3>{title}</h3><p>{body}</p>
+     <span className="landing-step" aria-hidden="true">{i+1}</span><h3>{title}</h3><p>{body}</p>
     </li>)}</ol>
    </section>
    <section className="landing-section" id="tools">
@@ -159,10 +166,27 @@ export default function Landing() {
     </details>
     <details><summary>12 public tools</summary><McpTools/></details>
    </section>
+  </div>
+  {shortlisted.length > 1 && <section className="landing-wide landing-browser" id="browser">
+   <div>
+    <h2>No agent? Use your browser.</h2>
+    <p>Describe your idea once. You get a ranked list that says why each program fits, what isn’t clear yet and when it closes.</p>
+    <Link className="landing-button install-button" href="/login?next=%2Fapp">Find my funding</Link>
+    <p className="landing-small">Free. You only need an email address.</p>
+   </div>
+   <LandingShortlist matches={shortlisted} now={now}/>
+  </section>}
+  <section className="landing-wide" id="pricing">
+   <h2>Start free. Upgrade to see it all.</h2>
+   <PlanCards cards={planCards()} action={plan => plan === "Free" ?
+    <Link className="landing-button" href="/login?next=%2Fapp">Start free</Link> :
+    <Link className="landing-button" href="/login?next=%2Fpricing">Choose {plan}</Link>}/>
+   <p className="landing-small">Fit is worked out the same way on every plan. The same account works in your browser and your agent.</p>
+  </section>
   </main>
   <footer className="landing-footer">
    <a className="brand" href="#"><BrandMark/>Startfund</a>
-   <Link href="/catalog">Explore catalog</Link><Link href="/pricing">Pricing</Link><Link href="/login?next=%2Fapp">Create account</Link>
+   <Link href="/catalog">Explore catalog</Link><a href="#pricing">Pricing</a><Link href="/login?next=%2Fapp">Create account</Link>
   </footer>
  </div>;
 }
