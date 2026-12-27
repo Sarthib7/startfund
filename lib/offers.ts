@@ -3,9 +3,10 @@ import {figureOffer} from "./published-figures";
 
 // What one company can get from one program or investor, as its own page states it. Amounts are in major units.
 // low and high: a range, "up to" (low null), "from" (high null) or one exact amount (both the same).
+// needs: "investor" when only startups with an investor, venture funding or a partner's referral get this amount.
 // countries: where these terms apply, as ISO codes. Left out when they apply wherever the program is open.
 export type Offer={type:"cash"|"credits";low:number|null;high:number|null;currency:string;countries?:string[];
- note?:string;quote:string;checked:string;url:string};
+ needs?:"investor";note?:string;quote:string;checked:string;url:string};
 
 // Deals and first cheques we store for accelerators and investors, by funder id. Terms for a place we can't name in
 // country codes are left out, because nobody could tell which companies they are for.

@@ -9,6 +9,8 @@ const checked="2026-12-27";
 type Terms=[low:number|null,high:number|null,currency:string,quote:string,url:string,note?:string];
 const offer=(type:Offer["type"])=>(...[low,high,currency,quote,url,note]:Terms):Offer=>({type,low,high,currency,...(note?{note}:{}),quote,checked,url});
 const cash=offer("cash"),credits=offer("credits");
+// Credits only for startups with an investor, venture funding or a partner's referral.
+const backed=(...terms:Terms):Offer=>({...credits(...terms),needs:"investor"});
 
 export const programOffers:Readonly<Record<string,readonly Offer[]>>={
  // Accelerators and grants
@@ -19,17 +21,26 @@ export const programOffers:Readonly<Record<string,readonly Offer[]>>={
  "sovereign-tech-fund":[cash(50_000,null,"EUR","The estimated cost of the proposed work must exceed €50,000 (our current minimum commission threshold).","https://www.sovereign.tech/programs/fund","Paid as a commission for agreed work on open source software.")],
  exist:[cash(null,30_000,"EUR","Sachmittel für Teams: 30.000 €","https://exist.de/programm/gruendungsstipendium/","For materials, as a team. A single founder gets up to €10,000. Each founder also gets a monthly grant.")],
  // Credits
- aws:[credits(null,200_000,"USD","Apply for up to $200,000 in AWS Activate Credits, with additional credits available for AI startups ready to scale.","https://aws.amazon.com/startups/credits/","Needs a partner such as an investor or accelerator. Self-funded startups get up to $5,000.")],
- google:[credits(null,350_000,"USD","Up to $350,000 in Cloud credits over two years.","https://cloud.google.com/startup","For AI startups with funding. Other startups get less.")],
- microsoft:[credits(null,150_000,"USD","Access up to $150K USD in Startup credits to build, test, and scale on Azure","https://www.microsoft.com/en-us/startups")],
- "vercel-startups":[credits(null,30_000,"USD","Vercel for Startups gives eligible teams up to $30,000 in Flexible Commitment Amount","https://vercel.com/startups")],
- "devin-startups":[credits(15_000,15_000,"USD","$15K in free credits hit your account.","https://devin.ai/startups","Devin also matches what you spend, up to $50K. That isn’t counted here.")],
+ aws:[
+  backed(null,200_000,"USD","Apply for up to $200,000 in AWS Activate Credits, with additional credits available for AI startups ready to scale.","https://aws.amazon.com/startups/credits/","Needs a partner such as an investor or accelerator."),
+  credits(null,5_000,"USD","Up to $5,000 USD in Activate Credits","https://aws.amazon.com/startups/credits/","For self-funded startups. You start with $1,000."),
+ ],
+ google:[
+  backed(null,350_000,"USD","Up to $350,000 in Cloud credits over two years.","https://cloud.google.com/startup","For AI startups with funding. Other startups with funding get up to $200,000."),
+  credits(2_000,2_000,"USD","Start ($2k) tier is designed for startups founded in the past 2 years, with a working MVP, a clear business model, and plans to seek venture funding soon.","https://cloud.google.com/startup","For startups without funding that plan to raise soon."),
+ ],
+ microsoft:[credits(null,150_000,"USD","Access up to $150K USD in Startup credits to build, test, and scale on Azure","https://www.microsoft.com/en-us/startups","You get up to $5,000 after a business check. The rest comes as you use more Azure.")],
+ "vercel-startups":[backed(null,30_000,"USD","Vercel for Startups gives eligible teams up to $30,000 in Flexible Commitment Amount","https://vercel.com/startups","Needs a Vercel partner such as an investor or accelerator.")],
+ "devin-startups":[credits(15_000,15_000,"USD","$15K in free credits hit your account.","https://devin.ai/startups","Devin also matches what you spend, up to $50K. That isn’t counted here. Without an investor you need many customers already.")],
  "databricks-startups":[credits(null,200_000,"USD","Qualifying startups can receive up to $200K in credits for Databricks and Neon.","https://www.databricks.com/product/startups")],
  "posthog-startups":[credits(50_000,50_000,"USD","$50,000 in PostHog credits for 12 months","https://posthog.com/startups")],
- "datadog-startups":[credits(null,100_000,"USD","A year of Datadog (up to $100k in credits)","https://www.datadoghq.com/partner/datadog-for-startups/")],
- "mongodb-startups":[credits(null,15_000,"USD","Accepted startups receive up to $15,000 in MongoDB Atlas credits.","https://www.mongodb.com/solutions/startups")],
- "github-startups":[credits(10_000,10_000,"USD","Eligible startups receive $10,000 in GitHub credits to use across the full GitHub Enterprise platform for up to 12 months.","https://github.com/enterprise/startups")],
- "cloudflare-startups":[credits(null,350_000,"USD","Receive up to $350,000 in credits for a year to support your startup.","https://www.cloudflare.com/startups/","The highest of three levels. Startups without outside funding get $10,000.")],
+ "datadog-startups":[backed(null,100_000,"USD","A year of Datadog (up to $100k in credits)","https://www.datadoghq.com/partner/datadog-for-startups/","Needs a referral from a Datadog partner.")],
+ "mongodb-startups":[backed(null,15_000,"USD","Accepted startups receive up to $15,000 in MongoDB Atlas credits.","https://www.mongodb.com/solutions/startups","The amount depends on your stage and your investor or accelerator.")],
+ "github-startups":[backed(10_000,10_000,"USD","Eligible startups receive $10,000 in GitHub credits to use across the full GitHub Enterprise platform for up to 12 months.","https://github.com/enterprise/startups","Needs outside funding and a GitHub partner.")],
+ "cloudflare-startups":[
+  backed(null,350_000,"USD","Receive up to $350,000 in credits for a year to support your startup.","https://www.cloudflare.com/startups/","For startups that raised $5M or more. With less, a partner’s startups get $100,000."),
+  credits(10_000,10_000,"USD","Get started with $10k in credits to build and launch your product, no minimum funding required.","https://www.cloudflare.com/startups/","For startups that raised less than $1M."),
+ ],
  // Government programs
  "fr-french-tech":[cash(null,30_000,"EUR","Elle peut couvrir jusqu’à 70 % des dépenses éligibles prévisionnelles dans la limite de 30 000 €.","https://bpifrance-creation.fr/encyclopedie/aides-a-creation-a-reprise-dentreprise/synthese-aides-a-creation-profil/aides-porteurs","Covers up to 70% of the costs.")],
  "fr-innovup":[cash(null,500_000,"EUR","dans la limite de 500.000€ de subvention","https://www.iledefrance.fr/aides-et-appels-a-projets/innovup","The grant part only. Loans come on top and have to be paid back.")],
