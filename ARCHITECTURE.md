@@ -8,11 +8,33 @@ Last updated: 2026-12-27 (agent payment surfaces merged and deployed; MCP endpoi
 
 Startfund is a source-backed startup-funding catalog + Funding Radar + MCP server. Three planes:
 
-- **Data plane** — crawls funding sources, stores opportunities/funders/signals in Turso (libSQL), refreshes on a schedule and lazily on read.
+- **Data plane** — crawls funding sources, stores opportunities/funders/signals in Turso (libSQL). It refreshes on a schedule only; opening a page never starts a crawl.
 - **App plane** — Next.js 16 app (Vercel): catalog/radar UI, accounts, billing, the public MCP gateway, the funding REST API.
 - **Agent plane** — a pluggable-key model client for drafts/analysis, plus a standalone cron runner for the pipeline jobs. (A full "Hermes" funding agent is planned, not built — see `docs/superpowers/plans/2026-12-23-hermes-funding-agent.md`.)
 
 ## Data plane
+
+### The database is the meeting point
+Runners collect, check and store. The app, the API and MCP only read what is stored.
+
+```
+official APIs and feeds --+
+plain HTML pages ---------+-> runners -> evidence_observations -> funder_money -> funder_money_summary -> app, API, MCP
+pages that need a browser-+   (daily,    (every record, kept      (one row per    (ready-made totals)    (read only)
+                               capped)    with its source)         award)
+```
+
+Listings follow the same idea through `sources` and `opportunities`: `sourceRows` writes them on a schedule and `storedSourceRows` reads them (`lib/store.ts`).
+
+Rules for money data:
+1. Every number keeps its source link and date.
+2. Announced and awarded money are never added together.
+3. Currencies are never mixed in one total.
+4. No record means "No public record found", never zero.
+5. A round total isn't what one investor paid.
+6. Every run has a page and request limit and continues where the last one stopped.
+
+Three actions still work live, on what the user typed: reading their own website, writing a draft and the AI analysis.
 
 ### Stores (`lib/database.ts`)
 Schema is created inline (no migration files), `CREATE TABLE IF NOT EXISTS`. Connection picks remote Turso vs local SQLite via `lib/database-target.mjs` + `TURSO_DATABASE_URL` (`lib/database.ts` `open()`).
@@ -31,7 +53,7 @@ Schema is created inline (no migration files), `CREATE TABLE IF NOT EXISTS`. Con
 | `funder_money`, `funder_money_summary` | announced and awarded money per funder: one row per award, and totals per class, basis, currency and source, split by sector and country; both rebuilt from `evidence_observations` and read through `funderMoney()`. Sector names come from the source's codes through the tables in `lib/award-sectors.ts`; `tag_basis` says whether the source named the sector (`source`) or a table did (`rule`) | `lib/funder-money-schema.ts`, `lib/funder-money.ts`, `lib/award-sectors.ts` |
 
 ### Refresh path (`lib/store.ts:54-92`, `sourceRows`)
-On a catalog/radar read past the 20-min TTL (`lib/store.ts:17`), or on schedule: fetch+parse the source (`observeSource`), read `priorRows`, then in ONE atomic `store.batch(writes)`:
+On schedule: fetch+parse the source (`observeSource`), read `priorRows`, then in ONE atomic `store.batch(writes)`:
 1. `reopenStatements` — un-archive items that returned and are no longer Closed (`lib/archive.ts`, `lib/store.ts:64-70`).
 2. `archiveStatements` — archive dropped (`delisted`) / now-Closed (`expired`) items (`lib/archive.ts`).
 3. `DELETE FROM opportunities WHERE source=?` + reinsert current rows.
@@ -67,7 +89,7 @@ Async/trust boundaries: model calls are 25s-aborted; the model payload excludes 
 - The homepage supplies one title, description and static image for Open Graph and X cards (`app/page.tsx:14-29`). A sharing service reads the HTML and requests `public/brand/startfund-social.png` at `/brand/startfund-social.png` without signing in (`proxy.ts:56-60`). The test checks the public URL and the PNG dimensions (`tests/skill-surface.test.ts:213-230`).
 - `AgentAudience` opens a setup dialog (`app/agent-audience.tsx:6-39`). `SkillCopy` waits for the browser to write the selected text to the clipboard. On failure, it shows the text for manual copying (`app/skill-copy.tsx:5-34`). The page does not configure the client or start OAuth. The user adds the server in their client and approves access there.
 - `Landing` places one survey map behind the whole page. The office sits beside the hero and funding examples, or below setup on narrow screens (`app/page.tsx:108-134`, `app/landing.css:55-69`, `app/landing.css:150-169`). The setup command stays in Developer reference (`app/page.tsx:149-159`).
-- The page follows the system color scheme, even without JavaScript. After hydration, `ThemeToggle` lets the visitor choose light or dark mode until reload. The page, floors and desk lights use the same color scheme (`app/founder-journey.tsx:37-56`, `app/founder-journey.tsx:101-122`, `app/founder-journey.tsx:205-218`, `app/landing.css:1-31`).
+- The page follows the system color scheme, even without JavaScript. `ThemeToggle` lets the visitor choose light or dark, and the choice is kept in `localStorage` for every page (`app/theme.tsx`). The page, floors and desk lights use the same color scheme (`app/founder-journey.tsx:37-56`, `app/founder-journey.tsx:101-122`, `app/founder-journey.tsx:205-218`, `app/landing.css:1-31`).
 - `FounderJourney` measures page scroll and observes layout changes. `officeProgress` uses the position of `#tools`, so expanding the developer reference does not rewind growth. `journeyFrame` expands the view above and below the founder across six reversible stages (`app/founder-journey.tsx:5-33`, `app/founder-journey.tsx:61-90`). The test compares heights at a fixed width to catch scenes that shrink as they widen (`tests/skill-surface.test.ts:129-140`).
 - `Deck` draws stepped floors. Walkways connect the desks to the meeting room, kitchen, garden and games area (`app/founder-journey.tsx:269-276`, `app/founder-journey.tsx:290-351`, `app/founder-journey.tsx:373-412`). The characters and grant are illustrations, not account data.
 - The server renders a still bedroom. With JavaScript enabled, the characters keep moving when scrolling stops. The office stays still if the visitor prefers reduced motion (`app/founder-journey.tsx:58-98`, `app/landing.css:208-235`).

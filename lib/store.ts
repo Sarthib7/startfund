@@ -339,7 +339,7 @@ export async function completedRadar(p:Profile,scope:string,load?:(p:Profile)=>P
   return task;
 }
 export async function builderBundle(profile?:Profile) {
-  const results=await Promise.all([sourceRows("Accelerator directory"),sourceRows("Official program links")]);
+  const results=await Promise.all([storedSourceRows("Accelerator directory"),storedSourceRows("Official program links")]);
   return results.flatMap(r=>r.items).filter(item=>item.kind==="Perks")
     .sort((a,b)=>perkScore(b,profile)-perkScore(a,profile));
 }

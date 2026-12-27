@@ -29,7 +29,7 @@ const hopByHop = ["connection", "keep-alive", "transfer-encoding", "content-leng
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// funding_report scans live sources and regularly runs past 30 seconds. A
+// funding_report builds a full report from stored data and can run past 30 seconds. A
 // shorter function limit would cut the streamed answer mid-response.
 export const maxDuration = 60;
 
