@@ -38,7 +38,7 @@ export default async function Pricing(){
  ];
  return <>
   <div className="ws-head"><div><h1>{current!=="Free"?`You’re on ${current}`:found>free?`See all ${found} of your matches`:"Plans"}</h1>
-   <p className="ws-lead">{current!=="Free"?"You can cancel any time under Manage billing.":found>free?`Your last search found ${found}. The Free plan shows the top ${free}, and a paid plan opens the other ${found-free}.`:"Start free. Upgrade when you want to see every match."}</p></div></div>
+   <p className="ws-lead">{current!=="Free"?"You can switch or cancel any time on Stripe’s billing page.":found>free?`Your last search found ${found}. The Free plan shows the top ${free}, and a paid plan opens the other ${found-free}.`:"Start free. Upgrade when you want to see every match."}</p></div></div>
   {billingConfig()?<BillingControls cards={cards} current={current}/>:<><PlanCards cards={cards} current={current}/><p className="ws-note">Paid plans aren’t available yet. Everything in Free works today.</p></>}
   <section className="ws-compare" aria-labelledby="compare"><h2 id="compare">Compare the plans</h2>
    <table><thead><tr><td/>{names.map(name=><th scope="col" key={name}>{name}</th>)}</tr></thead>
@@ -47,7 +47,7 @@ export default async function Pricing(){
    </table></section>
   <section className="ws-answers" aria-label="Good to know">
    <div><h3>Does paying improve my fit?</h3><p>No. Fit is worked out the same way on every plan. Paying shows you more of the list.</p></div>
-   <div><h3>How do I pay or cancel?</h3><p>Payment happens on Stripe. After you subscribe, a Manage billing button appears on this page, and you can cancel there.</p></div>
+   <div><h3>How do I pay or cancel?</h3><p>Payment happens on Stripe. After you subscribe, Manage billing on this page and in <Link href="/app/profile">your profile</Link> lets you change your card or cancel.</p></div>
    <div><h3>What is an AI analysis?</h3><p>A short written summary of your matches that says which to look at first. You’ll find it in your <Link href="/app?view=report">report</Link>.</p></div>
   </section>
  </>;

@@ -181,7 +181,7 @@ export default function Landing() {
    <h2>Start free. Upgrade to see it all.</h2>
    <PlanCards cards={planCards()} action={plan => plan === "Free" ?
     <Link className="landing-button" href="/login?next=%2Fapp">Start free</Link> :
-    <Link className="landing-button" href="/login?next=%2Fpricing">Choose {plan}</Link>}/>
+    <Link className="landing-button" href={`/login?next=${encodeURIComponent(`/pricing?plan=${plan}`)}`}>Choose {plan}</Link>}/>
    <p className="landing-small">Fit is worked out the same way on every plan. The same account works in your browser and your agent.</p>
   </section>
   </main>
