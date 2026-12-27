@@ -47,6 +47,8 @@ export const homepageLinkHeaders = [
 ];
 
 const config: NextConfig = {
+ // In development, keep Next's badge off the account controls at the bottom left.
+ devIndicators: { position: "bottom-right" },
  headers() {
   return [...homepageLinkHeaders, ...htmlSecurityHeaders, ...apiSecurityHeaders];
  },

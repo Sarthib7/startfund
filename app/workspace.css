@@ -46,7 +46,9 @@ body:has(.ws dialog[open]){overflow:hidden}
 .ws .ws-nav a[aria-current]{background:var(--accent-soft);color:var(--accent-strong);font-weight:600}
 .ws-account{margin-top:auto;padding:14px 12px 0;border-top:1px solid var(--line);font-size:14px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 .ws-account strong{font-weight:600}
-.ws-account button,.ws-link,.ws-back{border:0;background:none;padding:0;min-height:44px;color:var(--accent);font-weight:500;text-decoration:underline;text-underline-offset:3px}
+.ws .theme-toggle:not([hidden]){display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;padding:0;background:none;color:var(--accent)}
+.ws .theme-toggle:hover{background:var(--surface-soft)}
+.ws-account form button,.ws-link,.ws-back{border:0;background:none;padding:0;min-height:44px;color:var(--accent);font-weight:500;text-decoration:underline;text-underline-offset:3px}
 .ws-main{width:min(1060px,100% - 80px);margin-inline:auto;padding:48px 0 80px;min-width:0}
 
 /* The public report has the same look without the sidebar. */

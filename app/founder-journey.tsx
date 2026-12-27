@@ -34,27 +34,6 @@ export function journeyFrame(progress:number) {
 
 type Frame = ReturnType<typeof journeyFrame>;
 
-export function ThemeToggle() {
- const [systemDark,setSystemDark] = useState<boolean | null>(null);
- const [choice,setChoice] = useState<boolean | null>(null);
- useEffect(() => {
-  const media = matchMedia("(prefers-color-scheme: dark)");
-  const sync = () => setSystemDark(media.matches);
-  sync();
-  media.addEventListener("change",sync);
-  return () => media.removeEventListener("change",sync);
- },[]);
- if (systemDark === null) return null;
- const dark = choice ?? systemDark;
- const label = dark ? "Switch to light mode" : "Switch to dark mode";
- return <button type="button" className="theme-toggle" data-theme={dark ? "dark" : "light"}
-  aria-label={label} title={label} onClick={()=>setChoice(!dark)}>
-  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-   {dark ? <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></> : <path d="M20.5 14A9 9 0 0 1 10 3.5a9 9 0 1 0 10.5 10.5Z"/>}
-  </svg>
- </button>;
-}
-
 export function FounderJourney() {
  const [progress,setProgress] = useState<number | null>(null);
 

@@ -28,8 +28,8 @@
  font:16px/1.55 var(--font-geist),system-ui,sans-serif;
  -webkit-font-smoothing:antialiased;
 }
-.landing-shell:has(.theme-toggle[data-theme="light"]){color-scheme:light}
-.landing-shell:has(.theme-toggle[data-theme="dark"]){color-scheme:dark}
+:root[data-theme="light"] .landing-shell{color-scheme:light}
+:root[data-theme="dark"] .landing-shell{color-scheme:dark}
 .landing-shell :is(h1,h2,h3,p,ul,ol,blockquote,pre){margin:0}
 .landing-shell :is(ul,ol){list-style:none;padding:0}
 .landing-shell a{color:inherit;text-underline-offset:4px}
@@ -47,7 +47,7 @@
 .landing-nav nav{gap:36px}
 .landing-nav a{width:fit-content;text-decoration:none;min-height:42px;font-size:14px;font-weight:500}
 .landing-actions{justify-self:end;display:flex;gap:10px;align-items:center}
-.landing-shell .theme-toggle{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;color:var(--accent)}
+.landing-shell .theme-toggle:not([hidden]){display:grid;place-items:center;width:42px;height:42px;border-radius:50%;color:var(--accent)}
 .landing-shell .theme-toggle:hover{background:var(--tint)}
 .landing-nav .landing-login{gap:12px;border:1px solid var(--edge);padding:0 17px;border-radius:8px}
 .landing-nav .landing-login:hover{border-color:var(--accent);text-decoration:none}
