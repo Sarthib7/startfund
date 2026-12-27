@@ -89,6 +89,8 @@ test("premium delivery rejects an Authorization header when CRON_SECRET is unset
  const {GET}=await cronRoute("/api/cron/premium-delivery");
  const response=await GET(new Request(`${origin}/api/cron/premium-delivery`,{headers:{authorization:"Bearer test-cron-secret"}}));
  assert.equal(response.status,401);
+ const undefinedToken=await GET(new Request(`${origin}/api/cron/premium-delivery`,{headers:{authorization:"Bearer undefined"}}));
+ assert.equal(undefinedToken.status,401,"a header literally equal to the unset secret must be refused");
 });
 
 test("valid CRON_SECRET passes the edge and reaches premium delivery as unconfigured 503",async(t)=>{
@@ -99,5 +101,4 @@ test("valid CRON_SECRET passes the edge and reaches premium delivery as unconfig
  const {GET}=await cronRoute("/api/cron/premium-delivery");
  const response=await GET(new Request(`${origin}/api/cron/premium-delivery`,{headers:{authorization:"Bearer test-cron-secret"}}));
  assert.equal(response.status,503,"unconfigured premium delivery must report 503");
- assert.notEqual(response.status,401);
 });

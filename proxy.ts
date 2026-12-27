@@ -9,16 +9,17 @@ const wantsMarkdown=(request:NextRequest)=>(request.headers.get("accept")??"").t
 // Only these RFC 8414 / RFC 9728 documents belong to the auth handler. Every
 // other /.well-known path is served by its own public Next route.
 const oauthWellKnown=(path:string)=>path.startsWith("/.well-known/oauth-authorization-server")||path==="/.well-known/openid-configuration"||path.startsWith("/.well-known/oauth-protected-resource");
-// The MCP gateway has its own OAuth gate, and the skill documents are meant to
-// be readable by any agent, so the beta session must not cover these paths.
+// The MCP gateway has its own OAuth gate and is bypassed via mcpPath(path)
+// below, not through publicPaths. The skill documents are meant to be readable
+// by any agent, so the beta session must not cover these paths.
 // /api/x402/report gates on the x402 PAYMENT-SIGNATURE header instead of a session: a paying agent sends no Authorization header and no beta cookie, so the exact path is allowlisted to keep session auth from shadowing the payment.
 const publicPaths=new Set(["/SKILL.md","/SKILLS.md","/openapi-v1.yaml","/api/x402/report"]);
 // Public HTML pages that must render without a beta session, and still receive
 // a CSP nonce from this proxy.
 const publicPages=new Set(["/login","/admin/sign-in","/admin/access"]);
-const nonHtmlPaths=new Set(["/agent-markdown","/SKILL.md","/SKILLS.md","/openapi-v1.yaml"]);
+const nonHtmlPaths=new Set(["/mcp","/mcp/","/agent-markdown","/SKILL.md","/SKILLS.md","/openapi-v1.yaml"]);
 function isHtmlPath(path:string){
- return !apiPath(path)&&!path.startsWith("/.well-known/")&&!mcpPath(path)&&!nonHtmlPaths.has(path)&&!/^\/s\/[^/]+\/(?:opengraph-image|twitter-image)$/.test(path);
+ return !apiPath(path)&&!path.startsWith("/.well-known/")&&!nonHtmlPaths.has(path)&&!/^\/s\/[^/]+\/(?:opengraph-image|twitter-image)$/.test(path);
 }
 function internalNext(request:NextRequest){
  const path=request.nextUrl.pathname;
