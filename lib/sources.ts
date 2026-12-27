@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { decodeHTML } from "entities";
 import { euCountryCodes, type Opportunity } from "./domain";
+import type { Offer } from "./offers";
 import { corporateProgramRows } from "./facts";
 import { governmentProgramRows } from "./government-programs";
 import { curatedProgramRows } from "./programs";
@@ -83,7 +84,24 @@ const euRow = z.object({reference:str,url:str,metadata:z.object({
   identifier:z.array(z.string()).optional(), startDate:z.array(z.string()).optional(),
   type:z.array(z.string()).optional(), callccm2Id:z.array(z.string()).optional(), callTitle:z.array(z.string()).optional(),
   description:z.array(z.string()).optional(), descriptionByte:z.array(z.string()).optional(),
+  topicConditions:z.array(z.string()).optional(), budgetOverview:z.array(z.string()).optional(),
 })});
+const euBudget=z.object({budgetTopicActionMap:z.record(z.string(),z.array(z.object({action:z.string(),minContribution:z.unknown().optional(),maxContribution:z.unknown().optional()})))});
+// The feed gives the EU contribution per project, and most projects are shared by several partners. So it only counts
+// when the topic takes one applicant alone, and when its own text states the same amounts.
+function euOffer({identifier,topicConditions,budgetOverview,description,descriptionByte}:z.infer<typeof euRow>["metadata"],url:string,at:string):Offer|null {
+  if(!identifier?.[0] || !/\bby one legal entity \(mono-beneficiary\)/i.test(cleanText(topicConditions?.join(" "),1e6)??"")) return null;
+  let budget:unknown;
+  try { budget=JSON.parse(budgetOverview?.[0]??""); } catch { return null; }
+  const actions=Object.values(euBudget.safeParse(budget).data?.budgetTopicActionMap??{}).flat().filter(a=>a.action.startsWith(identifier[0]+" - "));
+  const low=cash(actions[0]?.minContribution), high=cash(actions[0]?.maxContribution);
+  if(actions.length!==1 || !high || (low && low>high)) return null;
+  const quote=(cleanText((description??descriptionByte??[]).join(" "),1e6)??"").split(/(?<=[.!?])\s+/).find(sentence=>{
+    const stated:string[]=sentence.replace(/(?<=\d)[.,\s](?=\d{3}(?!\d))/g,"").match(/\d+/g)??[];
+    return [low??high,high].every(amount=>stated.includes(String(amount)));
+  });
+  return quote ? {type:"cash",low,high,currency:"EUR",quote,checked:at.slice(0,10),url} : null;
+}
 export function parseEu(raw:unknown,fetchedAt:string):Opportunity[] {
   const {results} = z.object({results:z.array(z.unknown())}).parse(raw);
   return results.flatMap(x => {
@@ -110,8 +128,9 @@ export function parseEu(raw:unknown,fetchedAt:string):Opportunity[] {
       eic ? `EIC Accelerator ${eic} — ${r.metadata.title[0]}` : r.metadata.title[0];
     const safeTitle=cleanText(title,300);
     if(!safeTitle) return [];
+    const offer=competitive ? null : euOffer(r.metadata,listing,fetchedAt);
     return [{id:`eu-${competitive?"competitive-":""}${key}`,title:safeTitle,kind:"Grant",region:"EU",source:"EU Funding & Tenders",url:listing,deadline,status,opensAt,programme,
-      description:cleanText((r.metadata.description ?? r.metadata.descriptionByte ?? []).join(" "),4500)??undefined,amount:null,currency:"EUR",eligibility:null,fetchedAt}];
+      description:cleanText((r.metadata.description ?? r.metadata.descriptionByte ?? []).join(" "),4500)??undefined,amount:offer?.high??null,...(offer?{awardFloor:offer.low,offers:[offer]}:{}),currency:"EUR",eligibility:null,fetchedAt}];
   });
 }
 const hnRow = z.object({objectID:z.string().regex(/^\d+$/),title:str,url:z.string().nullable().optional(),created_at_i:z.number().nonnegative().optional()});
@@ -326,7 +345,7 @@ const ukGrantList="https://www.find-government-grants.service.gov.uk/grants";
 const ukGrantRow=z.object({
  label:z.string().regex(/^[a-z0-9-]+$/),grantName:str,grantApplicantType:z.array(z.string()),
  grantLocation:z.array(z.string()),grantShortDescription:z.string().optional(),grantFunder:z.string().optional(),
- grantMaximumAward:z.unknown(),grantApplicationOpenDate:z.string().optional(),grantApplicationCloseDate:z.string().optional(),
+ grantMinimumAward:z.unknown().optional(),grantMaximumAward:z.unknown(),grantTotalAwardAmount:z.unknown().optional(),grantApplicationOpenDate:z.string().optional(),grantApplicationCloseDate:z.string().optional(),
 });
 const ukRegions:Record<string,string>={England:"GB-ENG",Scotland:"GB-SCT",Wales:"GB-WLS","Northern Ireland":"GB-NIR"};
 const londonOffset=new Intl.DateTimeFormat("en",{timeZone:"Europe/London",timeZoneName:"longOffset"});
@@ -363,10 +382,14 @@ export function parseUkGovernmentGrants(html:string,at:string) {
   const opensAt=date(r.grantApplicationOpenDate), deadline=ukGrantDeadline(r.grantApplicationCloseDate);
   const closed=deadline && (deadline.includes("T")?Date.parse(deadline)<=Date.parse(at):deadline<today);
   const status=closed?"Closed":opensAt && opensAt>today?"Forthcoming":opensAt && deadline?"Open":"Program link";
+  // £1 is what funders enter when there is no minimum. If the maximum is then the whole scheme, nobody set a limit per grant.
+  const least=cash(r.grantMinimumAward), most=cash(r.grantMaximumAward), floor=least && least>1 ? least : null;
+  const amount=least===1 && most===cash(r.grantTotalAwardAmount) ? null : most;
   return [{id:"gb-find-"+r.label,title,kind:"Grant",region:"UK",countries:["GB"],
    ...(!national?{subdivisions:[...new Set(subdivisions)]}:{}),
    description,eligibility:"Listed for private-sector applicants; check the individual grant’s rules.",
-   source:"UK Find a Grant",url:ukGrantList+"/"+r.label,opensAt,deadline,status,currency:"GBP",amount:cash(r.grantMaximumAward),fetchedAt:at}];
+   source:"UK Find a Grant",url:ukGrantList+"/"+r.label,opensAt,deadline,status,currency:"GBP",amount,
+   ...(amount && floor && floor<=amount ? {awardFloor:floor}:{}),fetchedAt:at}];
  });
  return {rows,totalGrants};
 }

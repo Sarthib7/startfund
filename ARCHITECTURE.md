@@ -64,6 +64,8 @@ Steps 3 and 4 are one statement per table, whatever the number of listings. Ever
 
 A returning item is re-signalled by step 4; the archive row deletion durably records the reopen. No separate event type (keeps the MCP `get_funding_updates` contract unchanged). `listingStatus` derives Open/Rolling/Late/Forthcoming/Closed at read time (`lib/domain.ts:191-196`); Closed is hidden from catalog/radar (`lib/store.ts:229`, `lib/domain.ts:219`).
 
+Listings carry `offers` (`lib/offers.ts`): what one company can get, with the quote and link it comes from. Hand-read program amounts live in `lib/program-offers.ts`, and a listing of an organisation in the funder directory uses that funder's figures. From feeds, only EU topics for a single applicant get one (`euOffer` in `lib/sources.ts`), because other EU amounts are for a project shared by several partners.
+
 ### Jobs (`lib/scheduled-crawlers.ts`, `lib/funders.ts`, `lib/store.ts`)
 Pure TypeScript data jobs (no LLM): `runScheduledCrawlers` (`:123`), `runKnownFundingCrawlers` (`:107`), `runFundingOutcomes` (`:144`), `runFundingDiscovery` (`:148`), `syncFunders` (`lib/funders.ts:740`), `catalog` (`lib/store.ts:212`). Each source is gated by `crawler_state.next_run` (20 h, because the daily cron starts anywhere within its hour), so repeat/concurrent runs are idempotent and cheap.
 

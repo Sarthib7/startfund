@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import test from "node:test";
 import {governmentProgramRows} from "../lib/government-programs";
 import {funderSeeds} from "../lib/funders";
@@ -6,7 +7,8 @@ import type {Offer} from "../lib/offers";
 import {listingOffers,programOffers} from "../lib/program-offers";
 import {curatedProgramRows} from "../lib/programs";
 import {figureOffer,isOffer,publishedFigures} from "../lib/published-figures";
-import {sources} from "../lib/sources";
+import {parseEu,parseUkGovernmentGrants,sources} from "../lib/sources";
+import {mergeOpportunities} from "../lib/store";
 
 const at="2026-12-27T00:00:00.000Z";
 const listings=[...curatedProgramRows(at),...await sources["Accelerator directory"](at),...governmentProgramRows(at)];
@@ -76,4 +78,27 @@ test("listings carry their offers, and the listed amount never says something el
  const amount=(id:string)=>listings.find(row=>row.id===id)!.amount;
  assert.deepEqual(["nsf-seed","nlnet-restack","in-birac","au-igp"].map(amount),[2_000_000,50_000,5_000_000,5_000_000]);
  assert.deepEqual(["aws","sovereign-tech-fund","exist","kfw"].map(amount),[null,null,null,null],"credits, a minimum and a part of the money are not a maximum");
+});
+
+// Rows from real responses of both services on 2026-12-27, with the long texts cut to the parts that matter here.
+const fixture=(name:string)=>JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`,import.meta.url),"utf8"));
+test("EU topics give an amount only when one applicant gets it alone and the text confirms it",()=>{
+ const raw=fixture("eu-funding-tenders"),[own,consortium,empty,equity]=parseEu(raw,at);
+ const url="https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/topic-details/HORIZON-WIDERA-2027-01-WIDENING-01";
+ assert.deepEqual(own.offers,[{type:"cash",low:500_000,high:1_000_000,currency:"EUR",checked:"2026-12-27",url,
+  quote:"An amount between EUR 500.000 and max EUR 1.000.000 in the form of a lump sum for a period of up to 2 years is considered appropriate."}]);
+ check(own.id,own.offers![0]);
+ assert.deepEqual([own.amount,own.awardFloor],[1_000_000,500_000]);
+ // A shared project, a topic without figures and one where the EU buys shares.
+ for(const row of [consortium,empty,equity])assert.deepEqual([row.amount,row.offers],[null,undefined],row.id);
+ const change=(metadata:object)=>parseEu({results:[{...raw.results[0],metadata:{...raw.results[0].metadata,...metadata}}]},at)[0];
+ for(const metadata of [{budgetOverview:raw.results[1].metadata.budgetOverview},{budgetOverview:["not JSON"]},{topicConditions:[]},{type:["8"]},
+  {descriptionByte:["<p>Up to EUR 40.000.000 is available for the call.</p>"]}])assert.deepEqual([change(metadata).amount,change(metadata).offers],[null,undefined]);
+});
+test("Find a Grant keeps real minimums and never shows the whole scheme as one grant",()=>{
+ const data={props:{pageProps:{searchResult:fixture("uk-find-a-grant"),totalGrants:5}}};
+ const {rows}=parseUkGovernmentGrants(`<script id="__NEXT_DATA__" type="application/json">${JSON.stringify(data)}</script>`,at);
+ assert.deepEqual(rows.map(row=>[row.awardFloor,row.amount]),[[1_000_000,130_000_000],[undefined,35_000],[undefined,null],[2_500_000,5_000_000],[75_000,750_000]]);
+ const innovate={...rows[0],id:"innovate-uk-1",source:"Innovate UK",amount:null,awardFloor:undefined};
+ assert.deepEqual(mergeOpportunities([innovate,rows[0]]).map(row=>[row.id,row.awardFloor,row.amount]),[["innovate-uk-1",1_000_000,130_000_000]]);
 });
