@@ -114,7 +114,7 @@ Every week, check Startfund for my company.
 | --- | --- |
 | \`search_funding\` | You need catalog entries or funding signals before a profile exists. |
 | \`analyze_company\` | You have a company URL and need a draft profile first. |
-| \`recommend\` | You have a confirmed profile and need a ranked shortlist with a funding check. |
+| \`recommend\` | You have a confirmed profile and need the amount the company could apply for and a ranked shortlist. |
 | \`builder_bundle\` | You need free tiers, startup credits and builder perks. |
 | \`funding_report\` | You need the cited report with amounts, ranges, totals and sources. |
 | \`get_funding_updates\` | You need new listings and deadline changes after a cursor. Metered by plan. |
@@ -126,15 +126,16 @@ Every week, check Startfund for my company.
 | \`update_delivery_preferences\` | You manage email and alert settings for a Premium account. |
 | \`create_checkout\` | The builder wants to upgrade. It returns a Stripe URL; a human completes payment. |
 
-For a funding question: draft a profile with \`analyze_company\` if you only have a URL, and confirm it with the builder. Call \`recommend\`, then \`funding_report\` for the cited report. When the builder picks a match, call \`draft_outreach\` with the same profile and the listing id.
+For a funding question, first ask for four things: the project name, the idea or website, the country and the stage. With a website, draft the profile with \`analyze_company\` and confirm it with the builder. Without a country the amount leaves out every local program. Call \`recommend\`, then \`funding_report\` for the cited report. When the builder picks a match, call \`draft_outreach\` with the same profile and the listing id.
 
 A successful call puts the JSON in \`result.content[0].text\` as a string. A failed call returns \`result.isError: true\` with the error text in the same field.
 
 ## 8. Report a result
 
-- Lead with the route: grant, tender, accelerator, VC, or perk. Then the amount and the deadline.
-- Report every amount as published. Keep the currency and the stated basis.
-- Link every row to its source URL.
+- Lead with the number. \`recommend\` and \`funding_report\` return \`potential\`. Say \`potential.summary\` as it is, for example "Acme could apply for up to ...". Then give the breakdown from \`potential.parts\`: grants, one accelerator, a first investor. Name each program with its amount and link its \`url\`. Give \`potential.credits\` separately.
+- Say "could apply for", never "will get". The money is never guaranteed, and no company gets all of it. Do not add amounts yourself or convert currencies. If \`main\` is null, say how many places fit and that they publish no amount.
+- Then list the matches. Lead with the route: grant, tender, accelerator, VC, or perk. Then the amount and the deadline.
+- Report every amount as published. Keep the currency and the stated basis. Link every row to its source URL.
 - A missing amount is unknown, not zero. A published ceiling is a maximum, not an award.
 - Keep track record separate from fit. Report linked sample counts and dates; do not treat obligations or commitments as deployed cash, lifetime award outlays as fiscal-year payments, or cross-agency recipient matches as startup success. When the report says insufficient evidence, do not invent a score. Unknown outcomes are not failures.
 - Eligibility is confirmed at the source, not by this skill.

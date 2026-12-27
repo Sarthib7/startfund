@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { kinds, profileSchema } from "../../../lib/domain";
 import { fundingReport, renderReportMarkdown } from "../../../lib/funding-report";
-import { invalidInput } from "../../../lib/mcp-response";
+import { fromMcp, invalidInput, shortPotential } from "../../../lib/mcp-response";
 import { visibleReport } from "../../../lib/visibility";
 import { withUsage } from "../../../lib/usage";
 
@@ -22,6 +22,7 @@ export async function POST(request: Request) {
   return withUsage(request, "assistant", "report", async identity => {
     const { format, ...query } = input.data;
     const report = visibleReport(await fundingReport(query), identity.plan);
-    return NextResponse.json({ ...(format !== "markdown" && { report }), ...(format !== "json" && { markdown: renderReportMarkdown(report) }) }, { headers: { "Cache-Control": "no-store" } });
+    const data = report.potential && fromMcp(request) ? { ...report, potential: shortPotential(report.potential) } : report;
+    return NextResponse.json({ ...(format !== "markdown" && { report: data }), ...(format !== "json" && { markdown: renderReportMarkdown(report) }) }, { headers: { "Cache-Control": "no-store" } });
   },{scope:"funding:report"});
 }

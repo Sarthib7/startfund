@@ -98,8 +98,9 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [matches, scannedAt, warnings, projectCheck]
+                required: [matches, scannedAt, warnings, projectCheck, potential]
                 properties:
+                  potential: {$ref: '#/components/schemas/Potential'}
                   matches:
                     type: array
                     items:
@@ -156,8 +157,9 @@ paths:
                   markdown: {type: string}
                   report:
                     type: object
-                    required: [generatedAt, profile, routes, totals, coverage, citations, disclaimer]
+                    required: [generatedAt, profile, potential, routes, totals, coverage, citations, disclaimer]
                     properties:
+                      potential: {$ref: '#/components/schemas/Potential'}
                       generatedAt: {type: string, format: date-time}
                       profile: {type: object, additionalProperties: {type: string}}
                       routes:
@@ -403,6 +405,66 @@ components:
         label: {type: string}
         matches: {type: array, items: {type: object}}
         ranges: {type: array, items: {type: object}}
+    Money:
+      type: object
+      required: [currency, total]
+      properties:
+        currency: {type: string}
+        total: {type: number}
+    PotentialItem:
+      type: object
+      required: [id, name, url, quote, low, high, currency, counted, why]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        url: {type: string, format: uri, description: The page that states the amount}
+        quote: {type: [string, 'null'], description: The exact words on that page}
+        note: {type: string}
+        low: {type: [number, 'null']}
+        high: {type: [number, 'null']}
+        currency: {type: string}
+        counted: {type: number, description: What this program adds to the total. 0 if it is not counted.}
+        why: {type: string}
+    PotentialItems:
+      type: object
+      required: [count, items]
+      properties:
+        count: {type: integer}
+        items: {type: array, items: {$ref: '#/components/schemas/PotentialItem'}}
+    Potential:
+      type: object
+      description: What the company could apply for, added up from amounts the programs publish. Every grant counts once, plus one accelerator and one investor. It is not a promise. Currencies are never converted or added together.
+      required: [main, others, parts, credits, unpublished, notCounted, needsCountry, needsStage, summary]
+      properties:
+        summary: {type: string, description: One text to show or say as it is}
+        main:
+          description: The total in the company's currency, or null if no program publishes an amount that counts
+          oneOf: [{$ref: '#/components/schemas/Money'}, {type: 'null'}]
+        others: {type: array, description: Totals in other currencies, items: {$ref: '#/components/schemas/Money'}}
+        note: {type: string}
+        parts:
+          type: array
+          items:
+            allOf:
+              - {$ref: '#/components/schemas/PotentialItems'}
+              - type: object
+                required: [id, total, others]
+                properties:
+                  id: {enum: [grants, accelerator, investor]}
+                  total: {type: number, description: In the currency of main}
+                  others: {type: array, items: {$ref: '#/components/schemas/Money'}}
+        credits:
+          description: Free credits, never part of main
+          allOf:
+            - {$ref: '#/components/schemas/PotentialItems'}
+            - type: object
+              required: [totals]
+              properties:
+                totals: {type: array, items: {$ref: '#/components/schemas/Money'}}
+        unpublished: {type: integer, description: Matches that do not say how much they give}
+        notCounted: {$ref: '#/components/schemas/PotentialItems'}
+        needsCountry: {type: boolean, description: No country is set, so local programs are left out}
+        needsStage: {type: boolean}
     HasTrackRecord:
       type: object
       required: [trackRecord]

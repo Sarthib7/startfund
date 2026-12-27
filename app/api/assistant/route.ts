@@ -2,8 +2,9 @@ import { z } from "zod";
 import { analyzeCompany } from "../../../lib/company";
 import { profileSchema } from "../../../lib/domain";
 import { draftMatch,draftMissing } from "../../../lib/draft-match";
-import { fromMcp,invalidInput,publicUrl,shortListing } from "../../../lib/mcp-response";
+import { fromMcp,invalidInput,publicUrl,shortListing,shortPotential } from "../../../lib/mcp-response";
 import { generateOutreach } from "../../../lib/outreach";
+import { withPotential } from "../../../lib/potential-scan";
 import { createShare, getShare, reportShareIds } from "../../../lib/shares";
 import { builderBundle, completedRadar } from "../../../lib/store";
 import { withUsage } from "../../../lib/usage";
@@ -39,8 +40,8 @@ export async function POST(request:Request) {
  return withUsage(request,metering[value.action],`assistant:${value.action}`,async (identity,charge)=>{
   if(value.action==="analyze_company")return Response.json(await analyzeCompany(value.company));
   if(value.action==="recommend"){
-   const radar=visibleRadar(await completedRadar(value.profile,identity.actor),identity.plan,value.profile);
-   return Response.json(fromMcp(request)?{...radar,matches:radar.matches.map(shortListing)}:radar);
+   const radar=visibleRadar(await withPotential(await completedRadar(value.profile,identity.actor),value.profile),identity.plan,value.profile);
+   return Response.json(fromMcp(request)?{...radar,matches:radar.matches.map(shortListing),...(radar.potential?{potential:shortPotential(radar.potential)}:{})}:radar);
   }
   if(value.action==="draft_outreach"){
    let denied:Response|undefined,charged=false;

@@ -41,7 +41,7 @@
     },
     {
       "name": "recommend",
-      "description": "Rank open funding for one confirmed profile and return a project funding check. Use it first for \"what funding fits this company\". Next, call funding_report for a cited report, or draft_outreach with a match id. Ranges are estimates from public data, not financial advice.",
+      "description": "Rank open funding for one confirmed profile and add up what the company could apply for. Use it first for \"what funding fits this company\". Ask for project name, idea or website, country and stage first. Lead with potential.summary, then potential.parts with links; never call the money guaranteed. Next, call funding_report for a cited report, or draft_outreach with a match id. Ranges are estimates from public data, not financial advice.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -306,7 +306,7 @@
     },
     {
       "name": "funding_report",
-      "description": "Return a cited funding report for a confirmed profile: shortlisted grants, accelerators and investors with published amounts, per-currency ranges and their basis, totals and sources. Amounts are estimates from public data, not financial advice, and a missing amount stays null. The default sends the report twice, as data and as markdown: set format to json or markdown to halve the response.",
+      "description": "Return a cited funding report for a confirmed profile: what the company could apply for (potential), shortlisted grants, accelerators and investors with published amounts, per-currency ranges and their basis, totals and sources. Amounts are estimates from public data, not financial advice, and a missing amount stays null. The default sends the report twice, as data and as markdown: set format to json or markdown to halve the response.",
       "inputSchema": {
         "type": "object",
         "properties": {

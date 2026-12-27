@@ -1,3 +1,4 @@
+import type { Potential } from "./potential";
 import type { visibleCatalog } from "./visibility";
 
 const descriptionLimit=400;
@@ -10,6 +11,10 @@ export function shortListing<T extends {description?:string}>(row:T):T{
  if(!text||text.length<=descriptionLimit)return row;
  return {...row,description:text.slice(0,descriptionLimit).replace(/\s+\S*$/,"")+"…"};
 }
+
+// `count` still says how many were left out.
+export const shortPotential=(potential:Potential):Potential=>
+ ({...potential,notCounted:{...potential.notCounted,items:potential.notCounted.items.slice(0,5)}});
 
 export function shortCatalog(data:ReturnType<typeof visibleCatalog>){
  return {...data,opportunities:data.opportunities.map(shortListing),

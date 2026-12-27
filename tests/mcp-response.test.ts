@@ -5,6 +5,8 @@ import { POST as report } from "../app/api/report/route";
 import { POST as assistant } from "../app/api/assistant/route";
 import { GET as catalogGet } from "../app/api/catalog/route";
 import { db } from "../lib/database";
+import { shortPotential } from "../lib/mcp-response";
+import type { Potential } from "../lib/potential";
 import { respond } from "../scripts/mcp-protocol.mjs";
 
 const profile={name:"Example",description:"Software for industrial energy efficiency",sector:"Climate software",stage:"Pre-seed",needs:["Grant"],companyCountry:"GB"};
@@ -56,6 +58,11 @@ test("recommend shortens long descriptions for MCP callers only",async()=>{
  assert.ok(row.description.length<=401&&row.url&&row.amount===10000);
  assert.deepEqual(short.projectCheck.coverage,full.projectCheck.coverage);
  assert.equal(short.matches.length,full.matches.length);
+ assert.deepEqual(short.potential,full.potential);
+ assert.deepEqual(short.potential.main,{currency:"GBP",total:20_000});
+ assert.match(short.potential.summary,/^Example could apply for up to £20,000/);
+ const {report}=await tool("funding_report",{profile,format:"json"});
+ assert.deepEqual(report.potential,short.potential,"both tools give the same number");
 });
 
 test("draft_outreach accepts a catalog id the profile did not match, and says what to do with an unknown one",async()=>{
@@ -95,4 +102,10 @@ test("the report route returns one format when asked and both by default",async(
  assert.deepEqual(rest,{});
  assert.match(markdown,/https:\/\/example\.com\//);
  assert.deepEqual(Object.keys(await tool("funding_report",{profile,format:"json"})),["report"]);
+});
+
+test("MCP callers get the first amounts that were left out and the full count",()=>{
+ const items=Array.from({length:9},(_,i)=>({id:String(i)})),short=shortPotential({notCounted:{count:9,items}} as unknown as Potential);
+ assert.equal(short.notCounted.items.length,5);
+ assert.equal(short.notCounted.count,9);
 });

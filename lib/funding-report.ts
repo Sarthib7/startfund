@@ -2,15 +2,19 @@ import { catalogRegions, type CatalogInput } from "./catalog-input";
 import { kinds, type Opportunity, type Profile } from "./domain";
 import { factSources } from "./facts";
 import { projectFunders } from "./funders";
+import { formatMoney } from "./match-copy";
+import { funderOffers } from "./offers";
+import { moneyList, potential, type Potential, type PotentialItem } from "./potential";
 import { projectCheck, projectDisclaimer } from "./project-check";
 import { sources } from "./sources";
 import { catalog, completedRadar } from "./store";
 import { withTrackRecords, type TrackRecord } from "./track-record";
 
 // One report capability behind the site, the agent tools and the MCP bridge.
-// The report only quotes amounts that a source publishes. It never adds, converts
-// or estimates them, and a missing amount stays null with the range basis saying
-// which sources did publish a figure. Ranked matches and range logic come from
+// The report only quotes amounts that a source publishes. It never converts or
+// estimates them, and a missing amount stays null with the range basis saying
+// which sources did publish a figure. Ranges and totals never add amounts. Only
+// `potential` does, within one currency and by the rules in lib/potential.ts. Ranked matches and range logic come from
 // projectCheck; opportunity and evidence collection comes from catalog and the
 // cached radar scan.
 
@@ -61,6 +65,8 @@ export type FundingReport = {
   generatedAt: string;
   profile: { stage: string; sector: string; region: string };
   routes: ReportRoute[];
+  // What the company could apply for, the same result as in the app and in recommend.
+  potential?: Potential;
   totals: { publishedHighByCurrency: Record<string, number>; matched: number; locked?: number };
   coverage: { sourcesConsulted: string[]; warnings: string[]; stale: boolean };
   citations: ReportCitation[];
@@ -74,7 +80,7 @@ export type FundingReportInput = {
   region?: string;
 };
 
-export const reportDisclaimer = `${projectDisclaimer} Totals show the highest published amount per currency; amounts are never added or converted, and a missing amount stays null.`;
+export const reportDisclaimer = `${projectDisclaimer} Totals show the highest single published amount per currency. The amount a company could apply for adds published amounts in one currency: each grant once, one accelerator and one investor. It is not a forecast, and no company gets all of it. Currencies are never converted or added together, and a missing amount stays null.`;
 
 const radarFreshMs = 5 * 60 * 1000;
 
@@ -109,10 +115,11 @@ export async function fundingReport(
     ...(region ? { region } : {}),
     limit: 60,
   };
-  const [found, radar, funders] = await Promise.all([
+  const [found, radar, funders, offers] = await Promise.all([
     catalog(filters),
     completedRadar(profile, "report"),
     projectFunders(),
+    funderOffers(),
   ]);
 
   const warnings = [...new Set([...found.warnings, ...radar.warnings])];
@@ -191,6 +198,7 @@ export async function fundingReport(
   return {
     generatedAt: new Date(now).toISOString(),
     profile: { stage: profile.stage, sector: profile.sector, region: check.fit.region },
+    potential: potential({ profile, matches: radar.matches, funders, offers, now }),
     routes,
     totals: { publishedHighByCurrency, matched },
     coverage: {
@@ -225,6 +233,29 @@ const rangeLabel = (range: ReportRange) => {
   }, ${range.confidence.toLowerCase()} confidence. ${range.basis}`;
 };
 
+const potentialLabels = { grants: "Grants", accelerator: "One accelerator", investor: "A first investor" };
+
+function potentialLines(result: Potential): string[] {
+  const item = ({ name, url, quote, counted, currency, why }: PotentialItem) =>
+    `  - [${mdLabel(name)}](${url}): ${counted ? `${formatMoney(counted, currency)}. ` : ""}${mdText(why)}.${quote ? ` Source text: "${mdText(quote)}"` : ""}`;
+  const hidden = (locked?: number) => (locked ? [`  - ${locked} more on a paid plan.`] : []);
+  return [
+    "## What you could apply for",
+    "",
+    mdText(result.summary),
+    "",
+    ...result.parts.filter((part) => part.count).flatMap((part) => [
+      `- ${potentialLabels[part.id]}: ${moneyList([...(part.total ? [{ currency: result.main!.currency, total: part.total }] : []), ...part.others])}`,
+      ...part.items.map(item),
+      ...hidden(part.locked),
+    ]),
+    ...(result.credits.count
+      ? [`- Free credits, not in the total: ${moneyList(result.credits.totals)}`, ...result.credits.items.map(item), ...hidden(result.credits.locked)]
+      : []),
+    ...(result.main || result.credits.count ? [""] : []),
+  ];
+}
+
 export function renderReportMarkdown(report: FundingReport): string {
   const lines: string[] = [
     "# Funding report",
@@ -233,6 +264,7 @@ export function renderReportMarkdown(report: FundingReport): string {
     "",
     `> ${report.disclaimer}`,
     "",
+    ...(report.potential ? potentialLines(report.potential) : []),
   ];
   for (const route of report.routes) {
     lines.push(`## ${route.label}`, "");

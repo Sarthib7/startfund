@@ -58,5 +58,6 @@ export function visibleReport(report:FundingReport,plan:Plan):FundingReport{
   publishedHighByCurrency[match.amount.currency]=Math.max(publishedHighByCurrency[match.amount.currency]??0,match.amount.high);
  }
  const matched=routes.reduce((total,route)=>total+route.matches.length,0);
- return {...report,routes,citations,coverage:{...report.coverage,sourcesConsulted},totals:{...report.totals,publishedHighByCurrency,matched,locked}};
+ const potential=report.potential&&visiblePotential(report.potential,routes.flatMap(route=>route.matches));
+ return {...report,...(potential?{potential}:{}),routes,citations,coverage:{...report.coverage,sourcesConsulted},totals:{...report.totals,publishedHighByCurrency,matched,locked}};
 }
