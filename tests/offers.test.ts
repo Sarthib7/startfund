@@ -13,8 +13,8 @@ const listings=[...curatedProgramRows(at),...await sources["Accelerator director
 const scales:Record<string,number>={k:1e3,thousand:1e3,m:1e6,mio:1e6,million:1e6,millionen:1e6,lakh:1e5,lakhs:1e5,crore:1e7,crores:1e7};
 // Every amount a text could mean: "$1.5M", "€3-10 million", "50.000 €", "30 000 €", "₹40 lakh".
 function amounts(text:string){
- const found=[...text.matchAll(/(\d+(?:[.,\s]\d+)*)(\s?-?\s?(?:thousand|millionen|million|mio|lakhs?|crores?|[km](?![a-z])))?/gi)].map(([,digits,unit])=>{
-  const plain=digits.replace(/[.,\s](?=\d{3}(?!\d))/g,"").replace(",",".");
+ const found=[...text.matchAll(/(\d+(?:[.,\s’]\d+)*)(\s?-?\s?(?:thousand|millionen|million|mio|lakhs?|crores?|[km](?![a-z])))?/gi)].map(([,digits,unit])=>{
+  const plain=digits.replace(/[.,\s’](?=\d{3}(?!\d))/g,"").replace(",",".");
   return {value:Number(plain),scale:scales[unit?.replace(/[\s-]/g,"").toLowerCase()??""]??1};
  });
  // In a range such as "$1-10 million" the unit belongs to both numbers.
@@ -36,7 +36,7 @@ function check(id:string,offer:Offer){
 }
 
 test("amounts are read from quotes in every way pages write them",()=>{
- for(const [text,...values] of [["$500K and $1.5M",500_000,1_500_000],["5.000 and 50.000 €",5000,50_000],["30 000 €",30_000],["$3-10 million",3_000_000,10_000_000],
+ for(const [text,...values] of [["$500K and $1.5M",500_000,1_500_000],["5.000 and 50.000 €",5000,50_000],["30 000 €",30_000],["EUR 5’000’000",5_000_000],["$3-10 million",3_000_000,10_000_000],
   ["up to ₹1 crore",10_000_000],["Rs. 15 Lakh",1_500_000],["$2+ million or 0,5 Mio",500_000]] as [string,...number[]][])
   for(const value of values)assert.ok(amounts(text).has(value),`${text}: ${value}`);
  assert.ok(!amounts("$50,000").has(5000));
