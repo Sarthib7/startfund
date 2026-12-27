@@ -56,3 +56,16 @@ test("recommend shortens long descriptions for MCP callers only",async()=>{
  assert.deepEqual(short.projectCheck.coverage,full.projectCheck.coverage);
  assert.equal(short.matches.length,full.matches.length);
 });
+
+test("draft_outreach accepts a catalog id the profile did not match, and says what to do with an unknown one",async()=>{
+ const store=await seeded,at=new Date().toISOString();
+ const rows=Array.from({length:40},(_,i)=>({...listing("us-"+i,"Museum archives."),title:"Museum archives "+i,region:"US",source:"Grants.gov",eligibility:"Museums"}));
+ await store.run("INSERT INTO sources VALUES (?,?,?)","Grants.gov",at,JSON.stringify(rows));
+ for(const row of rows)await store.run("INSERT INTO opportunities VALUES (?,?,?,?)",row.id,row.source,null,JSON.stringify(row));
+ const {opportunities}=await tool("search_funding",{q:"museum archives 39"}),{matches}=await tool("recommend",{profile});
+ const id=opportunities[0].id;
+ assert.equal(id,"us-39");
+ assert.ok(!matches.some((row:{id:string})=>row.id===id));
+ assert.match((await tool("draft_outreach",{profile,id})).subject,/Museum archives 39/);
+ assert.match((await tool("draft_outreach",{profile,id:"missing"})).error,/Call recommend/);
+});

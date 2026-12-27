@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { analyzeCompany } from "../../../lib/company";
 import { profileSchema } from "../../../lib/domain";
+import { draftMatch,draftMissing } from "../../../lib/draft-match";
 import { fromMcp,shortListing } from "../../../lib/mcp-response";
 import { generateOutreach } from "../../../lib/outreach";
 import { createShare, getShare, reportShareIds } from "../../../lib/shares";
 import { builderBundle, completedRadar } from "../../../lib/store";
 import { withUsage } from "../../../lib/usage";
-import { visibleOpportunities, visibleRadar } from "../../../lib/visibility";
+import { visibleRadar } from "../../../lib/visibility";
 
 const input=z.discriminatedUnion("action",[
  z.object({action:z.literal("analyze_company"),company:z.string().trim().min(1).max(240)}),
@@ -54,8 +55,8 @@ export async function POST(request:Request) {
     const limited=await charge("draft");
     if(limited)return limited;
    }
-   const match=visibleOpportunities(snapshot.matches,identity.plan).visible.find(m=>m.id===value.id);
-   if(!match)return Response.json({error:"Listing not found. Scan again."},{status:404});
+   const match=await draftMatch(snapshot.matches,value.id,identity.plan);
+   if(!match)return Response.json({error:draftMissing},{status:404});
    return Response.json(await generateOutreach(value.profile,match,identity.accountId&&identity.plan!=="Free"?identity.actor:null));
   }
   return Response.json(await builderBundle(value.profile));
