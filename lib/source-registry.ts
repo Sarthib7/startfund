@@ -42,8 +42,6 @@ export const sourceRegistry:readonly SourceDescriptor[]=[
  {name:"Innovate UK Business Connect opportunities",origin:"https://iuk-business-connect.org.uk",entry:"/opportunities/",market:"UK",format:"directory",
   path:/^\/opportunities\/[a-z0-9-]+\/$/,authoritative:true,
   rights:"Innovate UK Business Connect public opportunity pages; factual metadata and source links.",policy:standard},
- // Verified 2026-12-02: GET returns 200 RSS; robots.txt only disallows /wp-admin/.
- {name:"MassChallenge programme feed",origin:"https://masschallenge.org",entry:"/sitemap.rss",market:"US",format:"feed",
-  path:/^\/(?:challenge|traction|resolve|innovate|accelerator|dual-use|north-texas|global-innovation|security-and-resiliency)[a-z0-9-]*\/$/,authoritative:false,
-  rights:"MassChallenge public programme pages; factual metadata and source links.",policy:standard},
+ // MassChallenge is left out: its site answers 403 to our crawler (checked 2026-12-27) and we don't work around blocks.
+ // The funder directory keeps its curated entry and official link.
 ];

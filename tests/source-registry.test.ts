@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {sourceRegistry,type SourceDescriptor} from "../lib/source-registry";
 import {discoveryLinks,discoverySource,discoverySources} from "../lib/discovery-sources";
+import {funderSeeds} from "../lib/funders";
 
 const at="2026-12-01T12:00:00.000Z";
 const formats=new Set(["feed","sitemap","newsroom","directory"]), markets=new Set(["US","EU","DE","UK"]);
@@ -82,15 +83,15 @@ test("the four original sources keep their exact URLs, formats and filters",()=>
  }
 });
 
-test("the two verified expansion sources are present as data",()=>{
- const byName=new Map(sourceRegistry.map(row=>[row.name,row]));
- const iuk=byName.get("Innovate UK Business Connect opportunities"), massChallenge=byName.get("MassChallenge programme feed");
+test("the verified expansion source is present as data",()=>{
+ const iuk=sourceRegistry.find(row=>row.name==="Innovate UK Business Connect opportunities");
  assert.equal(iuk?.origin,"https://iuk-business-connect.org.uk");
  assert.equal(iuk?.entry,"/opportunities/");
  assert.equal(iuk?.format,"directory");
  assert.equal(iuk?.market,"UK");
- assert.equal(massChallenge?.origin,"https://masschallenge.org");
- assert.equal(massChallenge?.entry,"/sitemap.rss");
- assert.equal(massChallenge?.format,"feed");
- assert.equal(massChallenge?.market,"US");
+});
+
+test("MassChallenge blocks our crawler, so it is not crawled but stays in the directory with its official link",()=>{
+ assert.ok(discoverySources.every(source=>!new URL(source.url).hostname.endsWith("masschallenge.org")));
+ assert.equal(funderSeeds.find(funder=>funder.id==="masschallenge")?.url,"https://masschallenge.org/");
 });
