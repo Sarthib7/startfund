@@ -54,6 +54,27 @@ If Stripe refuses the change, for example because switching isn't allowed in the
 
 The script has not been run against any Stripe account with this addition yet.
 
+## Payments not on yet
+
+While Stripe is still verifying the business, live Checkout cannot take a payment. Before opening Checkout the server asks Stripe directly (`stripe.accounts.retrieveCurrent()`, the `charges_enabled` field) and keeps the answer in memory: a few minutes once it says yes, half a minute once it says no, so one hiccup doesn't nag Stripe on every request. Test mode always counts as ready, and a failed lookup also counts as ready, so a Stripe outage never blocks a real customer.
+
+`GET /api/billing/status` carries this as `paymentsReady:false`. The pricing page then shows a disabled "Payments open soon" button and the line "Paid plans open soon. Your free plan keeps working." instead of a red error. `POST .../checkout` and the agent/API checkout answer with the friendly 503 above and create nothing in Stripe. People who already have a paid plan can still open "Manage billing".
+
+## Developer mode
+
+A live deployment can let a few verified accounts rehearse with Stripe's test keys, without opening test payments to everyone. Set these alongside the live variables, naming them the same way:
+
+| Variable | What it is |
+| --- | --- |
+| `STRIPE_TEST_SECRET_KEY` | A sandbox secret key. Must start with `sk_test_` or `rk_test_`, otherwise it is ignored. |
+| `STRIPE_TEST_WEBHOOK_SECRET` | The sandbox webhook's `whsec_...` value |
+| `STRIPE_TEST_PRICE_ID` | Sandbox Pro price |
+| `STRIPE_TEST_PREMIUM_PRICE_ID` | Sandbox Premium price |
+| `STRIPE_TEST_PORTAL_CONFIGURATION` | Sandbox portal setup, optional |
+| `BILLING_TEST_EMAILS` | Comma-separated emails allowed to use the sandbox |
+
+An account only gets the test config when its email is both verified and on the list. For that account, status, checkout, confirm, portal, restore, the agent path and the plan shown everywhere all use the sandbox, and the pricing page says "Test mode. No real money moves. Use card 4242 4242 4242 4242." Everyone else is unaffected, and a test-mode checkout can never grant an unlisted account a paid plan, because the database already keeps test and live plans in separate rows. The webhook accepts an event signed with either secret, but only once its `livemode` flag agrees with the secret that verified it.
+
 ## What people see when it fails
 
 The texts are in [lib/billing-errors.ts](lib/billing-errors.ts). Stripe's own message only goes to the server log (`billing_browser_error` or `billing_agent_error`).

@@ -2,7 +2,7 @@ import {createHash,createHmac,randomBytes,randomUUID,timingSafeEqual} from "node
 import {isIP} from "node:net";
 import {agencyUsageSeparator} from "./agency-key-schema";
 import {agencyKeyIdentity,isAgencyKey,type AgencyScope} from "./agency-keys";
-import {billingAccount,billingConfig,billingKeyIdentity} from "./billing-state";
+import {billingAccount,billingConfig,billingConfigFor,billingKeyIdentity} from "./billing-state";
 import {db} from "./database";
 import {looksLikeMcpAccessToken,verifyMcpAccessToken} from "./mcp-token";
 import {plans} from "./plans";
@@ -75,7 +75,8 @@ export async function usageIdentity(request:Request,serviceKey?:string,options:{
   const claims=await verifyMcpAccessToken(request);
   if(claims?.sub){
    const ip=accountNetwork(await usageSecret(),claims.sub);
-   const plan=billing?(await billingAccount(billing.mode,claims.sub))?.plan??"Free":"Free";
+   const effective=billing&&await billingConfigFor(billing,claims.sub);
+   const plan=effective?(await billingAccount(effective.mode,claims.sub))?.plan??"Free":"Free";
    return {actor:"account:"+claims.sub,accountId:claims.sub,ip,plan};
   }
   if(options.bearerOnly)return null;
@@ -88,7 +89,8 @@ export async function usageIdentity(request:Request,serviceKey?:string,options:{
  const hasAccountCookie=request.headers.get("cookie")?.includes("startfund-account.");
  const account=hasAccountCookie?await (await import("./accounts")).readAccount(request.headers):null;
  if(account){
-  const plan=billing?(await billingAccount(billing.mode,account.id))?.plan??"Free":"Free";
+  const effective=billing&&await billingConfigFor(billing,account.id);
+  const plan=effective?(await billingAccount(effective.mode,account.id))?.plan??"Free":"Free";
   return {actor:"account:"+account.id,accountId:account.id,ip,plan};
  }
  const {id,cookie}=readVisitor(request,secret);

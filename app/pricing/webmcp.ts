@@ -9,6 +9,7 @@ export type SubscribeState={
  pro:boolean;
  premiumEnabled:boolean;
  plan:"Free"|"Pro"|"Premium";
+ paymentsReady?:boolean;
 };
 
 export type ModelContextLike={
@@ -55,6 +56,7 @@ export function buildSubscribeTool(ctx:SubscribeToolContext):SubscribeTool{
    if(!state.enabled)return "Billing is unavailable on this Startfund deployment right now. No subscription can be started.";
    if(!state.signedIn)return "The user isn't signed in to Startfund. They need to sign in on the pricing page before subscribing.";
    if(state.pro)return `The user is already subscribed to ${state.plan}. No new checkout is needed.`;
+   if(state.paymentsReady===false)return "Paid plans aren't open yet on this deployment. Stripe is still verifying the business. The free plan keeps working, and no charge can happen.";
    const plan=args?.plan??"Pro";
    if(plan!=="Pro"&&plan!=="Premium")return "Unsupported plan. The only Startfund plans are \"Pro\" and \"Premium\".";
    if(plan==="Premium"&&!state.premiumEnabled)return "Premium upgrades are not available on this deployment yet. Only Pro can be purchased right now.";

@@ -1,5 +1,5 @@
 import {readAccount,validAccountOrigin} from "./accounts";
-import {billingAccount,billingConfig} from "./billing-state";
+import {billingAccount,billingConfig,billingConfigFor} from "./billing-state";
 
 export const keyResponse=(data:unknown,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 
@@ -10,7 +10,7 @@ export async function agencyKeyOwner(request:Request,write=false){
   return keyResponse({error:"Invalid request."},403);
  const account=await readAccount(request.headers);
  if(!account)return keyResponse({error:"Sign in to manage agency API keys."},401);
- const config=billingConfig();
+ const config=await billingConfigFor(billingConfig(),account.id);
  if(!config)return keyResponse({error:"An active paid plan is required."},403);
  const billing=await billingAccount(config.mode,account.id);
  if(!billing||billing.plan==="Free")return keyResponse({error:"An active paid plan is required."},403);

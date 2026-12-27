@@ -8,7 +8,7 @@ import {billingFallback,requestBilling} from "./billing-request";
 import {pickedPlan,shouldRetryBillingStatus} from "./billing-refresh";
 import {PlanCards,type PlanCard} from "./plan-cards";
 
-type BillingStatus={enabled:boolean;mode?:"test"|"live";signedIn:boolean;plan:Plan;pro:boolean;customer:boolean;premiumEnabled:boolean;legacyRestore:boolean};
+type BillingStatus={enabled:boolean;mode?:"test"|"live";signedIn:boolean;plan:Plan;pro:boolean;customer:boolean;premiumEnabled:boolean;legacyRestore:boolean;paymentsReady?:boolean};
 const statusError="Could not check billing status. Try refreshing this page.";
 
 export function BillingControls({success=false,cards,current}:{success?:boolean;cards?:readonly PlanCard[];current?:Plan}){
@@ -79,7 +79,7 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
  },[success,attempt]);
 
  useEffect(()=>{
-  statusRef.current=status?{enabled:status.enabled,signedIn:status.signedIn,pro:status.pro,premiumEnabled:status.premiumEnabled,plan:status.plan}:undefined;
+  statusRef.current=status?{enabled:status.enabled,signedIn:status.signedIn,pro:status.pro,premiumEnabled:status.premiumEnabled,plan:status.plan,paymentsReady:status.paymentsReady}:undefined;
  },[status]);
  // Someone who picked a plan before signing in goes straight on to Stripe, once.
  useEffect(()=>{
@@ -137,11 +137,13 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
  }
 
  const active=status?.enabled&&status.signedIn?status.plan:current;
+ const notReady=status?.enabled&&status.paymentsReady===false;
  function planAction(plan:Plan){
   const button=(action:"checkout"|"portal",label:string)=><button type="button" className={plan==="Pro"?"primary":"secondary"} disabled={busy||!status} onClick={()=>void open(action,plan)}>{opening===plan?"Opening Stripe…":`${label} ↗`}</button>;
   if(active&&active!=="Free")return plan===active?button("portal","Manage billing"):plan==="Free"||status&&!status.premiumEnabled?null:button("portal",`Switch to ${plan}`);
   if(plan==="Free")return null;
   if(status&&(!status.enabled||(plan==="Premium"&&!status.premiumEnabled)))return <p>Not available yet</p>;
+  if(notReady)return <button type="button" className={plan==="Pro"?"primary":"secondary"} disabled>Payments open soon</button>;
   if(status&&!status.signedIn)return <Link className={plan==="Pro"?"primary":"secondary"} href={`/login?next=${encodeURIComponent(`/pricing?plan=${plan}`)}`}>Choose {plan}</Link>;
   return button("checkout",`Upgrade to ${plan}`);
  }
@@ -150,6 +152,7 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
 
  return <>
   {status?.mode==="test"&&<p className="ws-test" role="note"><strong>Payments are in test mode.</strong> No money moves. Pay with card 4242 4242 4242 4242, any future date and any CVC.</p>}
+  {notReady&&(!active||active==="Free")&&<p className="ws-note" role="note">Paid plans open soon. Your free plan keeps working.</p>}
   {cards&&<PlanCards cards={cards} current={active} action={planAction}/>}
   {!cards&&!status&&!error&&<p className="muted" role="status">Checking billing status…</p>}
   {!cards&&status&&!status.enabled&&<p className="badge">Coming soon</p>}
