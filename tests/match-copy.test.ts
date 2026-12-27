@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { amountFigure,dateFigure,daysLeft,fitLevel,kindLine,matchReasons,reportNotesFor } from "../lib/match-copy";
+import type { Match } from "../lib/domain";
+import { amountFigure,dateFigure,daysLeft,fitLevel,kindLine,matchReasons,reportNotesFor,withCountedAmounts } from "../lib/match-copy";
+import type { Potential } from "../lib/potential";
 
 test("fit words follow the score bands",()=>{
  assert.deepEqual([70,69,50,49].map(fitLevel),["strong","possible","possible","check"]);
@@ -47,4 +49,11 @@ test("report notes merge per-field sentences and pass unknown ones through",()=>
 test("days left counts whole days and drops past deadlines",()=>{
  const now="2026-12-27T23:00:00Z";
  assert.deepEqual(["2026-12-26","2026-12-27","2026-12-28","2027-01-06"].map(day=>daysLeft(day,now)),[null,"today","1 day left","10 days left"]);
+});
+
+test("a counted amount fills in a listing that states none, and says what kind it is",()=>{
+ const item=(id:string,low:number|null,high:number|null)=>({id,name:id,url:"https://example.com",quote:null,low,high,currency:"EUR",counted:0,why:""});
+ const potential={parts:[],credits:{totals:[],count:0,items:[item("fixed",5_000,5_000)]},notCounted:{count:3,items:[item("least",800_000,null),item("range",10_000,20_000),item("own",1,1)]}} as unknown as Potential;
+ const rows=withCountedAmounts(["fixed","least","range","own","none"].map(id=>({id,amount:id==="own"?70_000:null,currency:"USD"}) as Match),potential);
+ assert.deepEqual(rows.map(row=>[amountFigure(row).value,amountFigure(row).note]),[["€5,000","fixed amount"],["€800,000","at least"],["€20,000","from €10,000"],["$70,000","at most"],["Not stated",undefined]]);
 });

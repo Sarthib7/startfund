@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Fact } from "./facts";
+import type { Potential } from "./potential";
 import type { ProjectCheck } from "./project-check";
 
 export const kinds = ["Grant", "Tender", "Accelerator", "VC", "Perks", "Growth"] as const;
@@ -61,7 +62,7 @@ export type Opportunity = {
   offers?:import("./offers").Offer[];
 };
 export type Match = Opportunity & { score: number; reason: string; regionNote?: string; matchedTerms?:string[]; localGovernmentGrant?: true; trackRecord?:import("./track-record").TrackRecord };
-export type Radar = { matches: Match[]; warnings: string[]; scannedAt: string; evidence?: Fact[]; scanId?:string; lockedCount?:number; projectCheck?:ProjectCheck };
+export type Radar = { matches: Match[]; warnings: string[]; scannedAt: string; evidence?: Fact[]; scanId?:string; lockedCount?:number; projectCheck?:ProjectCheck; potential?:Potential };
 const minimumRadarScore = 30;
 const nonTopicalWords = new Set([
   "with","that","their","from","help","this","and","for","the","use",

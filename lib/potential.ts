@@ -41,7 +41,7 @@ const currencies:Record<string,string>={...Object.fromEntries(euro.map(code=>[co
 
 const reasons={
  accelerator:"Not counted: we count one accelerator, because you join one at a time",
- investor:"Not counted: we count one first investor",
+ investor:"Not counted: we count one investor",
  laterStage:"Not counted: usually for later stages",
  largeProject:"Not counted: usually for very large projects",
  research:"Not counted: for people at research organisations",

@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { kinds, regions, type Match, type Opportunity, type Profile, type Radar } from "../lib/domain";
 import { countryName } from "../lib/countries";
-import { amountFigure, dateFigure, fitLabels, fitLevel, formatDate, kindLabels, needNames, shortMoney } from "../lib/match-copy";
+import { amountFigure, dateFigure, fitLabels, fitLevel, formatDate, formatMoney, kindLabels, needNames, withCountedAmounts } from "../lib/match-copy";
 import { dateGroups, fitSignals, sortMatches, sortNames, type Sort } from "../lib/match-insights";
+import { moneyList } from "../lib/potential";
 import { plans, type Plan } from "../lib/plans";
 import { jsonHeaders, newProduct } from "../lib/product-keys";
 import type { AnalysisBalance } from "../lib/analysis-allowance";
@@ -17,6 +18,7 @@ import { Figures } from "./figures";
 import { Insights } from "./insights";
 import { MatchDialog } from "./match-dialog";
 import { Onboarding } from "./onboarding";
+import { CountryChoice, HowWeCount, PotentialBreakdown } from "./potential";
 import { ProfileForm, readWebsite } from "./profile-form";
 import { ProjectCheckReport } from "./project-check-report";
 import { ShareControls } from "./share-controls";
@@ -62,19 +64,13 @@ function MatchRow({match,now,stage,onOpen}:{match:Match;now:string;stage:Profile
  </li>;
 }
 
-// Only facts the listings publish get a place here; what's missing is said once, not shown as zeros.
 function Summary({matches,locked,now,onOpen}:{matches:Match[];locked:number;now:string;onOpen:(match:Match)=>void}){
- const strong=matches.filter(match=>fitLevel(match.score)==="strong").length,{dated:[next],anytime}=dateGroups(matches,now);
- const cash=matches.filter(match=>match.kind==="Grant"||match.kind==="Tender").length;
- const largest=sortMatches(matches.filter(match=>match.amount&&match.kind!=="Perks"),"amount",now)[0],date=next&&dateFigure(next,now);
- const missing=[next||anytime.length?null:"closing dates",largest?null:"amounts"].filter(Boolean).join(" or ");
- return <><dl className="ws-glance">
-  <div><dt>Strong fits</dt><dd><strong>{strong}</strong>{locked?`of the ${matches.length} you can see`:`of ${matches.length} ${matches.length===1?"match":"matches"}`}</dd></div>
-  {next&&date&&<div><dt>Next deadline</dt><dd><strong className={date.soon?"ws-soon":undefined}>{date.value.replace(/, \d{4}$/,"")}</strong><button type="button" onClick={()=>onOpen(next)}>{next.title}</button></dd></div>}
-  {anytime.length>0&&<div><dt>Open any time</dt><dd><strong>{anytime.length}</strong>apply when you’re ready</dd></div>}
-  {largest&&<div><dt>Largest amount</dt><dd><strong>{shortMoney(largest.amount!,largest.currency)}</strong><button type="button" onClick={()=>onOpen(largest)}>{largest.title}</button></dd></div>}
-  {(!next||!largest||!anytime.length)&&<div><dt>You keep your shares</dt><dd><strong>{cash}</strong>{cash===1?"grant or contract":"grants and contracts"}</dd></div>}
- </dl>{missing&&<p className="ws-missing">These listings don’t publish {missing}. You’ll find them on the official pages.</p>}</>;
+ const strong=matches.filter(match=>fitLevel(match.score)==="strong").length,{dated:[next],anytime}=dateGroups(matches,now),date=next&&dateFigure(next,now);
+ return <ul className="ws-brief">
+  <li><strong>{strong}</strong> {strong===1?"strong fit":"strong fits"} of {matches.length}{locked?" shown":""}</li>
+  {anytime.length>0&&<li><strong>{anytime.length}</strong> open any time</li>}
+  {next&&date&&<li>Next deadline <strong className={date.soon?"ws-soon":undefined}>{date.value.replace(/, \d{4}$/,"")}</strong> <button type="button" className="ws-link" onClick={()=>onOpen(next)}>{next.title}</button></li>}
+ </ul>;
 }
 
 export default function Dashboard({product,cancelAdding,initialProfile,initialRadar,initialSample,initialNow,signedIn,initialBalance,plan,initialView="matches",initialMatch}:{product?:string;cancelAdding?:string;initialProfile:Profile;initialRadar:Radar;initialSample:boolean;initialNow:string;signedIn:boolean;initialBalance:AnalysisBalance|null;plan:Plan;initialView?:View;initialMatch?:string}){
@@ -84,7 +80,7 @@ export default function Dashboard({product,cancelAdding,initialProfile,initialRa
  const [balance,setBalance]=useState(initialBalance);
  const [view,setView]=useState<View>(initialView),[filter,setFilter]=useState<"All"|(typeof kinds)[number]>("All");
  const [sort,setSort]=useState<Sort>("fit");
- const [editing,setEditing]=useState(false),[selected,setSelected]=useState<Match|null>(()=>initialRadar.matches.find(match=>match.id===initialMatch)??null);
+ const [editing,setEditing]=useState(false),[selected,setSelected]=useState<Match|null>(()=>withCountedAmounts(initialRadar.matches,initialRadar.potential).find(match=>match.id===initialMatch)??null);
  const [pending,setPending]=useState(false),[error,setError]=useState("");
  const [bundle,setBundle]=useState<Opportunity[]|null>(null),[bundleBusy,setBundleBusy]=useState(false),[bundleError,setBundleError]=useState("");
  const heading=useRef<HTMLHeadingElement>(null),mounted=useRef(false);
@@ -130,16 +126,27 @@ export default function Dashboard({product,cancelAdding,initialProfile,initialRa
 
  if(isNew)return <><Onboarding cancelAdding={cancelAdding} pending={pending||opening} error={error} scansPerDay={limits.scan} onSubmit={scan}/>{!!balance?.inviteRemaining&&<div className="ws-start">{balanceLine}</div>}</>;
 
- const {matches}=radar,locked=radar.lockedCount??0,total=matches.length+locked;
+ const {potential}=radar,matches=withCountedAmounts(radar.matches,potential),main=potential?.needsCountry?null:potential?.main,fitting=potential&&!potential.needsCountry?potential.unpublished:0,locked=radar.lockedCount??0,total=matches.length+locked;
  const shown=sortMatches(matches.filter(match=>filter==="All"||match.kind===filter),sort,initialNow);
  const filters=(["All",...kinds] as const).map(kind=>({kind,count:kind==="All"?matches.length:matches.filter(match=>match.kind===kind).length}))
   .filter(({kind,count})=>count>0||kind==="All"||kind==="Perks");
  return <>
   <div className="ws-head">
-   <div><h1 ref={heading} tabIndex={-1}>Funding for {profile.name}</h1>
-    <p className="ws-lead" suppressHydrationWarning>{[profile.sector,profile.stage==="Not sure"?null:profile.stage==="Idea"?"Idea stage":profile.stage,place(profile)].filter(Boolean).join(", ")}</p></div>
+   <div><h1 ref={heading} tabIndex={-1} className={main?"ws-total":undefined}>{main?<>You could apply for up to <strong>{formatMoney(main.total,main.currency)}</strong></>:
+     potential?.needsCountry?`How much could ${profile.name} apply for?`:fitting?`${fitting} ${fitting===1?"place fits":"places fit"} ${profile.name}`:`Funding for ${profile.name}`}</h1>
+    {main&&potential&&potential.others.length>0&&<p className="ws-also">and up to {moneyList(potential.others)}, kept separate because we don’t convert currencies</p>}
+    <p className="ws-lead" suppressHydrationWarning>{main&&<strong>{profile.name}{", "}</strong>}{[profile.sector,profile.stage==="Not sure"?null:profile.stage==="Idea"?"Idea stage":profile.stage,place(profile)].filter(Boolean).join(", ")}</p></div>
    <button type="button" className="secondary" onClick={()=>{setError("");setEditing(true);}}>Edit details</button>
   </div>
+  {potential&&<>
+   {potential.needsCountry&&<CountryChoice profile={profile} potential={potential} pending={pending} error={editing?"":error} scansPerDay={limits.scan} onSubmit={scan}/>}
+   {!potential.needsCountry&&<PotentialBreakdown potential={potential}/>}
+   <div className="ws-sum">
+    {!potential.needsCountry&&<p>{[main?"You won’t get all of it, but you can apply for each part.":fitting?"They don’t publish an amount we can add up. You’ll find more on the official pages.":"",potential.note,
+      main&&fitting?`${fitting===1?"One more match doesn’t say how much it gives, so it isn’t":`${fitting} more matches don’t say how much they give, so they aren’t`} in this number.`:""].filter(Boolean).join(" ")}
+     {potential.needsStage&&<> <button type="button" className="ws-link" onClick={()=>{setError("");setEditing(true);}}>Add your stage</button> to check programs that only take some stages.</>}</p>}
+    {(potential.main||potential.credits.count>0||potential.notCounted.count>0)&&<HowWeCount potential={potential}/>}
+   </div></>}
   <nav className="ws-views" aria-label="Your funding">{(Object.keys(views) as View[]).map(key=><button type="button" key={key} aria-current={view===key?"page":undefined} onClick={()=>show(key)}>{views[key]}</button>)}</nav>
 
   {view==="matches"&&<section aria-label="Matches" aria-busy={pending}>

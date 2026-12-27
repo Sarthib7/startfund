@@ -5,6 +5,7 @@ import { profileSchema } from "../../../lib/domain";
 import { newProduct,productHeader } from "../../../lib/product-keys";
 import { addProduct,listProducts,productGone,productLimitReached,rememberProduct,saveProduct } from "../../../lib/products";
 import { productLimits } from "../../../lib/plans";
+import { withPotential } from "../../../lib/potential-scan";
 import { completedRadar, save } from "../../../lib/store";
 import { withUsage } from "../../../lib/usage";
 import { visibleRadar } from "../../../lib/visibility";
@@ -17,7 +18,7 @@ export async function POST(request:Request){
  return withUsage(request,"scan","scan",async identity=>{
   const {accountId,plan}=identity,id=await radarProfileId(request.headers,accountId)??randomUUID();
   const result={...await completedRadar(profile.data,identity.actor),scanId:randomUUID()};
-  const response=NextResponse.json(visibleRadar(result,plan,profile.data));
+  const response=NextResponse.json(visibleRadar(await withPotential(result,profile.data),plan,profile.data));
   if(accountId&&adding){
    const key=await addProduct(accountId,plan,profile.data,result);
    if(!key)return productLimitReached(plan);

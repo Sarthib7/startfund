@@ -4,6 +4,7 @@ import {profileSchema,rank,type Match,type Opportunity,type Profile} from "../li
 import type {Funder} from "../lib/funders";
 import type {Offer} from "../lib/offers";
 import {grantLimits,potential} from "../lib/potential";
+import {visibleRadar} from "../lib/visibility";
 
 const now=Date.parse("2026-12-01T12:00:00Z");
 const company=(data:Record<string,unknown>={}):Profile=>profileSchema.parse({name:"Example Ltd",description:"Climate software for energy use",sector:"Climate software",stage:"Pre-seed",
@@ -48,7 +49,7 @@ test("one investor counts, the best fit and not the biggest, at its smallest fir
  const result=work(company(),[],[funder("fit",{focusTopics:["climate","energy"]}),funder("rich")],
   {fit:[offer({low:250_000,high:2_000_000})],rich:[offer({low:5_000_000,high:9_000_000})]});
  assert.deepEqual(part(result,"investor").items.map(({id,counted})=>({id,counted})),[{id:"fit",counted:250_000}]);
- assert.match(reason(result,"rich")!,/one first investor/);
+ assert.match(reason(result,"rich")!,/one investor/);
  const ceiling=work(company(),[],[funder("fit")],{fit:[offer({low:null,high:300_000})]});
  assert.equal(ceiling.main?.total,300_000);
 });
@@ -179,4 +180,22 @@ test("matches without a published amount are only mentioned in words",()=>{
  const some=work(company(),[listing("silent"),listing("paid",{offers:[offer()]})]);
  assert.equal(some.unpublished,1);
  assert.match(some.summary,/^Example Ltd could apply for up to \$100,000: \$100,000 from grants\. .*not a promise.*One more match doesn’t say how much it gives\.$/);
+});
+
+test("on Free the totals stay whole and nothing about a locked match is sent",()=>{
+ const p=company(),listings=[listing("alpha",{offers:[offer({quote:"alpha quote",url:"https://alpha.example.com/terms"})]}),listing("secret-grant",{title:"Climate secret grant",description:"",offers:[offer({high:40_000,quote:"secret quote",note:"secret note",url:"https://secret.example.com/grant"})]}),
+  listing("secret-perk",{kind:"Perks",title:"Climate secret credits",offers:[offer({type:"credits",high:9_000,quote:"secret credits",url:"https://secret.example.com/perk"})]}),
+  listing("secret-huge",{title:"Climate secret huge",offers:[offer({high:9_000_000,quote:"secret huge",url:"https://secret.example.com/huge"})]})];
+ const matches=rank(listings,p,now).sort((a,b)=>Number(b.id==="alpha")-Number(a.id==="alpha"));
+ const full=potential({profile:p,matches,funders:[funder("vc",{name:"Secret Capital"})],offers:new Map([["vc",[offer({quote:"secret cheque",url:"https://secret.example.com/vc"})]]]),now});
+ const radar={matches,warnings:[],scannedAt:"",potential:full};
+ const before=process.env.FREE_VISIBLE_OPPORTUNITIES;process.env.FREE_VISIBLE_OPPORTUNITIES="1";
+ try{
+  const free=visibleRadar(radar,"Free",p).potential!;
+  assert.doesNotMatch(JSON.stringify(free),/secret/i);
+  assert.deepEqual([free.main,free.summary,free.credits.totals],[full.main,full.summary,full.credits.totals]);
+  assert.deepEqual(free.parts.map(({total,count,items,locked})=>[total,count,items.length,locked]),[[140_000,2,1,1],[0,0,0,0],[100_000,1,0,1]]);
+  assert.deepEqual([free.credits.count,free.credits.locked,free.notCounted.count,free.notCounted.locked],[1,1,1,1]);
+  assert.equal(visibleRadar(radar,"Pro",p).potential,full);
+ }finally{if(before===undefined)delete process.env.FREE_VISIBLE_OPPORTUNITIES;else process.env.FREE_VISIBLE_OPPORTUNITIES=before;}
 });

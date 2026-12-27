@@ -120,15 +120,42 @@ body:has(.ws dialog[open]){overflow:hidden}
 .ws .ws-glance{display:flex;padding-bottom:22px;margin-bottom:22px;border-bottom:1px solid var(--line)}
 .ws-glance>div{flex:1 1 0;min-width:0;padding:0 22px}
 .ws-glance>div:first-child{flex-grow:.75;padding-left:0}
-.ws .ws-missing{margin:-8px 0 18px;color:var(--muted);font-size:14px}
+.ws .ws-glance a{text-decoration:none}
+.ws-glance dd>span{display:block;color:var(--ink)}
+/* The one large number, then its parts */
+.ws .ws-total{color:var(--muted);font-family:inherit;font-size:18px;line-height:1.4;font-weight:500;letter-spacing:-.01em}
+.ws-total strong{display:block;margin-top:2px;color:var(--ink);font:normal clamp(44px,7vw,64px)/1.05 var(--serif);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.ws .ws-also{margin-top:8px;font-size:16px}
+.ws-lead strong{color:var(--ink);font-weight:600}
+.ws .ws-potential{margin-bottom:14px;padding-bottom:0;border-bottom:0}
+.ws-sum{margin-bottom:20px;color:var(--muted);font-size:14px}
+.ws-sum .ws-link{min-height:0}
+.ws-count{margin-top:4px}
+.ws .ws-count h2{margin-top:18px}
+.ws-count>p{max-width:64ch}
+.ws .ws-count>ul:not(.ws-amounts){margin-top:8px;padding-left:20px}
+.ws .ws-amounts{margin-top:8px;padding:0;list-style:none}
+.ws-amounts li{display:flex;align-items:baseline;justify-content:space-between;gap:8px 24px;padding:12px 0;border-top:1px solid var(--line)}
+.ws-amounts div{min-width:0}
+.ws-amounts :is(q,small){display:block;max-width:64ch;margin-top:2px;overflow-wrap:anywhere}
+.ws-amounts small{font-size:13px}
+.ws-amounts a{font-size:15px;font-weight:550}
+.ws-amounts strong{flex:none;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.ws-country{margin-bottom:20px}
+.ws .ws-country .meta{margin-top:10px}
+.ws .ws-brief{display:flex;gap:4px 22px;margin-bottom:18px;padding:0;color:var(--muted);font-size:15px;list-style:none}
+.ws-brief strong{color:var(--ink);font-weight:600}
+.ws-brief li{flex:none}
+.ws-brief li:has(button){flex:0 1 auto;display:flex;gap:.35em;min-width:0;white-space:nowrap}
+.ws-brief .ws-link{min-height:0;overflow:hidden;text-overflow:ellipsis}
 .ws-glance>div+div{border-left:1px solid var(--line)}
 .ws-glance dt{color:var(--muted);font-size:14px}
 .ws-glance dd{color:var(--muted);font-size:14px}
 .ws-glance strong{display:block;margin:2px 0;color:var(--ink);font-size:25px;line-height:1.25;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-.ws-glance button{position:relative;display:block;max-width:100%;padding:0;border:0;background:none;color:var(--accent);font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ws-glance button:hover{text-decoration:underline;text-underline-offset:3px}
-.ws-glance div:has(>dd>button){position:relative}
-.ws-glance button::after{content:"";position:absolute;inset:0}
+.ws-glance :is(button,a){position:relative;display:block;max-width:100%;padding:0;border:0;background:none;color:var(--accent);font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-glance :is(button,a):hover{text-decoration:underline;text-underline-offset:3px}
+.ws-glance div:has(>dd>:is(button,a)){position:relative}
+.ws-glance :is(button,a)::after{content:"";position:absolute;inset:0}
 .ws .ws-unknown{color:var(--muted);font-weight:400}
 .ws .ws-soon{color:var(--amber)}
 .ws-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px 20px}
@@ -506,7 +533,11 @@ body:has(.ws dialog[open]){overflow:hidden}
  .ws-score{grid-column:1/-1}
  .ws-score p{display:flex;align-items:baseline;gap:8px}
  .ws-score strong{font-size:20px}
+ .ws-country .ws-inline{flex-direction:column;align-items:stretch}
+ .ws-amounts li{flex-direction:column}
+ .ws .ws-brief{flex-wrap:wrap}
  .ws .ws-glance{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 0;padding-bottom:18px;margin-bottom:18px}
+ .ws .ws-potential{margin-bottom:12px;padding-bottom:0}
  .ws-glance>div{padding:0 0 0 16px}
  .ws-glance>div:nth-child(odd){padding:0 16px 0 0;border-left:0}
  .ws-glance strong{font-size:21px}

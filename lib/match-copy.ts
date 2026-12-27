@@ -1,5 +1,6 @@
 import { countryName } from "./countries";
 import { listingStatus,type Match,type Opportunity } from "./domain";
+import type { Potential } from "./potential";
 
 export type FitLevel="strong"|"possible"|"check";
 export const fitLabels:Record<FitLevel,string>={strong:"Strong fit",possible:"Possible fit",check:"Check first"};
@@ -99,9 +100,20 @@ export const shortMoney=(value:number,currency:string)=>value<1_000_000?formatMo
 
 // One main value and one short note, so amounts and dates line up in lists. `known` is false when the listing doesn't say.
 export type Figure={value:string;note?:string;known:boolean;soon?:boolean};
-export function amountFigure(item:Pick<Opportunity,"amount"|"awardFloor"|"currency">):Figure{
+export type AmountKind="fixed amount"|"at least";
+export function amountFigure(item:Pick<Opportunity,"amount"|"awardFloor"|"currency">&{amountKind?:AmountKind}):Figure{
  if(!item.amount)return {value:"Not stated",known:false};
- return {value:shortMoney(item.amount,item.currency),note:item.awardFloor?`from ${shortMoney(item.awardFloor,item.currency)}`:"at most",known:true};
+ return {value:shortMoney(item.amount,item.currency),note:item.awardFloor?`from ${shortMoney(item.awardFloor,item.currency)}`:item.amountKind??"at most",known:true};
+}
+// A listing without an amount of its own shows the one we counted from the program's page, so the list and the total agree.
+export function withCountedAmounts(matches:Match[],potential?:Potential):(Match&{amountKind?:AmountKind})[]{
+ const items=new Map((potential?[...potential.notCounted.items,...potential.credits.items,...potential.parts.flatMap(part=>part.items)]:[]).map(item=>[item.id,item]));
+ return matches.map(match=>{
+  const item=match.amount?undefined:items.get(match.id);
+  if(!item)return match;
+  const {low,high}=item,range=low!==null&&high!==null&&low!==high;
+  return {...match,amount:high??low,awardFloor:range?low:null,currency:item.currency as Match["currency"],...(high===null?{amountKind:"at least" as const}:low===high?{amountKind:"fixed amount" as const}:{})};
+ });
 }
 export function dateFigure(item:Opportunity,now:string):Figure{
  const status=listingStatus(item,now);
