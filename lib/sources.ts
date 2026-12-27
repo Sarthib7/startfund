@@ -252,7 +252,7 @@ const germanStates:Record<string,string>={
  Hessen:"HE","Mecklenburg-Vorpommern":"MV",Niedersachsen:"NI","Nordrhein-Westfalen":"NW",NRW:"NW","Rheinland-Pfalz":"RP",
  Saarland:"SL",Sachsen:"SN","Sachsen-Anhalt":"ST","Schleswig-Holstein":"SH",Thüringen:"TH",Thueringen:"TH",
 };
-const germanFeed=`https://${germanHost}/FDB/DE/Service/RSS/Functions/foerderprogram_rssnewsfeed.xml`;
+export const germanFeed=`https://${germanHost}/FDB/DE/Service/RSS/Functions/foerderprogram_rssnewsfeed.xml`;
 const xmlText=(value:string)=>value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1")
   .replace(/&#(x[\da-f]+|\d+);/gi,(entity,raw:string)=>{
     const code=raw[0].toLowerCase()==="x"?Number.parseInt(raw.slice(1),16):Number(raw);
@@ -275,11 +275,13 @@ export function parseGermanFeed(xml:string) {
   });
   return [...new Map(entries.map(item=>[item.url,item])).values()];
 }
+export const germanEntries=(xml:string)=>parseGermanFeed(xml).slice(0,12);
+export const germanFields=(html:string)=>new Map([...html.matchAll(/<dt\b[^>]*>([\s\S]*?)<\/dt>\s*<dd\b[^>]*>([\s\S]*?)<\/dd>/gi)]
+  .map(([,key,value])=>[cleanText(key,100),cleanText(value,500)]));
+// Some pages are served with raw keys instead of the German labels ("Foerderart: zuschuss").
+export const germanGrantType=(fields:ReturnType<typeof germanFields>)=>fields.get("Förderart:")??fields.get("Foerderart:");
 export function parseGermanGrant({grantType,...entry}:ReturnType<typeof parseGermanFeed>[number],html:string,fetchedAt:string):Opportunity|null {
-  const fields=new Map([...html.matchAll(/<dt\b[^>]*>([\s\S]*?)<\/dt>\s*<dd\b[^>]*>([\s\S]*?)<\/dd>/gi)]
-    .map(([,key,value])=>[cleanText(key,100),cleanText(value,500)]));
-  // Some pages are served with raw keys instead of the German labels ("Foerderart: zuschuss").
-  const type=fields.get("Förderart:")??fields.get("Foerderart:");
+  const fields=germanFields(html),type=germanGrantType(fields);
   if(!type && !grantType) throw new Error("Förderdatenbank detail metadata unavailable");
   if(type && !/\bZuschuss\b/i.test(type)) return null;
   const area=fields.get("Fördergebiet:")??(entry.url.includes("/Land/")?"State program":"Federal program");
@@ -291,8 +293,8 @@ export function parseGermanGrant({grantType,...entry}:ReturnType<typeof parseGer
     programme:area??undefined,eligibility:applicants??null,deadline:null,status:"Program link",amount:null,currency:"EUR",fetchedAt};
 }
 async function searchGermanGrants(at:string,read:Reader) {
-  const feed=parseGermanFeed(String(await read(germanFeed,{headers:{accept:"application/rss+xml"}})));
-  const outcomes=await Promise.allSettled(feed.slice(0,12).map(async entry=>{
+  const feed=germanEntries(String(await read(germanFeed,{headers:{accept:"application/rss+xml"}})));
+  const outcomes=await Promise.allSettled(feed.map(async entry=>{
     const html=await read(entry.url,{headers:{accept:"text/html"}}).catch(error=>{
       if(!entry.grantType) throw error;
       return "";

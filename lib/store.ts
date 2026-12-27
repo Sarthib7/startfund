@@ -12,6 +12,7 @@ import { archiveStatements, reopenStatements, type PriorOpportunityRow } from ".
 import { db, type Statement } from "./database";
 import { matchesCatalogFilters,type CatalogInput } from "./catalog-input";
 import { observeSource } from "./evidence-ingest";
+import { germanGrantRun } from "./foerderdatenbank";
 import { activeFundingRanking,rankFundingProfile,rankFundingSearch,type FundingRankingMode } from "./funding-ranking";
 import { withTrackRecords } from "./track-record";
 
@@ -68,7 +69,10 @@ export async function sourceRows(name: Source) {
     if (previous && current && Date.now()-Date.parse(previous.scanned) < ttl) return {items: stored};
     const at = new Date().toISOString();
     try {
-      const {items,writes:evidenceWrites,warning} = await observeSource(name,at,auditedRead(name,at));
+      const read=auditedRead(name,at);
+      const german=name==="Förderdatenbank" ? await germanGrantRun(read,stored,at,process.env.RADAR_SOURCE_CONTACT) : null;
+      const {items:found,writes:evidenceWrites,warning} = await observeSource(name,at,german?.read??read);
+      const items=german?.merge(found)??found;
       const priorRows=await store.all("SELECT id,program_id,data FROM opportunities WHERE source=?",name) as PriorOpportunityRow[];
       const archivedRows=await store.all("SELECT id FROM opportunity_archive WHERE source=?",name) as {id:string}[];
       // Un-archiving runs in the same batch as archiving: a returning not-Closed item is
