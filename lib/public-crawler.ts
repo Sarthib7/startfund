@@ -10,7 +10,7 @@ export function retryAt(value:string|null,now:number){
  const requested=seconds===null?date:now+seconds;
  return Math.max(now+60000,Number.isSafeInteger(requested)?requested:now+86400000);
 }
-export function publicCrawler(read:Reader,options:{origin:string;contact?:string;fetchRobots?:typeof fetch;now?:()=>number;wait?:(ms:number)=>Promise<void>;requestBudget?:number}):Reader{
+export function publicCrawler(read:Reader,options:{origin:string;contact?:string;fetchRobots?:typeof fetch;now?:()=>number;wait?:(ms:number)=>Promise<void>;requestBudget?:number;maxDelay?:number}):Reader{
  const fetchRobots=options.fetchRobots??fetch;
  const now=options.now??Date.now;
  const wait=options.wait??(ms=>new Promise<void>(resolve=>setTimeout(resolve,ms)));
@@ -38,7 +38,7 @@ export function publicCrawler(read:Reader,options:{origin:string;contact?:string
    const robots=await policy;
    if(robots.isAllowed(url.href,agent)!==true)throw new CrawlDenied("URL disallowed by robots.txt");
    const delay=Math.max(1500,(robots.getCrawlDelay(agent)??0)*1000);
-   if(delay>5000)throw new CrawlDenied("Source crawl delay exceeds worker budget");
+   if(delay>(options.maxDelay??5000))throw new CrawlDenied("Source crawl delay exceeds worker budget");
    if(remaining===(options.requestBudget??4)-1)next+=delay-1500;
    try{return await request(()=>read(url.href,{...init,redirect:"manual"}),delay);}
    catch(error){paused=!(error instanceof SourceHttpError&&[404,410].includes(error.status));throw error;}
