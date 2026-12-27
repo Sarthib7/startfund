@@ -1,5 +1,7 @@
 # Startfund MCP: client and auth guide
 
+To set up Startfund, start with the published guide at `https://startfund.ironvale.llc/SKILL.md` (source: `app/.well-known/_lib/skill.ts`). It helps an agent choose between MCP with sign-in, an API key with the REST API, and the local bridge, and it covers saving the skill and running a weekly check. This document is the longer reference for the MCP server and its authentication.
+
 Startfund exposes fourteen public MCP tools and three operator-only tools over two transports. The stdio bridge runs in a local checkout. The remote HTTP server runs in a Railway container behind the app gateway. The public entrypoint is `https://startfund.ironvale.llc/mcp`, and it is protected by OAuth.
 
 Written against `origin/main` at `bef4245` on 2026-12-02. Every repo claim cites `path:line`. Line references were re-checked against that commit on 2026-12-02. Behavior marked VERIFIED was recorded in this checkout on 2026-12-02; the MCP protocol, auth, and OAuth test subset was re-run for this correction (25 pass, 0 fail). Deployment facts are marked REPORTED or UNVERIFIED. The two billing tools, `create_checkout` and `get_billing_status`, were documented 2026-12-26 against the frozen contract and shipped 2026-12-27 (PRs #193/#194; security hardening #196). Claims about them cite paths; the tool set and endpoint facts were re-verified against production on 2026-12-27.

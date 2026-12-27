@@ -78,7 +78,7 @@
 .landing-shell .landing-button:hover{border-color:var(--accent);background:var(--tint)}
 .landing-shell .install-button{background:var(--accent);border-color:var(--accent);color:var(--on-accent);gap:20px;box-shadow:inset 0 1px 0 #ffffff20,0 2px 4px #16342121}
 .landing-shell .install-button:hover{background:color-mix(in srgb,var(--accent),var(--ink) 22%)}
-.install-actions .landing-button:not(.install-button){width:207px}
+.install-actions .install-button{width:207px;gap:10px}
 .landing-shell .copy-icon{padding:0;background:none;box-shadow:none;border:none;width:42px;min-height:42px;font-size:26px;color:var(--muted)}
 .landing-shell .copy-icon:hover{background:var(--tint);color:var(--accent)}
 .server-url{margin:0;display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto;column-gap:11px;width:fit-content;max-width:100%;padding:3px 4px 3px 16px;border:1px solid var(--line);border-radius:9px;background:var(--tint);text-align:left}
@@ -139,6 +139,9 @@ body:has(.install-dialog[open]){overflow:hidden}
 .landing-shell summary::after{content:"+";font-size:24px;font-weight:400}
 .landing-shell details[open]>summary::after{content:"−"}
 #tools summary{min-height:68px;font-size:18px}
+.landing-shell .setup-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 32px;margin:26px 0 36px}
+.setup-list h3{font-size:17px}
+.setup-list p{margin-top:4px;font-size:15px}
 .mcp-public-tools{margin-top:10px}
 .tool-group li{margin-top:16px}
 .tool-group code{color:var(--accent)}
@@ -219,7 +222,7 @@ body:has(.install-dialog[open]){overflow:hidden}
  .landing-intro{padding:40px 0 14px}
  .install-actions{gap:8px;margin:24px auto 18px;flex-wrap:wrap}
  .landing-shell .landing-button{font-size:14px;gap:7px;padding:0 12px;min-height:46px}
- .install-actions .landing-button:not(.install-button){width:176px}
+ .install-actions .install-button{width:176px;gap:7px}
  .server-url{padding-left:10px;column-gap:5px}
  .server-url code{font-size:12px}
  .install-dialog{padding:20px}
@@ -239,7 +242,7 @@ body:has(.install-dialog[open]){overflow:hidden}
  .server-url>svg{display:none}
  .server-url{grid-template-columns:minmax(0,1fr) auto}
  .landing-shell .landing-button{font-size:13px;padding:0 9px}
- .install-actions .landing-button:not(.install-button){width:158px}
+ .install-actions .install-button{width:158px}
  .sample-heading .landing-label{letter-spacing:.04em}
 }
 @media (prefers-reduced-motion:reduce){
