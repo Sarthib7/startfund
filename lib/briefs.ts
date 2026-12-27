@@ -2,6 +2,7 @@ import {z} from "zod";
 import {db,type Statement} from "./database";
 import {listingStatus,type Opportunity} from "./domain";
 import {generateStructured,isModelConfigured,resolveModel} from "./model";
+import {noteSource,safeReason} from "./run-details";
 
 export type BriefTarget={id:string;source:string;programId:string|null;title:string;item:Opportunity};
 export type Brief={summary:string;whyRelevant:string;nextAction:string;deadlineNote:string};
@@ -53,11 +54,12 @@ export async function runFundingBriefs(deps:BriefDeps={}):Promise<{briefed:numbe
  if(!targets.length)return {briefed:0};
  const resolved=resolveModel(),modelId=resolved&&typeof resolved!=="string"?resolved.modelId:"unknown";
  const writes:Statement[]=[];
+ noteSource({found:targets.length});
  for(const target of targets){
   try{
    const brief=await generate(target);
    writes.push({sql:"INSERT INTO funding_briefs (id,source,programId,title,brief,model,createdAt) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id,source) DO UPDATE SET brief=excluded.brief,model=excluded.model,createdAt=excluded.createdAt",args:[target.id,target.source,target.programId,target.title,JSON.stringify(brief),modelId,nowIso]});
-  }catch(error){console.warn("Funding brief failed",target.id,error instanceof Error?error.message:String(error));}
+  }catch(error){noteSource({reason:safeReason(error)});console.warn("Funding brief failed",target.id,error instanceof Error?error.message:String(error));}
  }
  if(writes.length){const store=await db();await store.batch(writes);}
  return {briefed:writes.length};

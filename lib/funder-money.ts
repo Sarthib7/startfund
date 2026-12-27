@@ -3,6 +3,7 @@ import {awardSector} from "./award-sectors";
 import {db,type Statement} from "./database";
 import {deploymentSource} from "./funding-deployments";
 import {outcomeSources} from "./international-deployments";
+import {noteSource} from "./run-details";
 
 export type MoneyClass="announced"|"awarded";
 // proposed_grants: selected, not yet awarded. programme_total: one published figure covering many awards.
@@ -143,6 +144,7 @@ export async function rebuildFunderMoney({budgetMs=30_000,now=Date.now}:{budgetM
    ...insertRows("funder_money",moneyColumns,money),...insertRows("funder_money_summary",summaryColumns,summarizeMoney(money)),
   ]);
  }
+ noteSource({found:rows.length});
  const skipped=latest.size-mapped.length;
  if(skipped)console.warn("Funder money skipped",skipped,"unclassified or unreadable records");
  return {funders:Object.keys(funders).length,records:rows.length,duplicates:mapped.length-rows.length,skipped};

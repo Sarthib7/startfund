@@ -1,6 +1,7 @@
 import {db,type Statement} from "./database";
 import {evidenceObservationWrite,evidenceSourceWrite} from "./evidence-ingest";
 import {cordisProject,cordisUrl,horizon,rights} from "./facts";
+import {noteSource} from "./run-details";
 import type {Reader} from "./transport";
 
 const eicProjects=["101217884","101248098","101247935"];
@@ -45,6 +46,7 @@ export async function refreshInternationalDeployments(name:OutcomeSource,read:Re
  const source=outcomeSources[name];
  const {version}=source;
  const awards=await cordisAwards(read);
+ noteSource({found:awards.length});
  if(!awards.length)throw new Error("No joined programme awards returned");
  const writes:Statement[]=[evidenceSourceWrite(name,[source.market],true,version,source.rights)];
  const groups=new Map<string,{id:string;year:number;rows:ProgramAward[]}>();

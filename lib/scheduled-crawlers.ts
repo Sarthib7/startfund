@@ -13,6 +13,7 @@ import {syncFunders} from "./funders";
 import {importAwardBatch} from "./funding-deployments";
 import {rebuildFunderMoney} from "./funder-money";
 import {runFundingBriefs} from "./briefs";
+import {collectSources,noteSource,safeReason,sourceEntries,sourceRuns,trackSource} from "./run-details";
 import {recordRun,type PipelineGroup,type SourceIssue} from "./pipeline-runs";
 import {submitEvidenceCandidate} from "./suggestions";
 import {reader,SourceHttpError,type Reader,type Snapshot} from "./transport";
@@ -25,7 +26,10 @@ export type Runtime={fetch?:typeof fetch;now?:()=>number;wait?:(ms:number)=>Prom
 // Only a page we listed ourselves may raise maxBytes, and never above 5 MB.
 type Limits={maxBytes?:number;keepRaw?:boolean;every?:number;refusedRest?:number};
 
-export async function crawl(source:Source,budget:number,work:Work,runtime:Runtime={},{maxBytes=1024*1024,keepRaw=true,every=day-60000,refusedRest}:Limits={}){
+export function crawl(source:Source,budget:number,work:Work,runtime?:Runtime,limits?:Limits){
+ return trackSource(source.name,()=>crawlOnce(source,budget,work,runtime,limits),status=>status);
+}
+async function crawlOnce(source:Source,budget:number,work:Work,runtime:Runtime={},{maxBytes=1024*1024,keepRaw=true,every=day-60000,refusedRest}:Limits={}){
  const store=await db(), now=runtime.now??Date.now;
  const started=now(), origin=new URL(source.url).origin, token=randomUUID();
  const [state]=await store.all("SELECT next_run,watermark FROM crawler_state WHERE source=?",source.name);
@@ -48,6 +52,7 @@ export async function crawl(source:Source,budget:number,work:Work,runtime:Runtim
     ]);
    },
   })}),{origin,contact,now,wait:runtime.wait,fetchRobots:runtime.fetch,requestBudget:budget});
+  noteSource({run:token});
   const watermark=await work(read,at,typeof latest?.watermark==="string"?latest.watermark:null,token);
   await store.run("INSERT INTO crawler_state VALUES (?,?,?,?) ON CONFLICT(source) DO UPDATE SET next_run=excluded.next_run,last_success=excluded.last_success,watermark=excluded.watermark",
    source.name,started+every,started,watermark);
@@ -55,6 +60,7 @@ export async function crawl(source:Source,budget:number,work:Work,runtime:Runtim
   const limited=error instanceof SourceHttpError&&error.status===429;
   if(limited)cooldown=retryAt(error.retryAfter,now());
   result=limited?"rate_limited":error instanceof CrawlDenied?"denied":"failed";
+  noteSource({reason:safeReason(error)});
   await store.run("INSERT INTO crawler_state VALUES (?,?,NULL,NULL) ON CONFLICT(source) DO UPDATE SET next_run=excluded.next_run",
    source.name,refusedRest&&refused(error)?Math.max(cooldown,started+refusedRest):limited?cooldown:started+every);
  }finally{
@@ -75,6 +81,7 @@ export async function crawlKnownSource(name:ResearchSource,runtime?:Runtime){
  const source={name,url:adapter.url,market:adapter.market,rights:researchRights[name],authoritative:true};
  return crawl(source,2,async(read,at,_watermark,run)=>{
   const facts=(await adapter.load(read,at)).slice(0,60);
+  noteSource({found:facts.length});
   const writes:Statement[]=[sourceWrite(source)];
   for(const {fetchedAt,...material} of facts)writes.push(evidenceObservationWrite({source:name,id:material.id,url:material.url,
    observed:material.observed,fetchedAt,rights:source.rights,version:parserVersion,run,material}));
@@ -88,6 +95,7 @@ export async function crawlDiscoverySource(source:DiscoverySource,runtime?:Runti
   const accept=source.format==="feed"?"application/rss+xml":source.format==="sitemap"?"application/xml":"text/html";
   const body=String(await read(source.url,{headers:{accept}}));
   const links=discoveryLinks(source,body,at);
+  noteSource({found:links.length});
   const store=await db();
   const seen=new Set((await store.all("SELECT url FROM crawl_links WHERE source=?",source.name)).map(row=>String(row.url)));
   const queue=links.filter(link=>!seen.has(link.url)).slice(0,2);
@@ -132,9 +140,10 @@ export async function runScheduledCrawlers(){
  const catalog=Object.keys(scanSources) as ScanSource[];
  const facts=Object.keys(factSources) as FactSource[];
  const settled=async<T extends string>(names:readonly T[],work:(name:T)=>Promise<string|null>)=>report(names,await Promise.allSettled(names.map(work)));
+ const tracked=(name:string,work:()=>Promise<string>)=>trackSource(name,work,status=>status);
  const [catalogResults,factResults,sources,outcomeResults]=await Promise.all([
-  settled(catalog,async name=>(await sourceRows(name)).warning?"warning":"ok"),
-  settled(facts,async name=>await refreshFacts(name)?"warning":"ok"),
+  settled(catalog,async name=>(await tracked(name,async()=>(await sourceRows(name)).warning?"warning":"ok"))),
+  settled(facts,name=>tracked(name,async()=>await refreshFacts(name)?"warning":"ok")),
   settled(research,name=>crawlKnownSource(name)),
   settled(crawledOutcomes,name=>crawlFundingOutcomes(name)),
  ]);
@@ -151,7 +160,7 @@ export async function runFundingDiscovery(){
 // Funder-directory sync (SEC IAPD + link liveness, 72h cache) then the known-source,
 // outcome and investor-portfolio crawlers. Mirrors the former Eve funder-scan schedule.
 export async function runFunderScan(){
- const funders=await syncFunders();
+ const funders=await trackSource("Funder directory",()=>syncFunders(),result=>result.warnings.length?"warning":"ok");
  const [known,outcomes,portfolios]=await Promise.all([runKnownFundingCrawlers(),runFundingOutcomes(),runInvestorPortfolios(crawl)]);
  return {funders,registry:{"SEC IAPD":funders.warnings.length?"warning":"ok"},known,outcomes,portfolios};
 }
@@ -169,11 +178,11 @@ export async function runDiscoveryScan(){
 // failures and the call is guarded, so journaling can never break the pipeline).
 export type PipelineDeps={crawl?:()=>Promise<unknown>;funderScan?:()=>Promise<unknown>;discoveryScan?:()=>Promise<unknown>;briefs?:()=>Promise<unknown>;awards?:()=>Promise<unknown>;money?:()=>Promise<unknown>;record?:typeof recordRun;now?:()=>number};
 const groupNames=["crawl","funders","discovery","briefs","awards","money"] as const;
-type TimedGroup={name:string;ms:number}&({ok:true;value:unknown}|{ok:false;error:string});
+type TimedGroup={name:string;ms:number;entries:ReturnType<typeof sourceEntries>}&({ok:true;value:unknown}|{ok:false;error:string});
 async function timedGroup(name:string,work:()=>Promise<unknown>,now:()=>number):Promise<TimedGroup>{
- const started=now();
- try{const value=await work();return {name,ok:true,ms:now()-started,value};}
- catch(reason){return {name,ok:false,ms:now()-started,error:String(reason).slice(0,500)};}
+ const started=now(),entries=sourceEntries();
+ try{const value=await collectSources(entries,work);return {name,entries,ok:true,ms:now()-started,value};}
+ catch(reason){return {name,entries,ok:false,ms:now()-started,error:String(reason).slice(0,500)};}
 }
 // Groups catch their sources' failures and return {section:{source:status}}, so a group that
 // did not throw can still hold failed sources. "warning" counts as an issue: it is how the
@@ -184,22 +193,33 @@ function sourceIssues(value:unknown):SourceIssue[]{
   ?Object.entries(sources).flatMap(([source,status])=>typeof status==="string"&&!healthy.includes(status)?[{section,source,status}]:[])
   :[]);
 }
-function journalGroup({name,ms,...result}:TimedGroup):PipelineGroup{
- if(!result.ok)return {name,ok:false,ms,error:result.error};
+function journalGroup({name,ms,entries,...result}:TimedGroup,changes:Awaited<ReturnType<typeof storedChanges>>):PipelineGroup{
+ const sources=entries.length?{sources:sourceRuns(entries,changes)}:{};
+ if(!result.ok)return {name,ok:false,ms,error:result.error,...sources};
  const issues=sourceIssues(result.value);
- return issues.length?{name,ok:false,ms,issues}:{name,ok:true,ms};
+ return issues.length?{name,ok:false,ms,issues,...sources}:{name,ok:true,ms,...sources};
+}
+// How many observations each crawl of this run added, in one query for all of them.
+async function storedChanges(groups:PromiseSettledResult<TimedGroup>[]){
+ const runs=groups.flatMap(group=>group.status==="fulfilled"?group.value.entries.flatMap(entry=>entry.run??[]):[]);
+ const rows=runs.length?await (await db()).all(`SELECT o.run_id,sum(c.previous_seq IS NULL) AS added,sum(c.previous_seq IS NOT NULL) AS changed
+  FROM evidence_observations o JOIN evidence_changes c ON c.observation_seq=o.seq
+  WHERE o.run_id IN (SELECT value FROM json_each(?)) GROUP BY o.run_id`,JSON.stringify(runs)):[];
+ const none=runs.map((run):[string,{new:number;changed:number}]=>[run,{new:0,changed:0}]);
+ return new Map([...none,...rows.map((row):[string,{new:number;changed:number}]=>[String(row.run_id),{new:Number(row.added),changed:Number(row.changed)}])]);
 }
 export async function runFullPipeline(deps:PipelineDeps={}){
- const groups=[deps.crawl??runScheduledCrawlers,deps.funderScan??runFunderScan,deps.discoveryScan??runDiscoveryScan,deps.briefs??runFundingBriefs,deps.awards??importAwardBatch];
+ const groups=[deps.crawl??runScheduledCrawlers,deps.funderScan??runFunderScan,deps.discoveryScan??runDiscoveryScan,deps.briefs??(()=>trackSource("Summaries",()=>runFundingBriefs(),result=>result.skipped?"skipped":"ok")),deps.awards??(()=>trackSource("USAspending",()=>importAwardBatch()))];
  const now=deps.now??Date.now,record=deps.record??recordRun;
  const startedAt=now();
  const settled=await Promise.allSettled(groups.map((work,index)=>timedGroup(groupNames[index],work,now)));
- settled.push(...await Promise.allSettled([timedGroup("money",deps.money??rebuildFunderMoney,now)]));
+ settled.push(...await Promise.allSettled([timedGroup("money",deps.money??(()=>trackSource("Funder money",()=>rebuildFunderMoney())),now)]));
  const unwrap=(r:PromiseSettledResult<TimedGroup>)=>r.status==="fulfilled"
   ?(r.value.ok?r.value.value:{error:r.value.error})
   :{error:String(r.reason).slice(0,500)};
+ const changes=await storedChanges(settled).catch(()=>new Map());
  const journalled=(r:PromiseSettledResult<TimedGroup>,name:string):PipelineGroup=>r.status==="fulfilled"
-  ?journalGroup(r.value)
+  ?journalGroup(r.value,changes)
   :{name,ok:false,ms:0,error:String(r.reason).slice(0,500)};
  try{await record({startedAt:new Date(startedAt).toISOString(),finishedAt:new Date(now()).toISOString(),groups:settled.map((r,index)=>journalled(r,groupNames[index]))});}
  catch(error){console.error("Pipeline run journal write failed",error instanceof Error?error.message:String(error));}

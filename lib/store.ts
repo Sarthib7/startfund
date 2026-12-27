@@ -15,6 +15,7 @@ import { observeSource } from "./evidence-ingest";
 import { germanGrantRun } from "./foerderdatenbank";
 import { activeFundingRanking,rankFundingProfile,rankFundingSearch,type FundingRankingMode } from "./funding-ranking";
 import { withTrackRecords } from "./track-record";
+import { noteSource,safeReason } from "./run-details";
 
 const ttl = 20*60*1000;
 const inFlight = new Map<Source,Promise<{items: Opportunity[]; warning?: string}>>();
@@ -58,6 +59,11 @@ function failureReason(error:unknown){
   }
   return parts.join(" <- ")||"Unknown error";
 }
+function listingChanges(before:Opportunity[],after:Opportunity[]){
+  const text=(item:Opportunity)=>JSON.stringify({...item,fetchedAt:undefined});
+  const known=new Map(before.map(item=>[item.id,text(item)]));
+  return {new:after.filter(item=>!known.has(item.id)).length,changed:after.filter(item=>known.has(item.id)&&known.get(item.id)!==text(item)).length};
+}
 export async function sourceRows(name: Source) {
   const running = inFlight.get(name);
   if (running) return running;
@@ -66,7 +72,7 @@ export async function sourceRows(name: Source) {
     const previous = (await store.all("SELECT scanned,data FROM sources WHERE name = ?",name))[0] as {scanned:string;data:string}|undefined;
     const stored: Opportunity[] = previous ? JSON.parse(previous.data) : [];
     const current = currentSourceRows(name,stored);
-    if (previous && current && Date.now()-Date.parse(previous.scanned) < ttl) return {items: stored};
+    if (previous && current && Date.now()-Date.parse(previous.scanned) < ttl){noteSource({status:"not_due"});return {items: stored};}
     const at = new Date().toISOString();
     try {
       const read=auditedRead(name,at);
@@ -103,9 +109,11 @@ export async function sourceRows(name: Source) {
       }
       writes.push({sql:"INSERT INTO sources VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET scanned=excluded.scanned,data=excluded.data",args:[name,at,JSON.stringify(items)]});
       await store.batch(writes);
+      noteSource({found:items.length,...listingChanges(stored,items),...(warning&&{reason:warning})});
       return {items,warning};
     } catch(error) {
       console.warn("Source refresh failed",name,failureReason(error));
+      noteSource({reason:safeReason(error)});
       const items=name==="TED" ? stored.filter(hasCompleteTenderCpv) : stored;
       return {items, warning: `${name}: ${previous && (name!=="TED" || items.length) ? "showing cached listings" : "temporarily unavailable"}`};
     }
@@ -117,10 +125,10 @@ const ongoing=new Map<FactSource,Promise<string|undefined>>();
 export function refreshFacts(name:FactSource):Promise<string|undefined>{
   const existing=ongoing.get(name);if(existing)return existing;
   const task=(async()=>{
-    if(name==="SEC EDGAR" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(process.env.RADAR_SOURCE_CONTACT??"")) return "SEC EDGAR: set a crawler contact email to enable";
+    if(name==="SEC EDGAR" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(process.env.RADAR_SOURCE_CONTACT??"")){noteSource({reason:"no contact email configured"});return "SEC EDGAR: set a crawler contact email to enable";}
     const store=await db();
     const last=(await store.all("SELECT scanned FROM fact_runs WHERE source=?",name))[0]?.scanned;
-    if(typeof last==="string"&&Date.now()-Date.parse(last)<23*3600*1000)return;
+    if(typeof last==="string"&&Date.now()-Date.parse(last)<23*3600*1000){noteSource({status:"not_due"});return;}
     const at=new Date().toISOString();
     try{
       const rows=await factSources[name](auditedRead(name,at),at);
@@ -135,8 +143,13 @@ export function refreshFacts(name:FactSource):Promise<string|undefined>{
       }
       writes.push({sql:"INSERT INTO fact_runs VALUES (?,?) ON CONFLICT(source) DO UPDATE SET scanned=excluded.scanned",args:[name,at]});
       await store.batch(writes);
+      noteSource({found:rows.length});
       return;
-    }catch{return `${name}: ${last?"showing cached evidence":"temporarily unavailable"}`;}
+    }catch(error){
+      console.warn("Fact refresh failed",name,failureReason(error));
+      noteSource({reason:safeReason(error)});
+      return `${name}: ${last?"showing cached evidence":"temporarily unavailable"}`;
+    }
   })().finally(()=>ongoing.delete(name));
   ongoing.set(name,task);return task;
 }
