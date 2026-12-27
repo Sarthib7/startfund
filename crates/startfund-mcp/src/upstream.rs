@@ -12,6 +12,9 @@ const ACCOUNT_TOOL: &str = "get_account_state";
 const UPDATES_TOOL: &str = "get_funding_updates";
 const SUGGESTION_TOOL: &str = "suggest_opportunity";
 const DELIVERY_TOOL: &str = "update_delivery_preferences";
+const FEEDBACK_TOOL: &str = "submit_feedback";
+const CHECKOUT_TOOL: &str = "create_checkout";
+const BILLING_TOOL: &str = "get_billing_status";
 const ADMIN_INVITES_TOOL: &str = "admin_create_invites";
 const ADMIN_WAITLIST_TOOL: &str = "admin_list_applications";
 const ADMIN_WHITELIST_TOOL: &str = "admin_whitelist_candidate";
@@ -137,11 +140,18 @@ impl UpstreamClient {
         if name == ACCOUNT_TOOL {
             return self.send_read("/api/account/state", &[]).await;
         }
+        if name == BILLING_TOOL {
+            return self.send_read("/api/account/billing", &[]).await;
+        }
 
         let (path, body) = if name == REPORT_TOOL {
             ("/api/report", args.clone())
         } else if name == SUGGESTION_TOOL {
             ("/api/suggestions", args.clone())
+        } else if name == FEEDBACK_TOOL {
+            ("/api/feedback", args.clone())
+        } else if name == CHECKOUT_TOOL {
+            ("/api/account/checkout", args.clone())
         } else if name == DELIVERY_TOOL {
             (
                 "/api/digest",
@@ -505,6 +515,41 @@ mod tests {
         assert_eq!(recorded[0].headers["authorization"], "Bearer service-key");
         assert!(recorded[0].headers.get("content-type").is_none());
         assert_eq!(recorded[0].body, "");
+    }
+
+    #[tokio::test]
+    async fn feedback_checkout_and_billing_reach_their_own_routes() {
+        let (url, requests) = upstream().await;
+        let client = client(&url, Default::default());
+        let feedback = json!({"kind":"feedback","message":"Hi","userConsent":true});
+        let checkout = json!({"plan":"Pro"});
+        assert!(
+            !client
+                .call_tool("submit_feedback", &feedback)
+                .await
+                .is_error
+        );
+        assert!(
+            !client
+                .call_tool("create_checkout", &checkout)
+                .await
+                .is_error
+        );
+        let billing = client.call_tool("get_billing_status", &json!({})).await;
+        assert!(!billing.is_error);
+        let recorded = requests.lock().unwrap().clone();
+        let sent = |index: usize| {
+            (
+                recorded[index].method.as_str(),
+                recorded[index].target.as_str(),
+            )
+        };
+        assert_eq!(sent(0), ("POST", "/api/feedback"));
+        assert_eq!(sent(1), ("POST", "/api/account/checkout"));
+        assert_eq!(sent(2), ("GET", "/api/account/billing"));
+        let body = |index: usize| serde_json::from_str::<Value>(&recorded[index].body).unwrap();
+        assert_eq!(body(0), feedback);
+        assert_eq!(body(1), checkout);
     }
 
     #[tokio::test]
