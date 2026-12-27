@@ -238,3 +238,35 @@ test("the discovery and funder scans return each source's status",async t=>{
  assert.deepEqual(registry,{"SEC IAPD":"warning"});
  assert.deepEqual(Object.keys(discovery),discoverySources.map(row=>row.name));
 });
+
+test("a daily source is read again when the cron starts earlier than the day before",async()=>{
+ const store=await db();
+ await store.batch([{sql:"DELETE FROM crawler_state",args:[]},{sql:"DELETE FROM crawler_hosts",args:[]}]);
+ const r=runtime(url=>new Response(url.pathname==="/robots.txt"?"User-agent: *":'<a href="/company/sample/">Sample Company</a>'));
+ assert.equal(await crawlKnownSource("Seedcamp portfolio",r),"ok");
+ r.advance(12*3600000);
+ assert.equal(await crawlKnownSource("Seedcamp portfolio",r),"not_due");
+ r.advance(11*3600000);
+ assert.equal(await crawlKnownSource("Seedcamp portfolio",r),"ok");
+});
+
+test("a discovery source waits for a crawl of the same host instead of losing the day",async()=>{
+ const store=await db(), newsroom=source("newsroom");
+ const r=runtime(url=>new Response(url.pathname==="/robots.txt"?"User-agent: *":"<p>No news</p>"));
+ const hold=(until:number)=>store.batch([{sql:"DELETE FROM crawler_state",args:[]},{sql:"DELETE FROM crawler_hosts",args:[]},
+  {sql:"INSERT INTO crawler_hosts VALUES (?,?,?,0)",args:[new URL(newsroom.url).origin,"cohorts",until]}]);
+ await hold(r.now()+10_000);
+ assert.equal(await crawlDiscoverySource(newsroom,r),"ok");
+ await hold(r.now()+60_000);
+ assert.equal(await crawlDiscoverySource(newsroom,r),"host_busy","it asks once more, not for ever");
+});
+
+test("the main crawl waits for discovery to leave a shared host too",async t=>{
+ const store=await db(), host="https://www.techstars.com";
+ await store.batch([{sql:"DELETE FROM crawler_state",args:[]},{sql:"DELETE FROM crawler_hosts",args:[]},
+  {sql:"INSERT INTO crawler_hosts VALUES (?,?,?,0)",args:[host,"newsroom",Date.now()+60_000]}]);
+ t.mock.method(console,"warn",()=>{});
+ t.mock.method(globalThis,"fetch",async()=>{throw new Error("source down");});
+ t.mock.method(globalThis,"setTimeout",(run:()=>void)=>void store.run("DELETE FROM crawler_hosts WHERE lease_token='newsroom'").then(run));
+ assert.equal((await runScheduledCrawlers()).sources["Techstars cohorts"],"failed");
+});

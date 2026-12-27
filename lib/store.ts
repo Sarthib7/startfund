@@ -125,7 +125,7 @@ export function refreshFacts(name:FactSource):Promise<string|undefined>{
     if(name==="SEC EDGAR" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(process.env.RADAR_SOURCE_CONTACT??"")){noteSource({reason:"no contact email configured"});return "SEC EDGAR: set a crawler contact email to enable";}
     const store=await db();
     const last=(await store.all("SELECT scanned FROM fact_runs WHERE source=?",name))[0]?.scanned;
-    if(typeof last==="string"&&Date.now()-Date.parse(last)<23*3600*1000){noteSource({status:"not_due"});return;}
+    if(typeof last==="string"&&Date.now()-Date.parse(last)<20*3600*1000){noteSource({status:"not_due"});return;}
     const at=new Date().toISOString();
     try{
       const rows=await factSources[name](auditedRead(name,at),at);

@@ -8,7 +8,7 @@ import {CrawlDenied,publicCrawler,refused,retryAt} from "./public-crawler";
 import {researchRights,researchSources,type ResearchSource} from "./research-sources";
 import {factSources,type FactSource} from "./facts";
 import {sources as scanSources,type Source as ScanSource} from "./sources";
-import {catalog as refreshCatalog,refreshFacts,sourceRows} from "./store";
+import {refreshFacts,sourceRows} from "./store";
 import {syncFunders} from "./funders";
 import {importAwardBatch} from "./funding-deployments";
 import {rebuildFunderMoney} from "./funder-money";
@@ -19,18 +19,28 @@ import {snapshots} from "./snapshots";
 import {submitEvidenceCandidate} from "./suggestions";
 import {reader,SourceHttpError,type Reader} from "./transport";
 
-const day=86400000, leaseMs=120000, parserVersion="crawl-v1";
+const leaseMs=120000, parserVersion="crawl-v1";
 const html={headers:{accept:"text/html"}};
 type Source={name:string;url:string;market:string;authoritative:boolean;rights:string};
 type Work=(read:Reader,at:string,watermark:string|null,run:string)=>Promise<string|null>;
 export type Runtime={fetch?:typeof fetch;now?:()=>number;wait?:(ms:number)=>Promise<void>};
 // Only a page we listed ourselves may raise maxBytes, and never above 5 MB.
-type Limits={maxBytes?:number;keepRaw?:boolean;every?:number;refusedRest?:number};
+// busyWait: ask once more after this long when another crawl of the same run holds the host.
+type Limits={maxBytes?:number;keepRaw?:boolean;every?:number;refusedRest?:number;busyWait?:number};
+// The daily cron starts anywhere within its hour, so a gate of a full day would skip a day whenever it starts earlier than the day before.
+const dailyGateMs=20*3600000;
+// Two groups read pages of Techstars; whichever starts second waits for the other.
+const sharedHost:Limits={busyWait:15_000};
 
 export function crawl(source:Source,budget:number,work:Work,runtime?:Runtime,limits?:Limits){
- return trackSource(source.name,()=>crawlOnce(source,budget,work,runtime,limits),status=>status);
+ return trackSource(source.name,async()=>{
+  const status=await crawlOnce(source,budget,work,runtime,limits);
+  if(status!=="host_busy"||!limits?.busyWait)return status;
+  await (runtime?.wait??(ms=>new Promise<void>(done=>setTimeout(done,ms))))(limits.busyWait);
+  return crawlOnce(source,budget,work,runtime,limits);
+ },status=>status);
 }
-async function crawlOnce(source:Source,budget:number,work:Work,runtime:Runtime={},{maxBytes=1024*1024,keepRaw=true,every=day-60000,refusedRest}:Limits={}){
+async function crawlOnce(source:Source,budget:number,work:Work,runtime:Runtime={},{maxBytes=1024*1024,keepRaw=true,every=dailyGateMs,refusedRest}:Limits={}){
  const store=await db(), now=runtime.now??Date.now;
  const started=now(), origin=new URL(source.url).origin, token=randomUUID();
  const [state]=await store.all("SELECT next_run,watermark FROM crawler_state WHERE source=?",source.name);
@@ -69,7 +79,7 @@ function sourceWrite(source:Source){
 function seenWrite(source:string,url:string,at:string):Statement{
  return {sql:"INSERT INTO crawl_links VALUES (?,?,?,?) ON CONFLICT(source,url) DO UPDATE SET last_seen=excluded.last_seen",args:[source,url,at,at]};
 }
-export async function crawlKnownSource(name:ResearchSource,runtime?:Runtime){
+export async function crawlKnownSource(name:ResearchSource,runtime?:Runtime,limits?:Limits){
  const adapter=researchSources[name];
  const source={name,url:adapter.url,market:adapter.market,rights:researchRights[name],authoritative:true};
  return crawl(source,2,async(read,at,_watermark,run)=>{
@@ -78,7 +88,7 @@ export async function crawlKnownSource(name:ResearchSource,runtime?:Runtime){
   await (await db()).batch([sourceWrite(source),...evidenceObservationWrites(facts.map(({fetchedAt,...material})=>({source:name,id:material.id,url:material.url,
    observed:material.observed,fetchedAt,rights:source.rights,version:parserVersion,run,material})))]);
   return null;
- },runtime);
+ },runtime,limits);
 }
 
 export async function crawlDiscoverySource(source:DiscoverySource,runtime?:Runtime){
@@ -108,7 +118,7 @@ export async function crawlDiscoverySource(source:DiscoverySource,runtime?:Runti
    if(observation)await submitEvidenceCandidate(Number(observation.seq),candidate.autoApprove,true);
   }
   return queue.reduce<string|null>((max,link)=>!max||link.url>max?link.url:max,watermark);
- },runtime);
+ },runtime,sharedHost);
 }
 
 export async function runKnownFundingCrawlers(){
@@ -135,7 +145,7 @@ export async function runScheduledCrawlers(){
  const [catalogResults,factResults,sources,outcomeResults]=await Promise.all([
   settled(catalog,async name=>(await tracked(name,async()=>(await sourceRows(name)).warning?"warning":"ok"))),
   settled(facts,name=>tracked(name,async()=>await refreshFacts(name)?"warning":"ok")),
-  settled(research,name=>crawlKnownSource(name)),
+  settled(research,name=>crawlKnownSource(name,undefined,sharedHost)),
   settled(crawledOutcomes,name=>crawlFundingOutcomes(name)),
  ]);
  return {catalog:catalogResults,facts:factResults,sources,outcomes:outcomeResults};
@@ -155,10 +165,8 @@ export async function runFunderScan(){
  const [known,outcomes,portfolios]=await Promise.all([runKnownFundingCrawlers(),runFundingOutcomes(),runInvestorPortfolios(crawl)]);
  return {funders,registry:{"SEC IAPD":funders.warnings.length?"warning":"ok"},known,outcomes,portfolios};
 }
-// Warm one catalog source then run the discovery feeds into the suggestion queue.
-// Mirrors the former Eve daily-catalog schedule.
+// Run the discovery feeds into the suggestion queue.
 export async function runDiscoveryScan(){
- await refreshCatalog({limit:1});
  return {discovery:await runFundingDiscovery()};
 }
 // Single entrypoint for the daily cron: main crawl + funder scan + discovery + briefs + a batch of awards, run

@@ -51,3 +51,14 @@ test("the CORDIS refresh requests only paths its robots.txt allows and keeps awa
  assert.deepEqual([facts[0].title,facts[0].amount,facts[0].currency,facts[0].observed,facts[0].url],
   ["Project 7",2499999.1,"EUR","2025-06-01","https://cordis.europa.eu/project/id/7"]);
 });
+
+test("facts are read again after 20 hours, so an earlier cron start skips no day",async t=>{
+ const requested=site(t,"User-agent: *",()=>new Response("",{status:503})), store=await db();
+ const last=(hours:number)=>store.run("INSERT INTO fact_runs VALUES ('CORDIS',?) ON CONFLICT(source) DO UPDATE SET scanned=excluded.scanned",
+  new Date(Date.now()-hours*3600_000).toISOString());
+ await last(12);
+ assert.equal(await refreshFacts("CORDIS"),undefined);
+ assert.equal(requested.length,0);
+ await last(22);
+ assert.equal(await refreshFacts("CORDIS"),"CORDIS: showing cached evidence");
+});
