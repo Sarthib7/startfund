@@ -13,7 +13,7 @@ export async function weekly(){
     const digest=await radar(profile);
     if (!(await updateDigest(id,digest,version)) || !(await canDeliverDigest(id,unsubscribe))) continue;
     await sendDigestEmail(delivery,{to:email,subject:"Your Startfund weekly radar",
-      html:digestHtml(profile,digest,digestLink(delivery.origin,"unsubscribe",unsubscribe))},`radar-${id}-${week}`);
+      html:digestHtml(profile,digest,digestLink(delivery.origin,"unsubscribe",unsubscribe),delivery.origin)},`radar-${id}-${week}`);
     await markSent(id,week);
   }
 }
