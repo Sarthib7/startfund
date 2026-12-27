@@ -55,7 +55,9 @@ export function takeCapturedAccountLink(email:string){
  return link;
 }
 
-function accountBaseURL(){
+// The canonical public site origin, for anything (not only account sign-in
+// links) that needs an absolute https URL, such as a beta approval email.
+export function accountBaseURL(){
  const host=process.env.VERCEL_PROJECT_PRODUCTION_URL??process.env.VERCEL_URL;
  return process.env.BETTER_AUTH_URL||process.env.RADAR_PUBLIC_ORIGIN||(host?`https://${host}`:"http://localhost:3100");
 }

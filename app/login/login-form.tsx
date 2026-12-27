@@ -1,8 +1,16 @@
 "use client";
-import {useState,type FormEvent} from "react";
+import {useEffect,useState,type FormEvent} from "react";
 
 function formatInviteCode(value:string){
  return value.toUpperCase().replace(/[^0-9A-Z]/g,"").slice(0,16).replace(/(.{4})(?=.)/g,"$1-");
+}
+
+// The approval email puts the code in the URL fragment (never a query string,
+// so it never reaches server logs or a Referer header). Read it client-side
+// only, then drop it from the visible URL.
+function codeFromFragment(){
+ const match=/^#code=([0-9A-Za-z-]{1,19})$/.exec(window.location.hash);
+ return match?formatInviteCode(decodeURIComponent(match[1])):null;
 }
 
 // The success panel applies to both outcomes of /api/auth/link: a returning or
@@ -24,6 +32,13 @@ export function LoginSuccess(){
 
 export function LoginForm({next,inviteOnly,initialEmail=""}:{next:string;inviteOnly:boolean;initialEmail?:string}){
  const [email,setEmail]=useState(initialEmail),[code,setCode]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[sent,setSent]=useState(false),[codeOpen,setCodeOpen]=useState(false);
+ useEffect(()=>{
+  const fromFragment=codeFromFragment();
+  if(fromFragment){
+   setCode(fromFragment);setCodeOpen(true);
+   history.replaceState(null,"",window.location.pathname+window.location.search);
+  }
+ },[]);
  async function submit(event:FormEvent){
   event.preventDefault();setBusy(true);setError("");
   try{
