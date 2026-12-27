@@ -84,3 +84,15 @@ test("validation errors name the field to fix without echoing its value",async()
   headers:{...headers,"content-type":"application/json"},body:JSON.stringify({action:"recommend",profile:bad})}));
  assert.deepEqual(await browser.json(),{error:"Check the company or profile details."});
 });
+
+test("the report route returns one format when asked and both by default",async()=>{
+ await seeded;
+ const send=async(format?:string)=>(await report(new Request("https://startfund.example/api/report",{method:"POST",
+  headers:{...headers,"content-type":"application/json"},body:JSON.stringify({profile,...(format?{format}:{})})}))).json();
+ assert.deepEqual(Object.keys(await send()),["report","markdown"]);
+ assert.deepEqual(Object.keys(await send("json")),["report"]);
+ const {markdown,...rest}=await send("markdown");
+ assert.deepEqual(rest,{});
+ assert.match(markdown,/https:\/\/example\.com\//);
+ assert.deepEqual(Object.keys(await tool("funding_report",{profile,format:"json"})),["report"]);
+});

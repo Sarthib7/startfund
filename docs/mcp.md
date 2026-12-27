@@ -18,7 +18,7 @@ The server advertises fourteen public tools (`scripts/mcp-protocol.mjs`, `public
 | `analyze_company` | Infer a draft profile from a public company website. | `POST /api/assistant` with `action: "analyze_company"` (`scripts/mcp-protocol.mjs:130`, `scripts/mcp-protocol.mjs:139`) |
 | `recommend` | Rank funding opportunities and return a project funding check. | `POST /api/assistant` with `action: "recommend"` |
 | `builder_bundle` | Find official free tiers and startup credits. | `POST /api/assistant` with `action: "builder_bundle"` |
-| `funding_report` | Return the cited funding report for a confirmed profile. | `POST /api/report` (`scripts/mcp-protocol.mjs:130`, `scripts/mcp-protocol.mjs:139`) |
+| `funding_report` | Return the cited funding report for a confirmed profile. The default returns `report` data and the same content as `markdown`; pass `format: "json"` or `format: "markdown"` to get one of them. | `POST /api/report` (`scripts/mcp-protocol.mjs:130`, `scripts/mcp-protocol.mjs:139`) |
 | `get_account_state` | Read the signed-in account plan, subscription status, analysis balance, and limits. | `GET /api/account/state` |
 | `get_funding_updates` | Read the funding update journal, cursor paged (Free 10/day, Pro 500/day). | `GET /api/agent/updates` (`scripts/mcp-protocol.mjs:130`, `scripts/mcp-protocol.mjs:132`) |
 | `draft_outreach` | Draft outreach for one listing id: from a `recommend` scan, or on paid plans also from `search_funding` (`lib/draft-match.ts`). Meters the draft quota and uses scan quota if it must run a new scan. | `POST /api/assistant` with `action: "draft_outreach"` |

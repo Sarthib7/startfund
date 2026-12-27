@@ -11,6 +11,7 @@ const body = z.object({
   query: z.string().trim().max(160).optional(),
   kind: z.enum(kinds).optional(),
   region: z.string().length(2).optional(),
+  format: z.enum(["both", "json", "markdown"]).default("both"),
 });
 
 export async function POST(request: Request) {
@@ -19,7 +20,8 @@ export async function POST(request: Request) {
   const input = body.safeParse(await request.json().catch(() => null));
   if (!input.success) return invalidInput(request, "Check the funding report profile.", input.error.issues);
   return withUsage(request, "assistant", "report", async identity => {
-    const report = visibleReport(await fundingReport(input.data), identity.plan);
-    return NextResponse.json({ report, markdown: renderReportMarkdown(report) }, { headers: { "Cache-Control": "no-store" } });
+    const { format, ...query } = input.data;
+    const report = visibleReport(await fundingReport(query), identity.plan);
+    return NextResponse.json({ ...(format !== "markdown" && { report }), ...(format !== "json" && { markdown: renderReportMarkdown(report) }) }, { headers: { "Cache-Control": "no-store" } });
   },{scope:"funding:report"});
 }
