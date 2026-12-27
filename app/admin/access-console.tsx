@@ -1,125 +1,93 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
-type Invite={code:string;expiresAt:string};
-type Application={email:string;createdAt:string;applied:boolean;invited:boolean};
-type RowCode={code:string;expiresAt:string};
-const counts=[1,5,10] as const;
+type State="waiting"|"applied"|"approved"|"joined";
+type Person={email:string;createdAt:string;state:State};
+type Invite={id:string;note:string|null;email:string|null;createdAt:string;expiresAt:string;state:"unused"|"used"|"expired"|"cancelled"};
+type Code={code:string;expiresAt:string};
+type Reply=Partial<{entries:Person[];counts:Record<State,number>;total:number;invites:(Invite&Code)[];emailed:boolean;error:string}&Code>;
+const states:State[]=["waiting","applied","approved","joined"];
+const stateNames:Record<State,string>={waiting:"Waiting",applied:"Applied for the beta",approved:"Approved",joined:"Joined"};
+const page=200;
+const day=(iso:string)=>new Date(iso).toLocaleDateString("en",{day:"numeric",month:"short",year:"numeric"});
 
-export function AccessConsole(){
- const [token,setToken]=useState(""),[count,setCount]=useState<1|5|10>(5),[busy,setBusy]=useState(false);
- const [message,setMessage]=useState(""),[applicationsMessage,setApplicationsMessage]=useState("");
- const [invites,setInvites]=useState<Invite[]>([]),[applications,setApplications]=useState<Application[]|null>(null);
- const [whitelisting,setWhitelisting]=useState<string|null>(null),[codes,setCodes]=useState<Record<string,RowCode>>({});
+// signedIn: this account is an operator, so its session is enough. Otherwise the token is asked for and kept in memory only.
+export function AccessConsole({signedIn=false}:{signedIn?:boolean}){
+ const [token,setToken]=useState(""),[open,setOpen]=useState(signedIn),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
+ const [people,setPeople]=useState<Person[]>([]),[counts,setCounts]=useState<Record<State,number>>(),[total,setTotal]=useState(0);
+ const [filter,setFilter]=useState<State|"">(""),[offset,setOffset]=useState(0);
+ const [invites,setInvites]=useState<Invite[]>([]),[made,setMade]=useState<Code[]>([]),[sent,setSent]=useState<Record<string,{emailed:boolean}&Code>>({});
 
- async function generate(){
+ async function call(path:"/api/admin/invites"|"/api/admin/waitlist"|"/api/admin/whitelist",method="GET",body?:object,query=""){
+  const response=await fetch(path+query,{method,headers:{...(token.trim()?{authorization:`Bearer ${token.trim()}`}:{}),...(body?{"content-type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{})});
+  const reply=await response.json().catch(()=>({})) as Reply;
+  if(!response.ok)throw new Error(response.status===404?"Check the operator token.":reply.error??"That didn’t work. Try again.");
+  return reply;
+ }
+ async function load(state=filter,from=offset){
+  const [list,codes]=await Promise.all([call("/api/admin/waitlist","GET",undefined,`?limit=${page}&offset=${from}${state?`&state=${state}`:""}`),call("/api/admin/invites")]);
+  setPeople(list.entries??[]);setCounts(list.counts);setTotal(list.total??0);setInvites(codes.invites??[]);setFilter(state);setOffset(from);setOpen(true);
+ }
+ async function run(work:()=>Promise<string|void>){
   setBusy(true);setMessage("");
-  let made=0;
-  try{
-   for(let i=0;i<count;i++){
-    const response=await fetch("/api/admin/invites",{method:"POST",headers:{authorization:`Bearer ${token.trim()}`}});
-    if(!response.ok)throw new Error(response.status===404?"Check the operator token.":"Couldn’t generate invites.");
-    const body=await response.json();
-    if(typeof body.code!=="string"||typeof body.expiresAt!=="string")throw new Error("Couldn’t generate invites.");
-    setInvites(previous=>[...previous,{code:body.code,expiresAt:body.expiresAt}]);
-    made++;
-   }
-   setMessage(`Generated ${made} invite${made===1?"":"s"}. Copy ${made===1?"it":"them"} now. Codes are not shown again.`);
-  }catch(error){
-   const reason=error instanceof Error?error.message:"Couldn’t generate invites.";
-   setMessage(made?`Generated ${made} of ${count}. ${reason}`:reason);
-  }finally{setBusy(false);}
- }
- async function copyAll(){
-  setMessage("");
-  try{
-   await navigator.clipboard.writeText(invites.map(invite=>invite.code).join("\n"));
-   setMessage(`Copied ${invites.length} code${invites.length===1?"":"s"}.`);
-  }catch{setMessage("Couldn’t copy. Select the codes and copy them.");}
- }
- async function readApplications(path:string){
-  const response=await fetch(path,{headers:{authorization:`Bearer ${token.trim()}`}});
-  if(!response.ok)throw new Error(response.status===404?"Check the operator token.":"Couldn’t load applications.");
-  const body=await response.json();
-  if(!Array.isArray(body.entries))throw new Error("Couldn’t load applications.");
-  setApplications((body.entries as Application[]).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt)));
- }
- async function loadApplications(){
-  setBusy(true);setApplicationsMessage("");
-  try{await readApplications("/api/admin/waitlist");}
-  catch(error){setApplicationsMessage(error instanceof Error?error.message:"Couldn’t load applications.");}
+  try{setMessage(await work()??"");}
+  catch(error){setMessage(error instanceof Error?error.message:"That didn’t work. Try again.");}
   finally{setBusy(false);}
  }
- async function whitelist(email:string){
-  setWhitelisting(email);setApplicationsMessage("");
-  try{
-   const response=await fetch("/api/admin/whitelist",{method:"POST",headers:{authorization:`Bearer ${token.trim()}`,"content-type":"application/json"},body:JSON.stringify({email})});
-   const body=await response.json().catch(()=>({}));
-   if(response.status===404)throw new Error("Check the operator token.");
-   if(!response.ok)throw new Error("Couldn’t whitelist this candidate.");
-   if(body.alreadyInvited===true)setApplicationsMessage(`${email} was already invited. No new code was made.`);
-   else if(typeof body.code==="string"){
-    if(body.emailed===true)setApplicationsMessage(`Invite emailed to ${email}.`);
-    else{
-     setCodes(previous=>({...previous,[email]:{code:body.code,expiresAt:typeof body.expiresAt==="string"?body.expiresAt:""}}));
-     setApplicationsMessage(`Invite created for ${email}. It was not emailed, so send the code below by hand.`);
-    }
-   }else throw new Error("Couldn’t whitelist this candidate.");
-   try{await readApplications("/api/admin/whitelist");}
-   catch{setApplicationsMessage("The invite was created. Reload the table to see the new status.");}
-  }catch(error){setApplicationsMessage(error instanceof Error?error.message:"Couldn’t whitelist this candidate.");}
-  finally{setWhitelisting(null);}
- }
- async function copyCode(code:string){
-  setApplicationsMessage("");
-  try{await navigator.clipboard.writeText(code);setApplicationsMessage("Copied the invite code.");}
-  catch{setApplicationsMessage("Couldn’t copy. Select the code and copy it.");}
- }
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ useEffect(()=>{if(signedIn)void run(()=>load());},[]);
 
- const ready=!!token.trim()&&!busy;
+ const make=(event:FormEvent<HTMLFormElement>)=>{
+  event.preventDefault();
+  const form=event.currentTarget,data=new FormData(form);
+  void run(async()=>{
+   const reply=await call("/api/admin/invites","POST",{count:Number(data.get("count")),note:String(data.get("note")??"")});
+   setMade(reply.invites??[]);form.reset();await load();
+   return "Copy the codes now. They aren’t shown again.";
+  });
+ };
+ const approve=(email:string)=>void run(async()=>{
+  const reply=await call("/api/admin/whitelist","POST",{email});
+  const emailed=reply.emailed===true;
+  setSent(all=>({...all,[email]:{emailed,code:reply.code??"",expiresAt:reply.expiresAt??""}}));await load();
+  return emailed?`Approval email sent to ${email}.`:`${email} is approved, but the email didn’t go out. Send it again, or send the code yourself.`;
+ });
+ const cancel=(id:string)=>void run(async()=>{await call("/api/admin/invites","DELETE",{id});await load();return "Code cancelled.";});
+ const copy=()=>void run(async()=>{
+  try{await navigator.clipboard.writeText(made.map(item=>item.code).join("\n"));return "Copied.";}
+  catch{return "Select the codes to copy them.";}
+ });
+
  return <div className="access-console">
-  <section className="panel">
-   <h2>Invites</h2>
-   <form className="access-form" onSubmit={(event:FormEvent)=>{event.preventDefault();void generate();}}>
-    <label>Operator token<input type="password" autoComplete="off" spellCheck={false} value={token} onChange={event=>setToken(event.target.value)}/></label>
-    <label>Invites<select value={count} disabled={busy} onChange={event=>setCount(Number(event.target.value) as 1|5|10)}>{counts.map(value=><option key={value} value={value}>{value}</option>)}</select></label>
-    <button className="primary" disabled={!ready}>Generate invites</button>
-   </form>
-   <p className="meta">Single-use codes. Each code expires 30 days after creation and is stored hashed, so it cannot be listed again.</p>
-   <div className="action-strip">
-    <button type="button" className="secondary" disabled={!invites.length||busy} onClick={()=>void copyAll()}>Copy all</button>
-   </div>
-   {invites.length>0&&<div className="profile-confirm"><ul className="access-codes">{invites.map(invite=><li key={invite.code}>
-    <output><code>{invite.code}</code></output><span className="meta">Expires {new Date(invite.expiresAt).toLocaleDateString()}</span>
-   </li>)}</ul></div>}
-   <p role="status">{message}</p>
-  </section>
-  <section className="panel">
-   <h2>Applications</h2>
-   <div className="action-strip">
-    <button type="button" className="secondary" disabled={!ready} onClick={()=>void loadApplications()}>Load applications</button>
-    {applications&&<span className="meta">{applications.length} application{applications.length===1?"":"s"}{applications.length>=200?" (first 200, the endpoint caps here)":""}</span>}
-   </div>
-   <p role="status">{applicationsMessage}</p>
-   {applications
-    ?applications.length
-     ?<div className="table-wrap"><table><thead><tr><th>Email</th><th>Applied</th><th>Status</th><th>Created</th><th>Whitelist</th></tr></thead>
-      <tbody>{applications.map(application=><tr key={application.email}>
-       <td>{application.email}</td><td>{application.applied?"Yes":"No"}</td>
-       <td>{application.invited?<span className="badge">Invited</span>:"Not invited"}</td>
-       <td>{new Date(application.createdAt).toLocaleDateString()}</td>
-       <td>{application.invited
-        ?<small>Invited</small>
-        :<button type="button" className="secondary" disabled={!ready||whitelisting!==null} onClick={()=>void whitelist(application.email)}>{whitelisting===application.email?"Whitelisting…":"Whitelist"}</button>}
-        {codes[application.email]&&<div className="access-code">
-         <output><code>{codes[application.email].code}</code></output>
-         <button type="button" className="secondary" onClick={()=>void copyCode(codes[application.email].code)}>Copy code</button>
-         {codes[application.email].expiresAt&&<small>Expires {new Date(codes[application.email].expiresAt).toLocaleDateString()}</small>}
-        </div>}
-       </td>
-      </tr>)}</tbody></table></div>
-     :<p>No applications yet.</p>
-    :<p className="meta">Load applications to read waitlist signups.</p>}
-  </section>
+  {!signedIn&&<form className="panel access-form" onSubmit={event=>{event.preventDefault();void run(()=>load());}}>
+   <label>Operator token<input type="password" autoComplete="off" spellCheck={false} value={token} onChange={event=>setToken(event.target.value)}/></label>
+   <button className="primary" disabled={busy||!token.trim()}>Open</button>
+  </form>}
+  <p role="status">{message||(busy?"Loading…":"")}</p>
+  {open&&<>
+   {counts&&<dl className="access-counts">{states.map(state=><div key={state} className="panel"><dt>{stateNames[state]}</dt><dd>{counts[state]}</dd></div>)}</dl>}
+   <section className="panel"><h2>Waitlist</h2>
+    <div className="access-form"><label>Show<select value={filter} disabled={busy} onChange={event=>{const state=event.target.value as State|"";void run(()=>load(state,0));}}><option value="">Everyone</option>{states.map(state=><option key={state} value={state}>{stateNames[state]}</option>)}</select></label></div>
+    {people.length?<div className="table-wrap"><table><thead><tr><th>Email</th><th>Since</th><th>Status</th><th>Action</th></tr></thead>
+     <tbody>{people.map(({email,createdAt,state})=>{const result=sent[email];return <tr key={email}><td>{email}</td><td>{day(createdAt)}</td><td>{stateNames[state]}</td>
+      <td>{state==="joined"?"":<button type="button" className="secondary" disabled={busy} onClick={()=>approve(email)}>{state==="approved"?"Send again":"Approve"}</button>}
+       {result&&<small>{result.emailed?"Email sent":<>Email failed. Code: <code>{result.code}</code></>}</small>}</td></tr>;})}</tbody></table></div>
+     :<p className="meta">Nobody here yet.</p>}
+    {total>page&&<div className="action-strip"><button type="button" className="secondary" disabled={busy||!offset} onClick={()=>void run(()=>load(filter,Math.max(0,offset-page)))}>Previous</button><button type="button" className="secondary" disabled={busy||offset+page>=total} onClick={()=>void run(()=>load(filter,offset+page))}>Next</button></div>}
+   </section>
+   <section className="panel"><h2>Invite codes</h2>
+    <form className="access-form" onSubmit={make}>
+     <label>Note, if you like<input name="note" maxLength={140} placeholder="Berlin meetup"/></label>
+     <label>How many<select name="count" defaultValue="1">{[1,5,10].map(value=><option key={value}>{value}</option>)}</select></label>
+     <button className="primary" disabled={busy}>Make codes</button>
+    </form>
+    <p className="meta">Each code works once, for 30 days.</p>
+    {made.length>0&&<><ul className="access-codes">{made.map(item=><li key={item.code}><output><code>{item.code}</code></output><span className="meta">Works until {day(item.expiresAt)}</span></li>)}</ul>
+     <div className="action-strip"><button type="button" className="secondary" onClick={copy}>Copy all</button></div></>}
+    {invites.length>0&&<div className="table-wrap"><table><thead><tr><th>For</th><th>Made</th><th>Works until</th><th>Status</th><th>Action</th></tr></thead>
+     <tbody>{invites.map(item=><tr key={item.id}><td>{item.email??item.note??"No note"}</td><td>{day(item.createdAt)}</td><td>{day(item.expiresAt)}</td><td>{item.state[0].toUpperCase()+item.state.slice(1)}</td>
+      <td>{item.state==="unused"&&<button type="button" className="secondary" disabled={busy} onClick={()=>cancel(item.id)}>Cancel</button>}</td></tr>)}</tbody></table></div>}
+   </section>
+  </>}
  </div>;
 }

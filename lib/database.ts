@@ -106,6 +106,23 @@ const schema=[
  ...oauthSchema,
  ...agencyKeySchema,
 ];
+// Columns added to an existing production table after it first shipped.
+// CREATE TABLE IF NOT EXISTS never adds a column to a table that already
+// exists, and SQLite has no ADD COLUMN IF NOT EXISTS, so each addition is
+// checked first (pragma_table_info, a table-valued function, works as a
+// plain SELECT on both the local and the remote driver) and only run when
+// the column is missing.
+const columnAdditions:[table:string,column:string,type:string][]=[
+ ["beta_invites","email","TEXT"],
+ ["beta_invites","note","TEXT"],
+ ["beta_invites","cancelled","INTEGER"],
+];
+async function ensureColumns(store:Database){
+ for(const [table,column,type] of columnAdditions){
+  const present=await store.all("SELECT 1 FROM pragma_table_info(?) WHERE name=?",table,column);
+  if(!present.length)await store.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+ }
+}
 async function open():Promise<Database>{
  const url=process.env.TURSO_DATABASE_URL,authToken=process.env.TURSO_AUTH_TOKEN;
  if(sharedDatabaseEnabled()){
@@ -113,12 +130,14 @@ async function open():Promise<Database>{
    throw new Error("Set TURSO_DATABASE_URL (libsql:// or https://) and TURSO_AUTH_TOKEN for durable deployment storage.");
   const client=createClient({url,authToken,fetch:(input:RequestInfo|URL,init?:RequestInit)=>fetch(input,{...init,signal:AbortSignal.timeout(8000)})});
   await client.batch(schema,"write");
-  return {
+  const remoteStore:Database={
    remote:true,
    async all(sql,...args){return (await client.execute({sql,args})).rows;},
    async run(sql,...args){return (await client.execute({sql,args})).rowsAffected;},
    async batch(statements){await client.batch(statements,"write");},
   };
+  await ensureColumns(remoteStore);
+  return remoteStore;
  }
  const configured=localDatabasePath(process.env.RADAR_DB_PATH);
  const path=configured===":memory:"?configured:resolve(/*turbopackIgnore: true*/ configured||".radar/startfund.sqlite");
@@ -130,7 +149,7 @@ async function open():Promise<Database>{
  // works in its old mode too, everything below waits its turn, and a later start makes the switch.
  try{db.exec("PRAGMA journal_mode=WAL");}catch(error){if((error as {errcode?:number}).errcode!==5)throw error;}
  db.exec(schema.join(";"));
- return {
+ const localStore:Database={
   remote:false,
   connection:db,
   async all(sql,...args){return db.prepare(sql).all(...args);},
@@ -143,6 +162,8 @@ async function open():Promise<Database>{
    }catch(e){db.exec("ROLLBACK");throw e;}
   },
  };
+ await ensureColumns(localStore);
+ return localStore;
 }
 let database:Promise<Database>|undefined;
 export function db(){

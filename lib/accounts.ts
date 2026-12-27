@@ -9,6 +9,7 @@ import {getSessionCookie} from "better-auth/cookies";
 import {jwt,magicLink} from "better-auth/plugins";
 import {Kysely,SqliteDialect} from "kysely";
 import {inviteCodeHash} from "./beta-auth";
+import {escapeHtml,emailTemplate} from "./email-template";
 import {DEFAULT_MCP_RESOURCE,mcpPluginOptions,uniformClientMetadataFetch} from "./mcp-oauth-options";
 import {productHeader} from "./product-keys";
 import {chosenProduct,listProducts,productRowId} from "./products";
@@ -54,7 +55,9 @@ export function takeCapturedAccountLink(email:string){
  return link;
 }
 
-function accountBaseURL(){
+// The canonical public site origin, for anything (not only account sign-in
+// links) that needs an absolute https URL, such as a beta approval email.
+export function accountBaseURL(){
  const host=process.env.VERCEL_PROJECT_PRODUCTION_URL??process.env.VERCEL_URL;
  return process.env.BETTER_AUTH_URL||process.env.RADAR_PUBLIC_ORIGIN||(host?`https://${host}`:"http://localhost:3100");
 }
@@ -93,15 +96,39 @@ function mailConfig(){
  return key&&from?{key,from}:null;
 }
 
+// linkSeconds is always a whole number of minutes today (600s = 10 minutes);
+// round rather than assume, so a future change to seconds still reads right.
+function minutesText(seconds:number){
+ const minutes=Math.max(1,Math.round(seconds/60));
+ return `${minutes} minute${minutes===1?"":"s"}`;
+}
+
+export const signInSubject="Your Startfund sign-in link";
+export function signInMail(url:string){
+ // better-auth's magic-link plugin consumes the token atomically on first
+ // verification (allowedAttempts is intentionally ignored), so it always
+ // works once — see node_modules/better-auth/dist/plugins/magic-link.
+ return emailTemplate({
+  origin:accountBaseURL(),
+  preheader:"Your one-time Startfund sign-in link.",
+  title:"Here\u2019s your sign-in link",
+  paragraphs:[`This link works for ${minutesText(linkSeconds)}. It works once.`],
+  button:{label:"Sign in to Startfund",url},
+  note:"If you didn\u2019t ask for this, you can ignore this email.",
+  footer:`Or copy this link: <a style="color:inherit" href="${escapeHtml(url)}">${escapeHtml(url)}</a>`,
+ });
+}
+
 async function sendAccountLink(email:string,url:string){
  if(testTransport()){capturedLinks.set(email,url);return;}
  if(process.env.NODE_ENV==="development"){console.info(`[account login link] ${url}`);return;}
  const mail=mailConfig();
  if(!mail)throw new Error("Account email delivery is unavailable.");
+ const {html,text}=signInMail(url);
  const response=await fetch("https://api.resend.com/emails",{
   method:"POST",signal:AbortSignal.timeout(8000),
   headers:{authorization:`Bearer ${mail.key}`,"content-type":"application/json"},
-  body:JSON.stringify({from:mail.from,to:[email],subject:"Sign in to Startfund",text:`Sign in to Startfund: ${url}\n\nThis one-time link expires in 10 minutes.`}),
+  body:JSON.stringify({from:mail.from,to:[email],subject:signInSubject,html,text}),
  });
  if(!response.ok)throw new Error(`Account email delivery failed (HTTP ${response.status}).`);
 }

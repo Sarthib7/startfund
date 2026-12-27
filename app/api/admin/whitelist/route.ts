@@ -1,6 +1,8 @@
 import { z } from "zod";
-import { isAdmin } from "../../../../lib/admin";
-import { createBetaInvite } from "../../../../lib/beta-auth";
+import { adminOriginOk, isAdmin } from "../../../../lib/admin";
+import { betaApprovalMail, betaApprovalSubject } from "../../../../lib/beta-mail";
+import { reissueBetaInvite } from "../../../../lib/beta-auth";
+import { accountBaseURL } from "../../../../lib/accounts";
 import { db } from "../../../../lib/database";
 import { sendDigestEmail } from "../../../../lib/digest-delivery";
 import { waitlistEntries } from "../../../../lib/waitlist";
@@ -16,33 +18,31 @@ function mailTransport(){
 }
 
 export async function GET(request:Request){
- if(!isAdmin(request.headers))return new Response(null,{status:404});
+ if(!await isAdmin(request.headers))return new Response(null,{status:404});
  return Response.json({entries:await waitlistEntries()},{headers:{"Cache-Control":"no-store"}});
 }
 
+// Approve and "send again" are the same call: whether the email was already
+// whitelisted or not, this cancels whatever code it has active and issues a
+// fresh one. Codes are stored hashed, so this is the only way to resend one.
 export async function POST(request:Request){
- if(!isAdmin(request.headers))return new Response(null,{status:404});
- if(request.headers.get("sec-fetch-site")==="cross-site")return Response.json({error:"Invalid request."},{status:403});
+ if(!await isAdmin(request.headers))return new Response(null,{status:404});
+ if(request.headers.get("sec-fetch-site")==="cross-site"||!adminOriginOk(request))
+  return Response.json({error:"Invalid request."},{status:403});
  const input=inputSchema.safeParse(await request.json().catch(()=>null));
  if(!input.success)return Response.json({error:"Enter a valid email address."},{status:400});
  const email=input.data.email.trim().toLowerCase(),now=Date.now(),store=await db();
- // Reserve first, so a repeat call cannot mint a second code for the same email.
- if(!await store.run("INSERT INTO beta_whitelist(email,created) VALUES (?,?) ON CONFLICT(email) DO NOTHING",email,now))
-  return Response.json({alreadyInvited:true},{headers:{"Cache-Control":"no-store"}});
- let invite;
- try{invite=await createBetaInvite();}
- catch(error){
-  await store.run("DELETE FROM beta_whitelist WHERE email=?",email);
-  throw error;
- }
+ await store.run("INSERT INTO beta_whitelist(email,created) VALUES (?,?) ON CONFLICT(email) DO NOTHING",email,now);
+ const invite=await reissueBetaInvite(email,now);
  const transport=mailTransport();
  let emailed=false;
  if(transport){
   try{
-   await sendDigestEmail(transport,{to:email,subject:"You are invited to the Startfund beta",
-    html:`<p>Startfund invited you to the beta. Use this single-use code to sign in:</p><p><code>${invite.code}</code></p><p>The code expires ${new Date(invite.expires).toUTCString()}.</p>`},`whitelist-${invite.code}`);
+   const origin=process.env.RADAR_PUBLIC_ORIGIN||accountBaseURL();
+   const {html,text}=betaApprovalMail({email,code:invite.code,expires:invite.expires,origin});
+   await sendDigestEmail(transport,{to:email,subject:betaApprovalSubject,html,text},`whitelist-${invite.code}`);
    emailed=true;
-  }catch{console.warn("Whitelist invite email could not be sent.");}
+  }catch{console.warn("Beta approval email could not be sent.");}
  }
  return Response.json({code:invite.code,expiresAt:new Date(invite.expires).toISOString(),emailed},{status:201,headers:{"Cache-Control":"no-store"}});
 }

@@ -3,6 +3,7 @@ import {setTimeout as delay} from "node:timers/promises";
 import {billingConfig,premiumAccountsSql,type StripeMode} from "./billing-state";
 import {db,type Statement} from "./database";
 import {catalogMatch,euCountryCodes,rank,shortlist,type Opportunity} from "./domain";
+import {emailTemplate} from "./email-template";
 import {deliveryDay,deliveryDayMs,deliverySettings,premiumUnsubscribeUrl,type DeliverySettings} from "./premium-preferences";
 import {listProducts,type Product} from "./products";
 import {fundingJournalPage} from "./store";
@@ -110,11 +111,13 @@ async function withoutRemoved(store:Awaited<ReturnType<typeof db>>,entries:Deliv
   .filter(entry=>!entry.products||entry.chosen||entry.products.length);
 }
 
-function render(entries:DeliveryItem[],kind:string,unsubscribe:string){
+function render(entries:DeliveryItem[],kind:string,unsubscribe:string,origin?:string){
  const subject=kind==="digest"?"Your Startfund weekly digest":"Your Startfund funding alerts";
- const html=`<!doctype html><html lang="en"><body><main><h1>${subject}</h1><ul>${entries.map(({item,deadline,products})=>
+ const bodyHtml=`<ul>${entries.map(({item,deadline,products})=>
   `<li><a href="${esc(item.url)}">${esc(item.title)}</a> · ${esc(item.source)} · ${esc(item.kind)}${deadline?` · Due ${esc(deadline)}`:""}${products?.length?` · For ${esc(products.map(product=>product.name).join(", "))}`:""}</li>`
- ).join("")}</ul><p><a href="${esc(unsubscribe)}">Unsubscribe from funding emails</a></p></main></body></html>`;
+ ).join("")}</ul>`;
+ const {html}=emailTemplate({origin,preheader:subject,title:subject,bodyHtml,
+  footer:`<a href="${esc(unsubscribe)}">Unsubscribe from funding emails</a>`});
  return {subject,html};
 }
 
@@ -142,7 +145,7 @@ async function enqueue(mode:StripeMode,origin:string,now:number,deadline:number,
    const statements:Statement[]=[];
    if(entries.length){
     const unsubscribe=premiumUnsubscribeUrl(origin,account,String(row.unsubscribe_key));
-    const {subject,html}=render(entries,kind,unsubscribe);
+    const {subject,html}=render(entries,kind,unsubscribe,origin);
     const id=createHash("sha256").update(JSON.stringify(identity)).digest("hex");
     statements.push({sql:`INSERT OR IGNORE INTO premium_delivery_outbox
      (id,account_id,kind,revision,recipient,subject,html,unsubscribe_url,created_at)
@@ -197,7 +200,7 @@ export async function runPremiumDelivery({
     if(typeof row.entries==="string"){
      const entries=await withoutRemoved(store,await currentDeliveryItems(store,JSON.parse(row.entries) as DeliveryItem[]));
      const open=entries.filter(item=>stillOpen(item,clock()));
-     const current=render(open,String(row.kind),String(row.unsubscribe_url)).html;
+     const current=render(open,String(row.kind),String(row.unsubscribe_url),config.origin).html;
      if(row.first_attempt_at!==null&&current!==html){
       await store.run("UPDATE premium_delivery_outbox SET state='uncertain' WHERE id=? AND state='pending'",id);
       failed++;break;

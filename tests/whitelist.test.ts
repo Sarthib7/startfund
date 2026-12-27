@@ -3,6 +3,7 @@ import test from "node:test";
 import { GET as whitelistEntriesRoute, POST as whitelistRoute } from "../app/api/admin/whitelist/route";
 import { db } from "../lib/database";
 import { joinWaitlist, waitlistEntries } from "../lib/waitlist";
+import { betaApprovalSubject } from "../lib/beta-mail";
 
 process.env.RADAR_DB_PATH=":memory:";
 // The route emails through Resend when both values are set. Keep the suite
@@ -48,7 +49,7 @@ test("the whitelist route rejects a missing and a wrong operator token with 404"
  assert.equal((await store.all("SELECT id FROM beta_invites")).length,0);
 });
 
-test("one valid call mints one code and a repeat call reports alreadyInvited",async()=>{
+test("one valid call mints one code, and a repeat call (send again) cancels it and mints a new one",async()=>{
  await withAdminToken(async()=>{
   const store=await db();
   const invitesBefore=(await store.all("SELECT id FROM beta_invites")).length;
@@ -67,11 +68,20 @@ test("one valid call mints one code and a repeat call reports alreadyInvited",as
   assert.equal(rows.length,1);
   assert.ok(Number(rows[0].created)>0);
 
+  // A repeat call (send again) mints a second code and cancels the first: it
+  // still mutates one row, since beta_whitelist stays a single row per email.
   const again=await whitelistRoute(post({email:"BUILDER@example.com"},adminToken));
-  assert.equal(again.status,200);
-  assert.deepEqual(await again.json(),{alreadyInvited:true});
-  assert.equal((await store.all("SELECT id FROM beta_invites")).length,invitesBefore+1);
+  assert.equal(again.status,201);
+  const againBody=await again.json();
+  assert.notEqual(againBody.code,firstBody.code);
+  assert.equal((await store.all("SELECT id FROM beta_invites")).length,invitesBefore+2);
   assert.equal((await store.all("SELECT email FROM beta_whitelist WHERE email=?","builder@example.com")).length,1);
+  const [[firstHash],[secondHash]]=await Promise.all([
+   store.all("SELECT cancelled FROM beta_invites WHERE created=(SELECT MIN(created) FROM beta_invites WHERE created>=?)",invitesBefore?0:0),
+   store.all("SELECT cancelled FROM beta_invites ORDER BY created DESC LIMIT 1"),
+  ]);
+  assert.ok(Number(firstHash.cancelled)>0||firstHash.cancelled!=null);
+  assert.equal(secondHash.cancelled,null);
 
   const response=await list(adminToken);
   assert.equal(response.status,200);
@@ -129,8 +139,9 @@ test("a configured mail transport sends the code once and still returns it",asyn
  assert.equal(sent[0].url,"https://api.resend.com/emails");
  const headers=sent[0].init?.headers as Record<string,string>;
  assert.equal(headers.authorization,"Bearer test-resend-key");
- const payload=JSON.parse(String(sent[0].init?.body)) as {to:string[];subject:string;html:string};
+ const payload=JSON.parse(String(sent[0].init?.body)) as {to:string[];subject:string;html:string;text:string};
  assert.deepEqual(payload.to,["mailed@example.com"]);
- assert.equal(payload.subject,"You are invited to the Startfund beta");
+ assert.equal(payload.subject,betaApprovalSubject);
  assert.ok(payload.html.includes(code));
+ assert.ok(payload.text.includes(code));
 });
