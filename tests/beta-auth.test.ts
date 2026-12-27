@@ -144,18 +144,16 @@ test("proxy requires a signed session and matcher leaves public beta paths reach
   import("next/server"),
  ]);
  for(const url of [
-  "/login",
-  "/admin/sign-in",
   "/api/auth/redeem",
   "/api/billing/webhook",
-  "/s/share-id",
   "/s/share-id/opengraph-image",
+  "/s/share-id/twitter-image",
   "/_next/static/chunk.js",
   "/_next/image",
   "/favicon.ico",
   "/brand/startfund-icon-512.png",
  ])assert.equal(testing.unstable_doesMiddlewareMatch({config,url}),false,url);
- for(const url of ["/","/pricing","/api/radar","/eve/v1/sessions"])
+ for(const url of ["/","/pricing","/api/radar","/eve/v1/sessions","/login","/admin/sign-in","/admin/access","/s/share-id"])
   assert.equal(testing.unstable_doesMiddlewareMatch({config,url}),true,url);
 
  const publicHome=await proxy(new server.NextRequest("https://startfund.test/"));

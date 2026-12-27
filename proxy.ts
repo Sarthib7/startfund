@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { accountAuth, readAccount } from "./lib/accounts";
 import { readBetaSession } from "./lib/beta-auth";
+import { createContentSecurityPolicy } from "./lib/csp";
 
 const apiPath=(path:string)=>path.startsWith("/api/")||path.startsWith("/eve/v1/");
 const wantsMarkdown=(request:NextRequest)=>(request.headers.get("accept")??"").toLowerCase().includes("text/markdown");
@@ -11,6 +12,13 @@ const oauthWellKnown=(path:string)=>path.startsWith("/.well-known/oauth-authoriz
 // be readable by any agent, so the beta session must not cover these paths.
 // /api/x402/report gates on the x402 PAYMENT-SIGNATURE header instead of a session: a paying agent sends no Authorization header and no beta cookie, so the exact path is allowlisted to keep session auth from shadowing the payment.
 const publicPaths=new Set(["/mcp","/SKILL.md","/SKILLS.md","/openapi-v1.yaml","/api/x402/report"]);
+// Public HTML pages that must render without a beta session, and still receive
+// a CSP nonce from this proxy.
+const publicPages=new Set(["/login","/admin/sign-in","/admin/access"]);
+const nonHtmlPaths=new Set(["/mcp","/agent-markdown","/SKILL.md","/SKILLS.md","/openapi-v1.yaml"]);
+function isHtmlPath(path:string){
+ return !apiPath(path)&&!path.startsWith("/.well-known/")&&!nonHtmlPaths.has(path)&&!/^\/s\/[^/]+\/(?:opengraph-image|twitter-image)$/.test(path);
+}
 function internalNext(request:NextRequest){
  const path=request.nextUrl.pathname;
  if(!path.startsWith("/")||path.startsWith("//")||path.includes("\\"))return "/";
@@ -44,22 +52,40 @@ export default async function proxy(request:NextRequest){
  }
  if(path.startsWith("/.well-known/"))return NextResponse.next();
  if(path==="/"&&wantsMarkdown(request))return NextResponse.rewrite(new URL("/agent-markdown",request.url));
+ const html=isHtmlPath(path);
+ let csp:string|undefined;
+ let requestHeaders:Headers|undefined;
+ if(html){
+  const nonce=Buffer.from(crypto.randomUUID()).toString("base64");
+  csp=createContentSecurityPolicy(nonce);
+  requestHeaders=new Headers(request.headers);
+  requestHeaders.set("x-nonce",nonce);
+  requestHeaders.set("Content-Security-Policy",csp);
+ }
+ const proceed=()=>{
+  if(!html)return NextResponse.next();
+  const response=NextResponse.next({request:{headers:requestHeaders}});
+  response.headers.set("Content-Security-Policy",csp!);
+  return response;
+ };
  // /agent-markdown holds the landing copy only, so it needs no beta session.
- if(path==="/"||path==="/agent-markdown"||path==="/api/waitlist"||path==="/api/digest/unsubscribe"||publicPaths.has(path))return NextResponse.next();
+ if(path==="/"||path==="/agent-markdown"||path==="/api/waitlist"||path==="/api/digest/unsubscribe"||publicPaths.has(path)||publicPages.has(path)||path.startsWith("/s/"))return proceed();
  const api=apiPath(path);
  if(api&&request.headers.has("authorization"))return NextResponse.next();
- if(readBetaSession(request.headers))return NextResponse.next();
- if(await readAccount(request.headers))return NextResponse.next();
+ if(readBetaSession(request.headers))return proceed();
+ if(await readAccount(request.headers))return proceed();
  if(api){
   const headers=new Headers({"Cache-Control":"no-store"});
   if(path.startsWith("/api/v1/"))headers.set("WWW-Authenticate","Bearer");
   return NextResponse.json({error:"Authentication required."},{status:401,headers});
  }
- return loginRedirect(request);
+ const redirect=loginRedirect(request);
+ if(html&&csp)redirect.headers.set("Content-Security-Policy",csp);
+ return redirect;
 }
 
 export const config={
  matcher:[
-  "/((?!login|admin/sign-in|admin/access|api/auth|api/billing/webhook|s/|_next/static|_next/image|favicon.ico|icon.svg|icon.png|apple-icon.png|sitemap.xml|robots.txt|brand/).*)",
+  "/((?!api/auth|api/billing/webhook|_next/static|_next/image|favicon.ico|icon.svg|icon.png|apple-icon.png|sitemap.xml|robots.txt|brand/|s/[^/]+/(?:opengraph-image|twitter-image)).*)",
  ],
 };

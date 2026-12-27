@@ -13,7 +13,7 @@ import sitemap from "../app/sitemap";
 import * as nextConfig from "../next.config";
 import proxy, { config } from "../proxy";
 
-const { contentSecurityPolicy, homepageLinkHeaders, htmlSecurityHeaders, securityHeaders }=nextConfig;
+const { homepageLinkHeaders, htmlSecurityHeaders, securityHeaders }=nextConfig;
 
 process.env.RADAR_DB_PATH=":memory:";
 process.env.BETTER_AUTH_SECRET="test-only-agent-ready-secret-with-32-bytes";
@@ -81,27 +81,25 @@ test("the homepage Link header is well formed and every target exists",async()=>
  assert.match(response.headers.get("content-type")??"",/^text\/markdown/);
 });
 
-test("HTML routes configure standard security headers without unsafe-eval",()=>{
+test("HTML routes configure standard security headers without a static CSP",async()=>{
  assert.equal(htmlSecurityHeaders.length,1);
  const [rule]=htmlSecurityHeaders;
  assert.match(rule.source,/api\//,"security headers must skip /api JSON routes");
  assert.deepEqual(rule.headers,securityHeaders);
 
  const byKey=Object.fromEntries(securityHeaders.map(header=>[header.key,header.value]));
- assert.equal(byKey["Content-Security-Policy"],contentSecurityPolicy);
+ assert.equal(byKey["Content-Security-Policy"],undefined,
+  "CSP is set per request in proxy.ts so it cannot duplicate the nonce policy");
  assert.equal(byKey["X-Frame-Options"],"DENY");
  assert.equal(byKey["X-Content-Type-Options"],"nosniff");
  assert.equal(byKey["Referrer-Policy"],"strict-origin-when-cross-origin");
  assert.equal(byKey["Permissions-Policy"],"camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=(), browsing-topics=()");
 
- assert.match(contentSecurityPolicy,/frame-ancestors 'none'/);
- assert.match(contentSecurityPolicy,/fonts\.googleapis\.com/);
- assert.match(contentSecurityPolicy,/fonts\.gstatic\.com/);
- assert.doesNotMatch(contentSecurityPolicy,/unsafe-eval/);
- assert.doesNotMatch(contentSecurityPolicy,/form-action/,
-  "CSP must not set form-action; OAuth consent 303s to external redirect_uris");
  assert.ok(homepageLinkHeaders.every(entry=>!entry.headers.some(header=>header.key==="Content-Security-Policy")),
   "homepage Link rule must stay separate from CSP");
+ for(const entry of await nextConfig.default.headers?.()??[])
+  assert.ok(entry.headers.every(header=>header.key.toLowerCase()!=="content-security-policy"),
+   `${entry.source} must not emit a static Content-Security-Policy`);
 });
 
 test("API routes configure nosniff without HTML security headers",()=>{
