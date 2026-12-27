@@ -48,6 +48,15 @@ async function storedSourceRows(name:Source){
   if(Date.now()-Date.parse(previous.scanned)>catalogFreshMs)return {items:stored,warning:`${name}: catalog data is stale`};
   return {items:stored};
 }
+// JSON.parse errors quote the response body and fetch errors can quote the full URL, so both are left out.
+function failureReason(error:unknown){
+  const parts:string[]=[];
+  for(let e=error;e instanceof Error&&parts.length<3;e=e.cause){
+    const detail=e instanceof SyntaxError ? "" : e.message||String((e as NodeJS.ErrnoException).code??"");
+    parts.push(detail ? `${e.name}: ${detail.replace(/:\/\/\S*/g,"://[redacted]").replace(/\s+/g," ").slice(0,200)}` : e.name);
+  }
+  return parts.join(" <- ")||"Unknown error";
+}
 export async function sourceRows(name: Source) {
   const running = inFlight.get(name);
   if (running) return running;
@@ -91,7 +100,8 @@ export async function sourceRows(name: Source) {
       writes.push({sql:"INSERT INTO sources VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET scanned=excluded.scanned,data=excluded.data",args:[name,at,JSON.stringify(items)]});
       await store.batch(writes);
       return {items,warning};
-    } catch {
+    } catch(error) {
+      console.warn("Source refresh failed",name,failureReason(error));
       const items=name==="TED" ? stored.filter(hasCompleteTenderCpv) : stored;
       return {items, warning: `${name}: ${previous && (name!=="TED" || items.length) ? "showing cached listings" : "temporarily unavailable"}`};
     }

@@ -54,7 +54,7 @@ async function requestKey(url:string,init?:RequestInit){
 
 export async function observeSource(name:Source,at:string,read:Reader){
  if(!validSource(name))return {items:await sources[name](at,read),writes:[] as Statement[]};
- const rule=pilot[name], responses=new Map<string,Promise<ReadResult>>();
+ const rule=pilot[name], responses=new Map<string,Promise<ReadResult>>(), failures=new Map<string,unknown>();
  const recording:Reader=async(url,init)=>{
   const key=await requestKey(url,init);
   let result=responses.get(key);
@@ -65,11 +65,11 @@ export async function observeSource(name:Source,at:string,read:Reader){
      return {ok:true,value:rest};
     }
     return {ok:true,value};
-   },()=>({ok:false}));
+   },(error):ReadResult=>{failures.set(key,error);return {ok:false};});
    responses.set(key,result);
   }
   const outcome=await result;
-  if(!outcome.ok)throw new Error("Evidence source request failed");
+  if(!outcome.ok)throw new Error("Evidence source request failed",{cause:failures.get(key)});
   return outcome.value;
  };
  const items=await parse[parserVersion](name,at,recording);
