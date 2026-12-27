@@ -25,6 +25,19 @@ test("runFullPipeline runs all four groups and isolates a failure via allSettled
  assert.match(String(funders.error),/funder boom/);
 });
 
+test("failing sources neither stop the other groups nor change the returned summary",async()=>{
+ const calls:string[]=[], crawl={catalog:{TED:"error","Grants.gov":"ok"}};
+ const result=await runFullPipeline({
+  crawl:async()=>{calls.push("crawl");return crawl;},
+  funderScan:async()=>{calls.push("funders");return {known:{"Seedcamp portfolio":"failed"}};},
+  discoveryScan:async()=>{calls.push("discovery");return {discovery:{}};},
+  briefs:async()=>{calls.push("briefs");return {briefed:0};},
+  record:async()=>{},
+ });
+ assert.deepEqual(calls.sort(),["briefs","crawl","discovery","funders"]);
+ assert.deepEqual(result,{crawl,funders:{known:{"Seedcamp portfolio":"failed"}},discovery:{discovery:{}},briefs:{briefed:0}});
+});
+
 test("the crawl cron rejects a missing or wrong CRON_SECRET before running any job",async()=>{
  const noAuth=await GET(new Request("https://x/api/cron/crawl-funding"));
  assert.equal(noAuth.status,401,"no authorization header -> 401");
