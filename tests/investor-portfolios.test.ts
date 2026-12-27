@@ -162,7 +162,7 @@ test("changed markup or an oversized page stores nothing, and the journal names 
  const site=world(url=>url==="https://a16z.com/portfolio/"?new Response("<html>redesigned</html>"):
   url==="https://www.antler.co/portfolio"?new Response(fixture("antler")+" ".repeat(5*1024*1024)):undefined);
  const idle=async()=>({});
- await runFullPipeline({crawl:idle,discoveryScan:idle,briefs:idle,awards:idle,money:idle,funderScan:async()=>({portfolios:await site.run()})});
+ await runFullPipeline({crawl:idle,discoveryScan:idle,briefs:idle,awards:idle,links:idle,money:idle,funderScan:async()=>({portfolios:await site.run()})});
  assert.deepEqual(await stored(),[]);
  const funders=(await recentRuns())[0].groups.find(group=>group.name==="funders");
  assert.equal(funders?.ok,false);

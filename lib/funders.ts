@@ -690,25 +690,39 @@ const verifyTtlMs = 72 * 3600 * 1000;
 const paceMs = 250;
 
 // Conservative liveness: only a clear 404/410 marks a link dead. Bot-protection or
-// rate-limit responses (401/403/429) and network errors are unknown, never proof of closure.
-async function checkLink(url: string): Promise<boolean | null> {
-  const dead = (status: number) => status === 404 || status === 410 ? false : status < 400 ? true : null;
+// rate-limit responses (401/403/429), server errors and network errors are unknown, never proof of closure.
+export const deadStatus = (status: number): boolean | null => status === 404 || status === 410 ? false : status < 400 ? true : null;
+// A deep link that redirects to the site's home page is not proof the page itself still exists.
+export function redirectedHome(requested: string, response: { redirected: boolean; url: string }): boolean {
+  if (!response.redirected) return false;
   try {
-    const response = await fetch(url, {
-      method: "HEAD", redirect: "follow",
-      headers: { "user-agent": "Startfund research" },
-      signal: AbortSignal.timeout(8000),
-    });
-    await response.body?.cancel();
-    if (response.status === 405 || response.status === 501 || response.status === 403 || response.status === 429) {
-      try {
-        const get = await fetch(url, { redirect: "follow", headers: { "user-agent": "Startfund research" }, signal: AbortSignal.timeout(8000) });
-        await get.body?.cancel();
-        return dead(get.status);
-      } catch { return null; }
+    const from = new URL(requested), to = new URL(response.url);
+    const path = (u: URL) => u.pathname.replace(/\/+$/, "") || "/";
+    return to.origin === from.origin && path(from) !== "/" && path(to) === "/";
+  } catch { return false; }
+}
+export type LinkProbe = { live: boolean | null; status: number | null; redirectedHome: boolean; text: string };
+const linkHeaders = { "user-agent": "Startfund research" };
+// Shared fetcher behind every link check in the app: lib/funders.ts's own 72h funder-directory
+// sync (HEAD only, body:false) and lib/link-checks.ts's catalog/offer runner, which asks for the
+// page text (body:true) when it also has to look for a quoted amount.
+export async function probeLink(url: string, options: { body?: boolean } = {}): Promise<LinkProbe> {
+  const empty: LinkProbe = { live: null, status: null, redirectedHome: false, text: "" };
+  try {
+    if (!options.body) {
+      const response = await fetch(url, { method: "HEAD", redirect: "follow", headers: linkHeaders, signal: AbortSignal.timeout(8000) });
+      await response.body?.cancel();
+      if (![405, 501, 403, 429].includes(response.status))
+        return { live: deadStatus(response.status), status: response.status, redirectedHome: redirectedHome(url, response), text: "" };
     }
-    return dead(response.status);
-  } catch { return null; }
+    const response = await fetch(url, { redirect: "follow", headers: linkHeaders, signal: AbortSignal.timeout(8000) });
+    const text = response.status < 400 ? (await response.text().catch(() => "")).slice(0, 300_000) : (await response.body?.cancel(), "");
+    return { live: deadStatus(response.status), status: response.status, redirectedHome: redirectedHome(url, response), text };
+  } catch { return empty; }
+}
+async function checkLink(url: string): Promise<boolean | null> {
+  const probe = await probeLink(url);
+  return probe.redirectedHome ? null : probe.live;
 }
 
 type StoredRow = { id: string; kind: string; name: string; status: string; hq_country: string | null; markets: string; updated: string; data: string };

@@ -18,8 +18,9 @@ test("runFullPipeline runs every group and isolates a failure via allSettled",as
   discoveryScan:async()=>{calls.push("discovery");return {discovery:"ok"};},
   briefs:async()=>{calls.push("briefs");return {briefed:0};},
   awards:async()=>{calls.push("awards");return {awards:0};},
+  links:async()=>{calls.push("links");return {links:0};},
  });
- assert.deepEqual(calls.sort(),["awards","briefs","crawl","discovery","funders"],"all five groups run");
+ assert.deepEqual(calls.sort(),["awards","briefs","crawl","discovery","funders","links"],"all six groups run");
  assert.deepEqual(result.crawl,{crawl:"ok"});
  assert.deepEqual(result.discovery,{discovery:"ok"});
  assert.deepEqual(result.briefs,{briefed:0});
@@ -36,22 +37,23 @@ test("failing sources neither stop the other groups nor change the returned summ
   discoveryScan:async()=>{calls.push("discovery");return {discovery:{}};},
   briefs:async()=>{calls.push("briefs");return {briefed:0};},
   awards:async()=>{await new Promise(resolve=>setTimeout(resolve,10));calls.push("awards");return {awards:2};},
+  links:async()=>{calls.push("links");return {links:0};},
   money:async()=>{calls.push("money");return {records:0};},
   record:async()=>{},
  });
  assert.equal(calls.at(-1),"money","the money rebuild waits for the groups that store evidence");
- assert.deepEqual(calls.sort(),["awards","briefs","crawl","discovery","funders","money"]);
- assert.deepEqual(result,{crawl,funders:{known:{"Seedcamp portfolio":"failed"}},discovery:{discovery:{}},briefs:{briefed:0},awards:{awards:2},money:{records:0}});
+ assert.deepEqual(calls.sort(),["awards","briefs","crawl","discovery","funders","links","money"]);
+ assert.deepEqual(result,{crawl,funders:{known:{"Seedcamp portfolio":"failed"}},discovery:{discovery:{}},briefs:{briefed:0},awards:{awards:2},links:{links:0},money:{records:0}});
 });
 
 test("a group that never comes back is given up on, and the run is still journalled",async()=>{
  const idle=async()=>({});
  let money=false,groups:PipelineGroup[]=[];
  const result=await runFullPipeline({crawl:async()=>{await trackSource("TED",async()=>{});await trackSource("Slow source",()=>new Promise(()=>{}));},
-  funderScan:idle,discoveryScan:idle,briefs:idle,awards:idle,money:async()=>{money=true;return {};},groupLimitMs:30,record:async run=>{groups=run.groups;}});
+  funderScan:idle,discoveryScan:idle,briefs:idle,awards:idle,links:idle,money:async()=>{money=true;return {};},groupLimitMs:30,record:async run=>{groups=run.groups;}});
  assert.match(String((result.crawl as {error:string}).error),/Not finished/);
  assert.ok(money);
- assert.deepEqual(groups.map(group=>group.ok),[false,true,true,true,true,true]);
+ assert.deepEqual(groups.map(group=>group.ok),[false,true,true,true,true,true,true]);
  assert.deepEqual(groups[0].sources?.map(source=>[source.source,source.status]),[["TED","ok"],["Slow source","unfinished"]]);
  assert.ok(groups[0].sources![1].ms>=20,"the time waited so far is shown");
 });

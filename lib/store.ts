@@ -17,6 +17,7 @@ import { germanGrantRun } from "./foerderdatenbank";
 import { activeFundingRanking,rankFundingProfile,rankFundingSearch,type FundingRankingMode } from "./funding-ranking";
 import { withTrackRecords } from "./track-record";
 import { noteSource,safeReason } from "./run-details";
+import { deadLinkSet,withoutDeadLinks } from "./link-checks";
 
 const ttl = 20*60*1000;
 const inFlight = new Map<Source,Promise<{items: Opportunity[]; warning?: string}>>();
@@ -250,15 +251,16 @@ export async function catalog(query:CatalogInput={},funderOffset=0){
   const filter=(s:string)=>!query.source||query.source===s;
   const warnings=[...new Set(general.flatMap(x=>x.warning?[x.warning]:[]))];
   const signalWords=[...new Set(catalogWords(term))];
-  const [evidence,signals,community]=await Promise.all([
+  const [evidence,signals,community,dead]=await Promise.all([
     store.all("SELECT data FROM evidence WHERE (?1 IS NULL OR source=?1) ORDER BY rowid DESC",query.source??null),
     store.remote ? store.all(`SELECT json_remove(data,'$.searchText') AS data FROM signals WHERE (?1 IS NULL OR source=?1)${signalWords.map(()=> " AND instr(json_extract(data,'$.searchText'),?)>0").join("")} ORDER BY observed DESC LIMIT ?`,query.source??null,...signalWords.map(word=>" "+word+" "),limit) :
       store.all(`SELECT json_remove(data,'$.searchText') AS data FROM signals WHERE (?1 IS NULL OR source=?1)
        AND catalog_match(?2,json_extract(data,'$.title')) ORDER BY observed DESC LIMIT ?3`,query.source??null,term,limit),
     filter(communitySource)?approvedOpportunities():Promise.resolve([]),
+    deadLinkSet(),
   ]);
   const asOf=new Date().toISOString();
-  const eligible=mergeOpportunities([...community,...general.flatMap(x=>x.items)])
+  const eligible=withoutDeadLinks(mergeOpportunities([...community,...general.flatMap(x=>x.items)]),dead)
    .filter(x=>!x.signal && (term || listingStatus(x,asOf)!=="Closed")&&matchesCatalogFilters(x,query,asOf));
   const baseline=eligible.filter(x=>isMatch(opportunityText(x))).sort(byListingStatus);
   const results=term&&await activeFundingRanking(store)==="hybrid"?await rankFundingSearch(store,eligible,baseline,term,asOf):baseline;
@@ -296,13 +298,14 @@ export async function fundingDetails(id:string){
 async function loadRadar(p:Profile,mode:FundingRankingMode){
   const storedFacts:Promise<QueryResult<Fact>>=(async()=>({items:(await (await db()).all("SELECT data FROM evidence"))
     .map(row=>JSON.parse(String(row.data)) as Fact)}))();
-  const [general,facts,community,funders]=await Promise.all([
+  const [general,facts,community,funders,dead]=await Promise.all([
     Promise.all((Object.keys(sources) as Source[]).filter(name=>name!=="Hacker News").map(storedSourceRows)),
     storedFacts,
     approvedOpportunities(),
     projectFunders(),
+    deadLinkSet(),
   ]);
-  const all=mergeOpportunities([...community,...general.flatMap(x=>x.items)]);
+  const all=withoutDeadLinks(mergeOpportunities([...community,...general.flatMap(x=>x.items)]),dead);
   const warnings=[...new Set(general.flatMap(r=>r.warning?[r.warning]:[]))];
   const now=Date.now();
   const matches=mode==="hybrid"?await rankFundingProfile(await db(),all,funders,p,now):null;
