@@ -115,7 +115,7 @@ export function signInMail(url:string){
   paragraphs:[`This link works for ${minutesText(linkSeconds)}. It works once.`],
   button:{label:"Sign in to Startfund",url},
   note:"If you didn\u2019t ask for this, you can ignore this email.",
-  footer:`Or copy this link: <a href="${escapeHtml(url)}">${escapeHtml(url)}</a>`,
+  footer:`Or copy this link: <a style="color:inherit" href="${escapeHtml(url)}">${escapeHtml(url)}</a>`,
  });
 }
 
