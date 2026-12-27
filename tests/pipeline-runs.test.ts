@@ -42,6 +42,34 @@ test("runFullPipeline journals exactly one row with all four groups, ok flags an
  assert.deepEqual(summary.crawl,{crawl:"ok"},"the returned summary shape is preserved");
 });
 
+const crawlSummary=(catalog:Record<string,string>,sources:Record<string,string>)=>({catalog,facts:{CORDIS:"ok"},sources,outcomes:{}});
+async function journalledRun(crawl:unknown){
+ await reset();
+ await runFullPipeline({...fakeDeps(),funderScan:async()=>({funders:{checked:2,changed:0,warnings:[]},known:{},outcomes:{}}),crawl:async()=>crawl});
+ return (await recentRuns())[0].groups;
+}
+
+test("a run whose sources all succeeded, were not due or were busy is journalled ok",async()=>{
+ const groups=await journalledRun(crawlSummary({TED:"ok"},{"Seedcamp portfolio":"not_due","Techstars cohorts":"host_busy"}));
+ assert.deepEqual(groups.map(g=>g.ok),[true,true,true,true]);
+ assert.ok(groups.every(g=>!("issues" in g)),"healthy groups carry no issues");
+});
+
+test("a partial failure marks only its group not ok and names the failing sources",async()=>{
+ const groups=await journalledRun(crawlSummary({TED:"warning","Grants.gov":"ok"},{"Seedcamp portfolio":"failed","Techstars cohorts":"not_due"}));
+ assert.deepEqual(groups.map(g=>g.ok),[false,true,true,true]);
+ assert.deepEqual(groups[0].issues,[
+  {section:"catalog",source:"TED",status:"warning"},{section:"sources",source:"Seedcamp portfolio",status:"failed"}]);
+ assert.equal(groups[0].error,undefined,"error stays reserved for a group that threw");
+});
+
+test("a full failure names every source",async()=>{
+ const groups=await journalledRun({catalog:{TED:"error"},sources:{"Seedcamp portfolio":"denied","Techstars cohorts":"rate_limited"}});
+ assert.equal(groups[0].ok,false);
+ assert.deepEqual(groups[0].issues?.map(issue=>[issue.source,issue.status]),
+  [["TED","error"],["Seedcamp portfolio","denied"],["Techstars cohorts","rate_limited"]]);
+});
+
 test("a throwing journal write never fails runFullPipeline or recordRun",async()=>{
  await reset();
  const brokenDb={db:async()=>{throw new Error("journal down");}};

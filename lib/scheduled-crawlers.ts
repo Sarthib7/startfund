@@ -10,7 +10,7 @@ import {sources as scanSources,type Source as ScanSource} from "./sources";
 import {catalog as refreshCatalog,refreshFacts,sourceRows} from "./store";
 import {syncFunders} from "./funders";
 import {runFundingBriefs} from "./briefs";
-import {recordRun,type PipelineGroup} from "./pipeline-runs";
+import {recordRun,type PipelineGroup,type SourceIssue} from "./pipeline-runs";
 import {submitEvidenceCandidate} from "./suggestions";
 import {reader,SourceHttpError,type Reader,type Snapshot} from "./transport";
 
@@ -109,8 +109,7 @@ export async function crawlDiscoverySource(source:DiscoverySource,runtime?:Runti
 
 export async function runKnownFundingCrawlers(){
  const names=Object.keys(researchSources) as ResearchSource[];
- const results=await Promise.allSettled(names.map(name=>crawlKnownSource(name)));
- report(names,results);
+ return report(names,await Promise.allSettled(names.map(name=>crawlKnownSource(name))));
 }
 export function crawlFundingOutcomes(name:OutcomeSource,runtime?:Runtime){
  const source=outcomeSources[name];
@@ -128,13 +127,7 @@ export async function runScheduledCrawlers(){
  const outcomes=Object.keys(outcomeSources) as OutcomeSource[];
  const catalog=Object.keys(scanSources) as ScanSource[];
  const facts=Object.keys(factSources) as FactSource[];
- const settled=async<T extends string>(names:readonly T[],work:(name:T)=>Promise<string|null>)=>{
-  const results=await Promise.allSettled(names.map(work));
-  report(names,results);
-  const summary:Record<string,string>={};
-  for(const [index,result] of results.entries())summary[names[index]]=result.status==="rejected"?"error":result.value??"ok";
-  return summary;
- };
+ const settled=async<T extends string>(names:readonly T[],work:(name:T)=>Promise<string|null>)=>report(names,await Promise.allSettled(names.map(work)));
  const [catalogResults,factResults,sources,outcomeResults]=await Promise.all([
   settled(catalog,async name=>(await sourceRows(name)).warning?"warning":"ok"),
   settled(facts,async name=>await refreshFacts(name)?"warning":"ok"),
@@ -146,25 +139,24 @@ export async function runScheduledCrawlers(){
 
 export async function runFundingOutcomes(){
  const names=Object.keys(outcomeSources) as OutcomeSource[];
- report(names,await Promise.allSettled(names.map(name=>crawlFundingOutcomes(name))));
+ return report(names,await Promise.allSettled(names.map(name=>crawlFundingOutcomes(name))));
 }
 export async function runFundingDiscovery(){
  const results=await Promise.allSettled(discoverySources.map(source=>crawlDiscoverySource(source)));
- report(discoverySources.map(source=>source.name),results);
+ return report(discoverySources.map(source=>source.name),results);
 }
 // Funder-directory sync (SEC IAPD + link liveness, 72h cache) then the known-source
 // and outcome crawlers. Mirrors the former Eve funder-scan schedule.
 export async function runFunderScan(){
  const funders=await syncFunders();
  const [known,outcomes]=await Promise.all([runKnownFundingCrawlers(),runFundingOutcomes()]);
- return {funders,known,outcomes};
+ return {funders,registry:{"SEC IAPD":funders.warnings.length?"warning":"ok"},known,outcomes};
 }
 // Warm one catalog source then run the discovery feeds into the suggestion queue.
 // Mirrors the former Eve daily-catalog schedule.
 export async function runDiscoveryScan(){
  await refreshCatalog({limit:1});
- await runFundingDiscovery();
- return {discovery:"ok"};
+ return {discovery:await runFundingDiscovery()};
 }
 // Single entrypoint for the daily cron: main crawl + funder scan + discovery, run
 // concurrently. allSettled so one group failing does not abort the others; the
@@ -179,6 +171,20 @@ async function timedGroup(name:string,work:()=>Promise<unknown>,now:()=>number):
  try{const value=await work();return {name,ok:true,ms:now()-started,value};}
  catch(reason){return {name,ok:false,ms:now()-started,error:String(reason).slice(0,500)};}
 }
+// Groups catch their sources' failures and return {section:{source:status}}, so a group that
+// did not throw can still hold failed sources. "warning" counts as an issue: it is how the
+// catalog and fact refreshes report a failed fetch that fell back to cached rows.
+const healthy=["ok","not_due","host_busy"];
+function sourceIssues(value:unknown):SourceIssue[]{
+ return Object.entries(value??{}).flatMap(([section,sources])=>sources&&typeof sources==="object"&&!Array.isArray(sources)
+  ?Object.entries(sources).flatMap(([source,status])=>typeof status==="string"&&!healthy.includes(status)?[{section,source,status}]:[])
+  :[]);
+}
+function journalGroup({name,ms,...result}:TimedGroup):PipelineGroup{
+ if(!result.ok)return {name,ok:false,ms,error:result.error};
+ const issues=sourceIssues(result.value);
+ return issues.length?{name,ok:false,ms,issues}:{name,ok:true,ms};
+}
 export async function runFullPipeline(deps:PipelineDeps={}){
  const groups=[deps.crawl??runScheduledCrawlers,deps.funderScan??runFunderScan,deps.discoveryScan??runDiscoveryScan,deps.briefs??runFundingBriefs];
  const now=deps.now??Date.now,record=deps.record??recordRun;
@@ -188,15 +194,18 @@ export async function runFullPipeline(deps:PipelineDeps={}){
   ?(r.value.ok?r.value.value:{error:r.value.error})
   :{error:String(r.reason).slice(0,500)};
  const journalled=(r:PromiseSettledResult<TimedGroup>,name:string):PipelineGroup=>r.status==="fulfilled"
-  ?(r.value.ok?{name:r.value.name,ok:true,ms:r.value.ms}:{name:r.value.name,ok:false,ms:r.value.ms,error:r.value.error})
+  ?journalGroup(r.value)
   :{name,ok:false,ms:0,error:String(r.reason).slice(0,500)};
  try{await record({startedAt:new Date(startedAt).toISOString(),finishedAt:new Date(now()).toISOString(),groups:settled.map((r,index)=>journalled(r,groupNames[index]))});}
  catch(error){console.error("Pipeline run journal write failed",error instanceof Error?error.message:String(error));}
  return {crawl:unwrap(settled[0]),funders:unwrap(settled[1]),discovery:unwrap(settled[2]),briefs:unwrap(settled[3])};
 }
 function report(names:readonly string[],results:PromiseSettledResult<string|null>[]){
+ const summary:Record<string,string>={};
  for(const [index,result] of results.entries()){
+  const status=summary[names[index]]=result.status==="rejected"?"error":result.value??"ok";
   if(result.status==="rejected")console.warn("Funding crawl",names[index],"database error");
-  else if(!["ok","not_due","host_busy"].includes(result.value??""))console.warn("Funding crawl",names[index],result.value);
+  else if(!healthy.includes(status))console.warn("Funding crawl",names[index],status);
  }
+ return summary;
 }

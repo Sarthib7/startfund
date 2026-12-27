@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {db} from "../lib/database";
 import {discoveryCandidate,discoveryLinks,discoverySources,type DiscoverySource} from "../lib/discovery-sources";
-import {crawlDiscoverySource,crawlFundingOutcomes,crawlKnownSource} from "../lib/scheduled-crawlers";
+import {crawlDiscoverySource,crawlFundingOutcomes,crawlKnownSource,runDiscoveryScan,runFunderScan} from "../lib/scheduled-crawlers";
 import {withTrackRecords} from "../lib/track-record";
 import {savePublishedTrackEvidence} from "../lib/published-track-evidence";
 import {pendingSuggestions} from "../lib/suggestions";
@@ -215,4 +215,19 @@ test("active host leases block duplicate work, and watermarks advance past two i
   [origin+"/opportunity/bravo/"]:"pending",[origin+"/opportunity/charlie/"]:"approved",
   [origin+"/opportunity/delta/"]:"pending",
  });
+});
+
+test("the discovery and funder scans return each source's status",async t=>{
+ const store=await db();
+ await store.batch([{sql:"DELETE FROM crawler_state",args:[]},{sql:"DELETE FROM crawler_hosts",args:[]}]);
+ t.mock.method(console,"warn",()=>{});
+ const fetchMock=t.mock.method(globalThis,"fetch",async()=>{throw new Error("source down");});
+ const {discovery}=await runDiscoveryScan(), {registry,known,outcomes}=await runFunderScan();
+ assert.ok(fetchMock.mock.callCount()>0);
+ for(const statuses of [discovery,known,outcomes]){
+  assert.ok(Object.values(statuses).includes("failed"));
+  assert.ok(Object.values(statuses).every(status=>["failed","host_busy"].includes(status)));
+ }
+ assert.deepEqual(registry,{"SEC IAPD":"warning"});
+ assert.deepEqual(Object.keys(discovery),discoverySources.map(row=>row.name));
 });
