@@ -1,5 +1,6 @@
 import {countryOptions} from "./countries";
 import {db} from "./database";
+import {noteSource} from "./run-details";
 import {clean,portfolioWrites,rights,rows,type PortfolioRow} from "./render-targets";
 import type {crawl as crawlSource,Runtime} from "./scheduled-crawlers";
 
@@ -71,7 +72,7 @@ export const portfolioTargets:readonly PortfolioTarget[]=[
  {funderId:"sequoia",source:"Sequoia portfolio",url:"https://sequoiacap.com/our-companies",market:"US",min:10,parse:parseSequoia},
 ];
 
-const hour=3600000, pagesPerRun=2, budgetMs=25000, batchSize=200;
+const hour=3600000, pagesPerRun=2, budgetMs=25000, batchSize=2;
 // A half-read list comes first so it moves on daily; the other sites share the second place, oldest
 // first. One page per site per run also keeps SOSV's requested 10 seconds between pages.
 export async function runInvestorPortfolios(crawl:typeof crawlSource,runtime:Runtime={},targets=portfolioTargets){
@@ -84,6 +85,7 @@ export async function runInvestorPortfolios(crawl:typeof crawlSource,runtime:Run
   const page=target.pager?Number(watermark)||1:1;
   const html=String(await get(target.pageUrl?.(page)??target.url,{headers:{accept:"text/html"}}));
   const pager=target.pager?.(html), companies=target.parse(html);
+  noteSource({found:companies.length});
   if(pager&&pager.pages>0&&page>pager.pages)return null; // the list got shorter, so start over next time
   if(companies.length<target.min||target.pager&&pager?.page!==page){
    console.warn(target.source,`page ${page}${target.pager?` (got ${pager?.page??"no page number"})`:""}: found ${companies.length} companies, need ${target.min}; nothing stored`);

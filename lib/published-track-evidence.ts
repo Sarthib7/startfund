@@ -39,7 +39,7 @@ export async function savePublishedTrackEvidence(){
 export async function publishedTrackEvidence(ids:string[]){
  const store=await db();
  const rows=await store.all(`SELECT o.data FROM evidence_observations o WHERE o.parser_version=?
-  AND json_extract(o.data,'$.programId') IN (${ids.map(()=>"?").join(",")})
-  AND o.seq=(SELECT max(p.seq) FROM evidence_observations p WHERE p.source=o.source AND p.record_id=o.record_id)`,version,...ids);
+  AND o.source IN (${published.map(()=>"?").join(",")}) AND json_extract(o.data,'$.programId') IN (${ids.map(()=>"?").join(",")})
+  AND o.seq=(SELECT max(p.seq) FROM evidence_observations p WHERE p.source=o.source AND p.record_id=o.record_id)`,version,...published.map(record=>record.source),...ids);
  return rows.map(row=>JSON.parse(String(row.data)) as PublishedTrackEvidence);
 }

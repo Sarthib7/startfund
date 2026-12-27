@@ -2,7 +2,8 @@ import {randomUUID} from "node:crypto";
 import {setTimeout as delay} from "node:timers/promises";
 import {z} from "zod";
 import {db,type Statement} from "./database";
-import {evidenceObservationWrite,evidenceSourceWrite} from "./evidence-ingest";
+import {evidenceObservationWrites,evidenceSourceWrite} from "./evidence-ingest";
+import {noteSource} from "./run-details";
 import {post,reader,type Reader} from "./transport";
 
 export const deploymentSource="USAspending";
@@ -88,8 +89,8 @@ export async function collectFederalDeployments(read:Reader,asOf:string,maxPages
 }
 
 function awardWrites(awards:Award[],fetchedAt:string,run:string){
- return [evidenceSourceWrite(deploymentSource,["US"],true,version,rights),...awards.map(award=>evidenceObservationWrite({
-  source:deploymentSource,id:award.id,url:sourceUrl(award.id),observed:award.start,fetchedAt,rights,version,run,material:award}))];
+ return [evidenceSourceWrite(deploymentSource,["US"],true,version,rights),...evidenceObservationWrites(awards.map(award=>({
+  source:deploymentSource,id:award.id,url:sourceUrl(award.id),observed:award.start,fetchedAt,rights,version,run,material:award})))];
 }
 
 const batchSource="USAspending award batch";
@@ -103,7 +104,8 @@ export async function importAwardBatch({read,now=Date.now,wait=delay}:{read?:Rea
  const load=read??((url,init)=>live(url,{...init,redirect:"error"}));
  const store=await db(),started=now(),at=new Date(started).toISOString(),run=randomUUID(),done={requests:0,awards:0};
  const [row]=await store.all("SELECT next_run,watermark FROM crawler_state WHERE source=?",batchSource);
- if(Number(row?.next_run)>started)return done;
+ if(Number(row?.next_run)>started){noteSource({status:"not_due"});return done;}
+ noteSource({run});
  const state=batchState.safeParse(JSON.parse(String(row?.watermark??null))).data??{last:-1,streams:{}};
  const save=(nextRun:number,success:number|null):Statement=>({sql:`INSERT INTO crawler_state VALUES (?,?,?,?) ON CONFLICT(source) DO UPDATE SET
   next_run=excluded.next_run,last_success=coalesce(excluded.last_success,last_success),watermark=excluded.watermark`,
@@ -128,6 +130,7 @@ export async function importAwardBatch({read,now=Date.now,wait=delay}:{read?:Rea
   // Half a day, because the daily cron doesn't start at the same minute every day.
   await store.batch([...awardWrites(page.awards,at,run),save(started+12*3600000,started)]);
   done.awards+=page.awards.length;
+  noteSource({found:done.awards});
  }
  return done;
 }

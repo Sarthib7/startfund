@@ -22,6 +22,11 @@ type Database={
  batch(statements:Statement[]):Promise<void>;
 }&({remote:true}|{remote:false;connection:DatabaseSync});
 const signalMetadata=",'$.fetchedAt','$.observed','$.region','$.countries','$.topicText','$.opportunityId','$.deliveryDeadline','$.deliveryClosed'";
+// lib/project-updates.ts looks events up by this expression; it must stay word for word the same as in the index.
+export const eventListing="CASE WHEN json_valid(data) THEN json_extract(data,'$.opportunityId') END";
+// Runs on every cold start: the empty-journal check comes first, so a filled journal costs no scan of signals.
+export const backfillEvents=`INSERT INTO signal_events(signal_id,source,observed,data) SELECT s.id,s.source,s.observed,s.data
+ FROM (SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM signal_events)) CROSS JOIN signals s ORDER BY s.rowid`;
 const schema=[
  "CREATE TABLE IF NOT EXISTS sources (name TEXT PRIMARY KEY, scanned TEXT NOT NULL, data TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, data TEXT NOT NULL, digest TEXT, sent TEXT, updated TEXT NOT NULL)",
@@ -37,8 +42,10 @@ const schema=[
  "CREATE INDEX IF NOT EXISTS funding_briefs_created ON funding_briefs(createdAt)",
  "CREATE TABLE IF NOT EXISTS evidence (id TEXT PRIMARY KEY, source TEXT NOT NULL, entity_id TEXT NOT NULL, data TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS signals (id TEXT PRIMARY KEY, source TEXT NOT NULL, observed TEXT NOT NULL, data TEXT NOT NULL)",
+ "CREATE INDEX IF NOT EXISTS signals_observed ON signals(observed)",
  "CREATE TABLE IF NOT EXISTS signal_events (seq INTEGER PRIMARY KEY AUTOINCREMENT, signal_id TEXT NOT NULL, source TEXT NOT NULL, observed TEXT NOT NULL, data TEXT NOT NULL)",
- "INSERT INTO signal_events(signal_id,source,observed,data) SELECT id,source,observed,data FROM signals WHERE NOT EXISTS (SELECT 1 FROM signal_events) ORDER BY rowid",
+ `CREATE INDEX IF NOT EXISTS signal_events_listing ON signal_events(${eventListing})`,
+ backfillEvents,
  `CREATE TRIGGER IF NOT EXISTS signal_events_insert AFTER INSERT ON signals BEGIN
   INSERT INTO signal_events(signal_id,source,observed,data) VALUES (NEW.id,NEW.source,NEW.observed,NEW.data);
  END`,
@@ -118,7 +125,10 @@ async function open():Promise<Database>{
  if(path!==":memory:")mkdirSync(dirname(path),{recursive:true});
  const db=new DatabaseSync(path);
  db.function("catalog_match",(q,value)=>Number(catalogMatch(String(q),String(value))));
- db.exec("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=4000;");
+ db.exec("PRAGMA busy_timeout=4000");
+ // SQLite never waits when it switches a file to WAL. Another process using a new file at that moment is fine: the file
+ // works in its old mode too, everything below waits its turn, and a later start makes the switch.
+ try{db.exec("PRAGMA journal_mode=WAL");}catch(error){if((error as {errcode?:number}).errcode!==5)throw error;}
  db.exec(schema.join(";"));
  return {
   remote:false,

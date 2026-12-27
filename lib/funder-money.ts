@@ -1,8 +1,10 @@
+import {createHash} from "node:crypto";
 import {z} from "zod";
 import {awardSector} from "./award-sectors";
 import {db,type Statement} from "./database";
 import {deploymentSource} from "./funding-deployments";
 import {outcomeSources} from "./international-deployments";
+import {noteSource} from "./run-details";
 
 export type MoneyClass="announced"|"awarded";
 // proposed_grants: selected, not yet awarded. programme_total: one published figure covering many awards.
@@ -113,36 +115,44 @@ function insertRows<C extends string>(table:string,columns:readonly C[],rows:Rec
   ({sql,args:[JSON.stringify(rows.slice(i*500,(i+1)*500).map(row=>columns.map(column=>row[column])))]}));
 }
 const pageSize=1000;
-// Reads stored evidence only. Each funder is replaced in one transaction, so a run that stops early leaves whole funders, old or new.
+// Reads stored evidence only. Each funder whose rows changed is replaced in one transaction, so a run that stops early leaves whole funders, old or new.
 export async function rebuildFunderMoney({budgetMs=30_000,now=Date.now}:{budgetMs?:number;now?:()=>number}={}){
- const store=await db(),started=now(),sources=JSON.stringify(Object.keys(mappers));
+ const store=await db(),started=now();
  const checkBudget=()=>{if(now()-started>budgetMs)throw new Error("Funder money rebuild ran out of time; remaining funders keep their previous totals");};
  const latest=new Map<string,MoneyObservation>();
- for(let after=0,full=true;full;){
+ for(const source of Object.keys(mappers))for(let after="",full=true;full;){
   checkBudget();
+  // Pages follow the (source,record_id) index, so each one reads only its own records.
   const page=await store.all(`SELECT o.seq,o.source,o.record_id,o.url,o.fetched_at,s.authoritative,json_remove(o.data,'$.description') AS data
    FROM evidence_observations o JOIN evidence_sources s ON s.name=o.source
-   WHERE o.seq>? AND o.source IN (SELECT value FROM json_each(?)) AND NOT EXISTS (
-    SELECT 1 FROM evidence_observations p WHERE p.source=o.source AND p.record_id=o.record_id AND p.seq>o.seq)
-   ORDER BY o.seq LIMIT ${pageSize}`,after,sources);
-  // Keyed, because a crawl can add a newer observation of a record between two pages.
+   WHERE o.source=? AND o.record_id>? AND o.seq=(
+    SELECT max(p.seq) FROM evidence_observations p WHERE p.source=o.source AND p.record_id=o.record_id)
+   ORDER BY o.record_id LIMIT ${pageSize}`,source,after);
   for(const row of page)latest.set(JSON.stringify([row.source,row.record_id]),{seq:Number(row.seq),source:String(row.source),record_id:String(row.record_id),
    url:String(row.url),fetched_at:String(row.fetched_at),official:Number(row.authoritative)===1,data:JSON.parse(String(row.data))});
-  after=Number(page.at(-1)?.seq);
+  after=String(page.at(-1)?.record_id);
   full=page.length===pageSize;
  }
  const mapped=[...latest.values()].flatMap(observation=>moneyRow(observation)??[]);
  const rows=countOnce(mapped),funders=Object.groupBy(rows,row=>row.funder_id),ids=JSON.stringify(Object.keys(funders));
  checkBudget();
- await store.batch(["funder_money","funder_money_summary"].map(table=>
+ await store.batch(["funder_money","funder_money_summary","funder_money_state"].map(table=>
   ({sql:`DELETE FROM ${table} WHERE funder_id NOT IN (SELECT value FROM json_each(?))`,args:[ids]})));
+ const stored=new Map((await store.all(`SELECT funder_id,digest FROM funder_money_state t WHERE EXISTS(SELECT 1 FROM funder_money m WHERE m.funder_id=t.funder_id)
+  AND EXISTS(SELECT 1 FROM funder_money_summary s WHERE s.funder_id=t.funder_id)`)).map(row=>[String(row.funder_id),row.digest]));
+ let changed=0;
  for(const [id,money=[]] of Object.entries(funders)){
   checkBudget();
+  const inserts=[...insertRows("funder_money",moneyColumns,money),...insertRows("funder_money_summary",summaryColumns,summarizeMoney(money))];
+  const digest=createHash("sha256").update(JSON.stringify(inserts)).digest("hex");
+  if(stored.get(id)===digest)continue;
+  changed++;
   await store.batch([
    {sql:"DELETE FROM funder_money WHERE funder_id=?",args:[id]},{sql:"DELETE FROM funder_money_summary WHERE funder_id=?",args:[id]},
-   ...insertRows("funder_money",moneyColumns,money),...insertRows("funder_money_summary",summaryColumns,summarizeMoney(money)),
+   ...inserts,{sql:"INSERT INTO funder_money_state VALUES (?,?) ON CONFLICT(funder_id) DO UPDATE SET digest=excluded.digest",args:[id,digest]},
   ]);
  }
+ noteSource({found:Object.keys(funders).length,changed});
  const skipped=latest.size-mapped.length;
  if(skipped)console.warn("Funder money skipped",skipped,"unclassified or unreadable records");
  return {funders:Object.keys(funders).length,records:rows.length,duplicates:mapped.length-rows.length,skipped};

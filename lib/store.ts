@@ -4,7 +4,8 @@ import { byListingStatus, catalogMatch, catalogWords, kinds, listingStatus, rele
 import { factSources, rights, type Fact, type FactSource } from "./facts";
 import { listFunders, projectFunders } from "./funders";
 import { projectCheck } from "./project-check";
-import { reader, type Snapshot } from "./transport";
+import { reader } from "./transport";
+import { snapshots } from "./snapshots";
 import { perkScore } from "./programs";
 import { approvedOpportunities, communityRevision, communitySource } from "./suggestions";
 import { archiveStatements, reopenStatements, type PriorOpportunityRow } from "./archive";
@@ -15,21 +16,11 @@ import { observeSource } from "./evidence-ingest";
 import { germanGrantRun } from "./foerderdatenbank";
 import { activeFundingRanking,rankFundingProfile,rankFundingSearch,type FundingRankingMode } from "./funding-ranking";
 import { withTrackRecords } from "./track-record";
+import { noteSource,safeReason } from "./run-details";
 
 const ttl = 20*60*1000;
 const inFlight = new Map<Source,Promise<{items: Opportunity[]; warning?: string}>>();
-function auditedRead(name:Source|FactSource,at:string){
-  const terms=rights[name];
-  return reader({contact:process.env.RADAR_SOURCE_CONTACT,
-    async lookUp(url){return (await (await db()).all("SELECT url,body,etag,modified FROM raw_snapshots WHERE source=? AND url=? ORDER BY id DESC LIMIT 1",name,url))[0] as Snapshot|undefined;},
-    async capture(s){
-      await (await db()).batch([
-        {sql:"INSERT INTO raw_snapshots (source,url,fetched,rights,body,etag,modified) VALUES (?,?,?,?,?,?,?)",args:[name,s.url,at,terms,s.body,s.etag,s.modified]},
-        {sql:"DELETE FROM raw_snapshots WHERE source=? AND fetched<?",args:[name,new Date(Date.parse(at)-14*86400000).toISOString()]},
-      ]);
-    },
-  });
-}
+const auditedRead=(name:Source|FactSource,at:string)=>reader({contact:process.env.RADAR_SOURCE_CONTACT,...snapshots(name,rights[name],at)});
 function currentSourceRows(name:Source,stored:Opportunity[]){
   return name==="Hacker News" ? stored.every(o=>o.kind==="Market signal") :
     name==="EU Funding & Tenders" || name==="Grants.gov" ? stored.every(o=>o.status) :
@@ -58,6 +49,11 @@ function failureReason(error:unknown){
   }
   return parts.join(" <- ")||"Unknown error";
 }
+function listingChanges(before:Opportunity[],after:Opportunity[]){
+  const text=(item:Opportunity)=>JSON.stringify({...item,fetchedAt:undefined});
+  const known=new Map(before.map(item=>[item.id,text(item)]));
+  return {new:after.filter(item=>!known.has(item.id)).length,changed:after.filter(item=>known.has(item.id)&&known.get(item.id)!==text(item)).length};
+}
 export async function sourceRows(name: Source) {
   const running = inFlight.get(name);
   if (running) return running;
@@ -66,46 +62,55 @@ export async function sourceRows(name: Source) {
     const previous = (await store.all("SELECT scanned,data FROM sources WHERE name = ?",name))[0] as {scanned:string;data:string}|undefined;
     const stored: Opportunity[] = previous ? JSON.parse(previous.data) : [];
     const current = currentSourceRows(name,stored);
-    if (previous && current && Date.now()-Date.parse(previous.scanned) < ttl) return {items: stored};
+    if (previous && current && Date.now()-Date.parse(previous.scanned) < ttl){noteSource({status:"not_due"});return {items: stored};}
     const at = new Date().toISOString();
     try {
       const read=auditedRead(name,at);
       const german=name==="Förderdatenbank" ? await germanGrantRun(read,stored,at,process.env.RADAR_SOURCE_CONTACT) : null;
       const {items:found,writes:evidenceWrites,warning} = await observeSource(name,at,german?.read??read);
       const items=german?.merge(found)??found;
-      const priorRows=await store.all("SELECT id,program_id,data FROM opportunities WHERE source=?",name) as PriorOpportunityRow[];
-      const archivedRows=await store.all("SELECT id FROM opportunity_archive WHERE source=?",name) as {id:string}[];
+      const [priorRows,archivedRows]=await Promise.all([
+        store.all("SELECT id,program_id,data FROM opportunities WHERE source=?",name) as Promise<PriorOpportunityRow[]>,
+        store.all("SELECT id FROM opportunity_archive WHERE source=?",name) as Promise<{id:string}[]>,
+      ]);
       // Un-archiving runs in the same batch as archiving: a returning not-Closed item is
       // deleted from the archive here and skipped by archiveStatements below, so the two
       // never fight. The existing per-item signal INSERT re-signals it ("Newly observed"
       // for delisted returns, "Deadline changed" for expired ones) with no new event type.
       const reopen=reopenStatements(name,archivedRows.map(row=>row.id),items,at);
       const writes:Statement[]=[...evidenceWrites,...reopen.statements,...archiveStatements(name,priorRows,items,at),{sql:"DELETE FROM opportunities WHERE source=?",args:[name]}];
-      for(const item of items){
-        if(item.programId) writes.push({sql:"INSERT INTO programs VALUES (?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name",args:[item.programId,item.title]});
-        writes.push({sql:"INSERT INTO opportunities VALUES (?,?,?,?)",args:[item.id,name,item.programId??null,JSON.stringify(item)]});
-        const id=item.signal ? item.id : `${item.id}-${at}-${randomUUID()}`;
-        const observed=item.postedAt??at;
-        const signal={id,title:item.title,source:name,url:item.url,observed,postedAt:item.postedAt,fetchedAt:at,rights:rights[name],
-          region:item.region,countries:item.countries,topicText:[item.kind,...(item.focusTopics??[]),item.description??""].join(" ").slice(0,1500),
-          opportunityId:item.id,deliveryDeadline:item.deadline,deliveryClosed:item.status==="Closed"||item.sourceClosed===true};
-        if(item.signal){
-          writes.push({sql:"INSERT INTO signals VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET observed=excluded.observed,data=excluded.data",
-            args:[id,name,observed,signalJson({...signal,kind:"Market signal"})]});
-        }else{
-          writes.push({sql:`INSERT INTO signals
-            SELECT ?,?,CASE WHEN prior.key IS NULL THEN ? ELSE ? END,CASE WHEN prior.key IS NULL THEN ? ELSE ? END
-            FROM sources LEFT JOIN json_each(sources.data) AS prior ON json_extract(prior.value,'$.id')=?
-            WHERE sources.name=? AND (prior.key IS NULL OR json_extract(prior.value,'$.deadline') IS NOT ?)`,
-            args:[id,name,observed,at,signalJson({...signal,kind:"Newly observed"}),
-              signalJson({...signal,kind:"Deadline changed",observed:at,deadline:item.deadline}),item.id,name,item.deadline]});
-        }
-      }
+      // One statement per table, whatever the number of listings.
+      const insert=(sql:string,rows:unknown[][],...args:string[])=>{if(rows.length)writes.push({sql,args:[JSON.stringify(rows),...args]});};
+      insert(`INSERT INTO programs SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?) WHERE true
+        ON CONFLICT(id) DO UPDATE SET name=excluded.name WHERE programs.name<>excluded.name`,items.flatMap(item=>item.programId?[[item.programId,item.title]]:[]));
+      insert("INSERT INTO opportunities SELECT json_extract(value,'$[0]'),?2,json_extract(value,'$[1]'),json_extract(value,'$[2]') FROM json_each(?1)",
+        items.map(item=>[item.id,item.programId??null,JSON.stringify(item)]),name);
+      const signal=(item:Opportunity,id:string,kind:object)=>signalJson({id,title:item.title,source:name,url:item.url,observed:item.postedAt??at,postedAt:item.postedAt,fetchedAt:at,rights:rights[name],
+        region:item.region,countries:item.countries,topicText:[item.kind,...(item.focusTopics??[]),item.description??""].join(" ").slice(0,1500),
+        opportunityId:item.id,deliveryDeadline:item.deadline,deliveryClosed:item.status==="Closed"||item.sourceClosed===true,...kind} as Signal);
+      insert(`INSERT INTO signals SELECT json_extract(value,'$[0]'),?2,json_extract(value,'$[1]'),json_extract(value,'$[2]') FROM json_each(?1) WHERE true
+        ON CONFLICT(id) DO UPDATE SET observed=excluded.observed,data=excluded.data`,
+        items.filter(item=>item.signal).map(item=>[item.id,item.postedAt??at,signal(item,item.id,{kind:"Market signal"})]),name);
+      // Only listings that look new or moved are sent, and the database compares them once more with the
+      // listings it holds now, so two refreshes at the same time don't journal the same change twice.
+      const deadlines=new Map(stored.map(item=>[item.id,item.deadline??null]));
+      insert(`INSERT INTO signals WITH prior AS MATERIALIZED (
+         SELECT json_extract(p.value,'$.id') AS id,json_extract(p.value,'$.deadline') AS deadline FROM sources,json_each(sources.data) p WHERE sources.name=?2)
+        SELECT json_extract(n.value,'$[0]'),?2,CASE WHEN prior.id IS NULL THEN json_extract(n.value,'$[1]') ELSE ?3 END,
+         CASE WHEN prior.id IS NULL THEN json_extract(n.value,'$[2]') ELSE json_extract(n.value,'$[3]') END
+        FROM json_each(?1) n JOIN sources ON sources.name=?2 LEFT JOIN prior ON prior.id=json_extract(n.value,'$[4]')
+        WHERE prior.id IS NULL OR prior.deadline IS NOT json_extract(n.value,'$[5]')`,
+        (previous?items:[]).filter(item=>!item.signal&&(!deadlines.has(item.id)||deadlines.get(item.id)!==(item.deadline??null))).map(item=>{
+          const id=`${item.id}-${at}-${randomUUID()}`;
+          return [id,item.postedAt??at,signal(item,id,{kind:"Newly observed"}),signal(item,id,{kind:"Deadline changed",observed:at,deadline:item.deadline}),item.id,item.deadline];
+        }),name,at);
       writes.push({sql:"INSERT INTO sources VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET scanned=excluded.scanned,data=excluded.data",args:[name,at,JSON.stringify(items)]});
       await store.batch(writes);
+      noteSource({found:items.length,...listingChanges(stored,items),...(warning&&{reason:warning})});
       return {items,warning};
     } catch(error) {
       console.warn("Source refresh failed",name,failureReason(error));
+      noteSource({reason:safeReason(error)});
       const items=name==="TED" ? stored.filter(hasCompleteTenderCpv) : stored;
       return {items, warning: `${name}: ${previous && (name!=="TED" || items.length) ? "showing cached listings" : "temporarily unavailable"}`};
     }
@@ -117,10 +122,10 @@ const ongoing=new Map<FactSource,Promise<string|undefined>>();
 export function refreshFacts(name:FactSource):Promise<string|undefined>{
   const existing=ongoing.get(name);if(existing)return existing;
   const task=(async()=>{
-    if(name==="SEC EDGAR" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(process.env.RADAR_SOURCE_CONTACT??"")) return "SEC EDGAR: set a crawler contact email to enable";
+    if(name==="SEC EDGAR" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(process.env.RADAR_SOURCE_CONTACT??"")){noteSource({reason:"no contact email configured"});return "SEC EDGAR: set a crawler contact email to enable";}
     const store=await db();
     const last=(await store.all("SELECT scanned FROM fact_runs WHERE source=?",name))[0]?.scanned;
-    if(typeof last==="string"&&Date.now()-Date.parse(last)<23*3600*1000)return;
+    if(typeof last==="string"&&Date.now()-Date.parse(last)<20*3600*1000){noteSource({status:"not_due"});return;}
     const at=new Date().toISOString();
     try{
       const rows=await factSources[name](auditedRead(name,at),at);
@@ -135,8 +140,13 @@ export function refreshFacts(name:FactSource):Promise<string|undefined>{
       }
       writes.push({sql:"INSERT INTO fact_runs VALUES (?,?) ON CONFLICT(source) DO UPDATE SET scanned=excluded.scanned",args:[name,at]});
       await store.batch(writes);
+      noteSource({found:rows.length});
       return;
-    }catch{return `${name}: ${last?"showing cached evidence":"temporarily unavailable"}`;}
+    }catch(error){
+      console.warn("Fact refresh failed",name,failureReason(error));
+      noteSource({reason:safeReason(error)});
+      return `${name}: ${last?"showing cached evidence":"temporarily unavailable"}`;
+    }
   })().finally(()=>ongoing.delete(name));
   ongoing.set(name,task);return task;
 }

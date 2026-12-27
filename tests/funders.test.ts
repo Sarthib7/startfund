@@ -162,6 +162,34 @@ test("syncFunders keeps prior rows and reports a warning when SEC IAPD is unavai
   assert.equal((await store.all("SELECT count(*) AS n FROM funders"))[0].n, funderSeeds.length);
 });
 
+test("syncFunders stops asking a registry that is down, and stops in time with the oldest checks done first", async (t) => {
+  process.env.RADAR_DB_PATH = ":memory:";
+  const store = await db();
+  const t0 = Date.UTC(2026, 10, 29, 6);
+  await clean();
+  const asked: string[] = [];
+  let down = false;
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    asked.push(String(input));
+    if (!String(input).includes("api.adviserinfo.sec.gov")) return new Response(null, { status: 200 });
+    if (down) throw new Error("IAPD down");
+    return Response.json(iapdPayload([]));
+  });
+  await syncFunders(() => t0, { paceMs: 0, budgetMs: 0 });
+  assert.equal((await store.all("SELECT count(*) AS n FROM funders"))[0].n, funderSeeds.length, "the first import isn't cut short");
+  const late = funderSeeds.filter((seed) => !seed.iapd).at(-1)!;
+  await store.run("UPDATE funders SET data=json_set(data,'$.checkedAt','2026-01-01T00:00:00.000Z') WHERE id=?", late.id);
+  asked.length = 0;
+  assert.deepEqual(await syncFunders(() => t0 + 96 * 3600_000, { paceMs: 0, budgetMs: 0 }), { checked: 0, changed: 0, warnings: [] });
+  assert.equal(asked.length,0);
+  down = true;
+  const second = await syncFunders(() => t0 + 96 * 3600_000, { paceMs: 0 });
+  assert.equal(asked[0], late.url, "the funder that waited longest comes first");
+  assert.equal(asked.filter((url) => url.includes("adviserinfo")).length, 3);
+  assert.equal(second.warnings.length, funderSeeds.filter((seed) => seed.iapd).length, "every funder left alone is still reported");
+  assert.equal(second.checked, funderSeeds.filter((seed) => !seed.iapd).length);
+});
+
 test("the catalog response carries the funder directory with term filtering", async (t) => {
   process.env.RADAR_DB_PATH = ":memory:";
   const store = await db();

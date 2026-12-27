@@ -6,6 +6,8 @@ process.env.RADAR_DB_PATH=":memory:";
 process.env.CRON_SECRET="test-cron-secret";
 
 import {runFullPipeline} from "../lib/scheduled-crawlers";
+import {trackSource} from "../lib/run-details";
+import type {PipelineGroup} from "../lib/pipeline-runs";
 import {GET} from "../app/api/cron/crawl-funding/route";
 
 test("runFullPipeline runs every group and isolates a failure via allSettled",async()=>{
@@ -40,6 +42,18 @@ test("failing sources neither stop the other groups nor change the returned summ
  assert.equal(calls.at(-1),"money","the money rebuild waits for the groups that store evidence");
  assert.deepEqual(calls.sort(),["awards","briefs","crawl","discovery","funders","money"]);
  assert.deepEqual(result,{crawl,funders:{known:{"Seedcamp portfolio":"failed"}},discovery:{discovery:{}},briefs:{briefed:0},awards:{awards:2},money:{records:0}});
+});
+
+test("a group that never comes back is given up on, and the run is still journalled",async()=>{
+ const idle=async()=>({});
+ let money=false,groups:PipelineGroup[]=[];
+ const result=await runFullPipeline({crawl:async()=>{await trackSource("TED",async()=>{});await trackSource("Slow source",()=>new Promise(()=>{}));},
+  funderScan:idle,discoveryScan:idle,briefs:idle,awards:idle,money:async()=>{money=true;return {};},groupLimitMs:30,record:async run=>{groups=run.groups;}});
+ assert.match(String((result.crawl as {error:string}).error),/Not finished/);
+ assert.ok(money);
+ assert.deepEqual(groups.map(group=>group.ok),[false,true,true,true,true,true]);
+ assert.deepEqual(groups[0].sources?.map(source=>[source.source,source.status]),[["TED","ok"],["Slow source","unfinished"]]);
+ assert.ok(groups[0].sources![1].ms>=20,"the time waited so far is shown");
 });
 
 test("the crawl cron rejects a missing or wrong CRON_SECRET before running any job",async()=>{

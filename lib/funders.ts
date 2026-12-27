@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { db, type Statement } from "./database";
 import { euCountryCodes, type Opportunity } from "./domain";
+import { noteSource, safeReason } from "./run-details";
 
 // Tracked funder directory: venture capital firms, accelerators and grant programs,
 // normalized with headquarters region, markets served, focus topics, stages, published
@@ -737,24 +738,38 @@ export async function projectFunders() {
 // Worker: refresh verification for each seed (72h per-firm cache), upsert funders rows,
 // and journal changes (newly tracked funders, registration status/disclosure flips) as signals.
 // The first-ever import is quiet: it establishes the baseline without flooding the journal.
-export async function syncFunders(now: () => number = Date.now, options: { paceMs?: number } = {}): Promise<{ checked: number; changed: number; warnings: string[] }> {
+// About 70 s when every funder is due. The rest waits for the next run, oldest check first, so a slow day can't use up the pipeline's time.
+const syncBudgetMs = 90_000;
+// After this many failed lookups in a row the registry is down, and asking 40 more times would only cost 8 s each.
+const maxRefusals = 3;
+export async function syncFunders(now: () => number = Date.now, options: { paceMs?: number; budgetMs?: number } = {}): Promise<{ checked: number; changed: number; warnings: string[] }> {
   const pace = options.paceMs ?? paceMs;
   const store = await db();
   const existing = new Map(((await store.all("SELECT id,data FROM funders")) as StoredRow[])
     .map((row) => [row.id, JSON.parse(row.data) as Funder]));
   const quiet = existing.size === 0;
-  let checked = 0, changed = 0;
-  const warnings: string[] = [];
-  for (const seed of funderSeeds) {
+  let checked = 0, changed = 0, refusals = 0;
+  const warnings: string[] = [], started = Date.now(), budget = options.budgetMs ?? syncBudgetMs;
+  const checkedAt = (id: string) => existing.get(id)?.checkedAt ?? "";
+  const due = funderSeeds.filter(({ id }) => !(now() - Date.parse(checkedAt(id)) < verifyTtlMs))
+    .sort((a, b) => checkedAt(a.id).localeCompare(checkedAt(b.id)));
+  for (const [index, seed] of due.entries()) {
+    // The first import has to finish: a funder added on a later day would be announced as new.
+    if (!quiet && Date.now() - started >= budget) {
+      noteSource({ reason: `out of time, ${due.length - index} funders left for the next run` });
+      break;
+    }
     const prior = existing.get(seed.id);
-    if (prior && now() - Date.parse(prior.checkedAt) < verifyTtlMs) continue;
     const at = new Date(now()).toISOString();
     let hit: IapdHit | null = null;
     if (seed.iapd) {
       try {
+        if (refusals >= maxRefusals) throw new Error("SEC IAPD is not answering");
         hit = matchIapdHit(await lookupIapd(seed.iapd.query), seed.iapd.expect);
         if (pace) await new Promise((resolve) => setTimeout(resolve, pace));
-      } catch {
+        refusals = 0;
+      } catch (error) {
+        if (++refusals <= maxRefusals) noteSource({ reason: `SEC IAPD: ${safeReason(error)}` });
         warnings.push(`SEC IAPD lookup unavailable for ${seed.name}`);
         if (prior) continue;
       }
@@ -792,5 +807,6 @@ export async function syncFunders(now: () => number = Date.now, options: { paceM
     checked++;
     if (changedFacts.length) changed++;
   }
+  noteSource({ found: checked, changed });
   return { checked, changed, warnings };
 }
