@@ -9,12 +9,14 @@ import {handleAnalysis} from "../lib/analysis";
 import {analysisBalance,reserveAnalysis} from "../lib/analysis-allowance";
 import {createBetaInvite} from "../lib/beta-auth";
 import {billingHandlers} from "../lib/billing";
+import {BillingSetupError,billingTrouble,billingTroubleReply} from "../lib/billing-errors";
 import {billingSchema} from "../lib/billing-schema";
 import {billingAccount,billingConfig,proKeyHash,recordBillingEvent,rememberBillingCustomer} from "../lib/billing-state";
 import {db} from "../lib/database";
 import {demo,type Match} from "../lib/domain";
 import {save} from "../lib/store";
 import {meterUsage,usageIdentity} from "../lib/usage";
+import {ensurePortalConfiguration} from "../scripts/stripe-portal.mjs";
 
 const origin="https://startfund.example";
 const config={secretKey:"sk_test_mock",mode:"test",webhookSecret:"whsec_mock",prices:{Pro:"price_pro",Premium:"price_premium"}} as const;
@@ -112,7 +114,7 @@ test("signed accounts own Checkout, plan changes, recovery across browsers, and 
  assert.equal((await handlers.browser(crossOrigin,"checkout")).status,403);
  assert.equal((await call("checkout")).status,401);
  assert.equal((await call("portal")).status,401);
- assert.equal((await call("checkout",first.cookie)).status,502);
+ assert.equal((await call("checkout",first.cookie)).status,503);
  assert.equal(customerCreates,0);
  unitAmount=900;
  const checkoutResponse=await call("checkout",first.cookie);
@@ -230,6 +232,158 @@ test("switching paid tiers expires the abandoned checkout before starting a repl
  const response=await billingHandlers(config,stripe).browser(request("checkout",account.cookie,{plan:"Premium"}),"checkout");
  assert.deepEqual(await response.json(),{url:"https://checkout.stripe.test/premium"});
  assert.deepEqual(calls,["expire:cs_old","create:price_premium"]);
+});
+
+const {StripeInvalidRequestError,StripeAuthenticationError,StripeConnectionError}=Stripe.errors;
+const refused=(message:string,extra:object={})=>new StripeInvalidRequestError({type:"invalid_request_error",message,...extra});
+const portalReturn=`${origin}/pricing?billing=portal`;
+// An account on a paid plan, with a stand-in for Stripe that records the portal sessions it was asked for.
+async function subscriber(name:string,tier:"Pro"|"Premium"="Pro"){
+ const account=await session(name+"@example.test"),customer="cus_"+name,subscription="sub_"+name;
+ await rememberBillingCustomer("test",account.id,customer);
+ await recordBillingEvent("test","evt_"+name,100,customer,subscription,"active",tier);
+ const state={price:config.prices[tier] as string,status:"active",reject:undefined as ((input:Stripe.BillingPortal.SessionCreateParams)=>Error|undefined)|undefined};
+ const opened:Stripe.BillingPortal.SessionCreateParams[]=[];
+ const current=()=>({id:subscription,livemode:false,customer,status:state.status,items:{data:[{id:"si_"+name,price:{id:state.price}}]}});
+ const stripe={
+  webhooks:signer,
+  subscriptions:{async list(input:object){assert.deepEqual(input,{customer,limit:100});return {data:[current()],has_more:false};},async retrieve(){return current();}},
+  billingPortal:{sessions:{async create(input:Stripe.BillingPortal.SessionCreateParams){
+   const error=state.reject?.(input);
+   if(error)throw error;
+   opened.push(input);
+   return {url:`https://billing.stripe.test/${input.flow_data?"switch":"home"}`};
+  }}},
+ } as unknown as Stripe;
+ const portal=(body:object={},setup:Parameters<typeof billingHandlers>[0]=config)=>billingHandlers(setup,stripe).browser(request("portal",account.cookie,body),"portal");
+ return {...account,customer,subscription,state,opened,stripe,portal};
+}
+
+test("Switching plan opens Stripe on that change with a price the server chose",async t=>{
+ t.after(configure());
+ const user=await subscriber("switcher");
+ const response=await user.portal({plan:"Premium",price:"price_attacker",subscription:"sub_other"});
+ assert.deepEqual(await response.json(),{url:"https://billing.stripe.test/switch"});
+ assert.deepEqual(user.opened,[{customer:user.customer,return_url:portalReturn,flow_data:{type:"subscription_update_confirm",
+  subscription_update_confirm:{subscription:user.subscription,items:[{id:"si_switcher",price:config.prices.Premium,quantity:1}]},
+  after_completion:{type:"redirect",redirect:{return_url:portalReturn}}}}]);
+ const down=await subscriber("downgrade","Premium");
+ assert.equal((await down.portal({plan:"Pro"})).status,200);
+ assert.equal(down.opened[0].flow_data?.subscription_update_confirm?.items[0].price,config.prices.Pro);
+ // A configured portal setup applies to both kinds of session; Manage billing stays general.
+ const setup={...config,portal:"bpc_mock"};
+ await down.portal({plan:"Pro"},setup);
+ await down.portal({},setup);
+ assert.equal(down.opened[1].configuration,"bpc_mock");
+ assert.deepEqual(down.opened[2],{customer:down.customer,return_url:portalReturn,configuration:"bpc_mock"});
+});
+
+test("A plan change that can't happen is refused before Stripe opens",async t=>{
+ t.after(configure());
+ const user=await subscriber("refused");
+ for(const plan of ["Free","premium",null,7])assert.equal((await user.portal({plan})).status,403);
+ const same=await user.portal({plan:"Pro"});
+ assert.equal(same.status,409);
+ assert.deepEqual(await same.json(),{error:"You’re already on Pro."});
+ const unsold=await user.portal({plan:"Premium"},{...config,prices:{Pro:config.prices.Pro,Premium:undefined}});
+ assert.equal(unsold.status,503);
+ assert.deepEqual(await unsold.json(),{error:"Premium isn’t available on this site yet. Nothing was charged."});
+ user.state.price=config.prices.Premium;
+ assert.deepEqual(await (await user.portal({plan:"Premium"})).json(),{error:"You’re already on Premium."},"Stripe knew before the webhook arrived");
+ user.state.price=config.prices.Pro;user.state.status="past_due";
+ assert.equal((await user.portal({plan:"Premium"})).status,409);
+ await recordBillingEvent("test","evt_refused_end",101,user.customer,user.subscription,"canceled","Pro");
+ assert.equal((await user.portal({plan:"Premium"})).status,409);
+ assert.deepEqual(user.opened,[]);
+});
+
+test("A portal that can't switch plans falls back to its home page, other failures don't",async t=>{
+ t.after(configure());
+ const logged=t.mock.method(console,"error",()=>{});
+ const user=await subscriber("fallback");
+ user.state.reject=input=>input.flow_data&&refused("The subscription update feature in the portal configuration is disabled.");
+ assert.deepEqual(await (await user.portal({plan:"Premium"})).json(),{url:"https://billing.stripe.test/home"});
+ assert.deepEqual(user.opened,[{customer:user.customer,return_url:portalReturn}]);
+ assert.equal(logged.mock.calls[0].arguments[0],"billing_switch_refused");
+ let attempts=0;
+ user.state.reject=()=>{attempts++;return new StripeConnectionError({message:"connect ECONNREFUSED sub_fallback",type:"api_error"});};
+ const down=await user.portal({plan:"Premium"});
+ assert.equal(attempts,1);
+ assert.equal(down.status,503);
+ assert.deepEqual(await down.json(),{error:"We can’t reach Stripe right now. Nothing was charged. Try again in a few minutes."});
+ assert.deepEqual(logged.mock.calls.at(-1)?.arguments,["billing_browser_error","connect ECONNREFUSED sub_fallback"]);
+});
+
+test("Billing failures say what is wrong without Stripe's words",()=>{
+ const cases:[unknown,ReturnType<typeof billingTrouble>][]=[
+  [new BillingSetupError("Invalid billing origin"),"setup"],
+  [new StripeAuthenticationError({message:"Invalid API Key provided: sk_test_x",type:"invalid_request_error"}),"setup"],
+  [refused("No such price: 'price_x'",{code:"resource_missing",param:"price"}),"setup"],
+  [refused("No such customer: 'cus_x'",{code:"resource_missing",param:"customer"}),"unknown"],
+  [refused("No configuration provided and your live mode default configuration has not been created."),"portal"],
+  [refused("No valid payment method types for this Checkout Session."),"verifying"],
+  [refused("Your account cannot currently make live charges."),"verifying"],
+  [new StripeConnectionError({message:"socket hang up",type:"api_error"}),"unreachable"],
+  [new Error("SQLITE_BUSY"),"unknown"],
+ ];
+ for(const [error,kind] of cases)assert.equal(billingTrouble(error),kind,String(error));
+ for(const kind of ["setup","portal","verifying","unreachable","unknown"] as const){
+  assert.equal(billingTroubleReply(kind,true).status,kind==="unknown"?502:503);
+  assert.match(billingTroubleReply(kind,true).error,/Nothing was charged\./);
+  assert.doesNotMatch(billingTroubleReply(kind,false).error,/charged/,"a confirmation can follow a real payment");
+ }
+});
+
+test("Plain http works on this machine only",async t=>{
+ t.after(configure());
+ t.mock.method(console,"error",()=>{});
+ const user=await subscriber("local");
+ const reply=(site:string)=>billingHandlers(config,user.stripe).browser(new Request(`${site}/api/billing/portal`,{
+  method:"POST",headers:{"Content-Type":"application/json",Origin:site,Cookie:user.cookie},body:"{}"}),"portal");
+ for(const site of ["http://localhost:3100","http://127.0.0.1:3100","http://app.localhost:3210"]){
+  assert.equal((await reply(site)).status,200,site);
+  assert.equal(user.opened.at(-1)?.return_url,`${site}/pricing?billing=portal`);
+ }
+ const opened=user.opened.length;
+ for(const site of ["http://app.localhost.example","http://notlocalhost","http://192.168.1.4:3100"]){
+  const response=await reply(site);
+  assert.equal(response.status,503,site);
+  assert.deepEqual(await response.json(),{error:"Payments aren’t set up on this site yet. Nothing was charged."});
+ }
+ assert.equal(user.opened.length,opened);
+});
+
+test("The webhook follows a plan switch in both directions",async t=>{
+ t.after(configure());
+ const user=await subscriber("webhook");
+ const handlers=billingHandlers(config,user.stripe);
+ let created=100;
+ for(const tier of ["Premium","Pro"] as const){
+  user.state.price=config.prices[tier];
+  assert.equal((await handlers.webhook(event("evt_switch_"+tier,"customer.subscription.updated",++created,{id:user.subscription,customer:user.customer}))).status,200);
+  assert.equal((await billingAccount("test",user.id))?.plan,tier);
+ }
+});
+
+test("Stripe setup keeps one portal configuration and finds it again",async()=>{
+ const saved:{id:string;metadata:Record<string,string>;features?:Stripe.BillingPortal.ConfigurationCreateParams.Features;active?:boolean}[]=[{id:"bpc_default",metadata:{}}];
+ const stripe={billingPortal:{configurations:{
+  async *list(){yield* saved;},
+  async create(input:object){saved.push({id:"bpc_startfund",...input} as typeof saved[number]);return saved.at(-1);},
+  async update(id:string,input:object){return Object.assign(saved.find(x=>x.id===id)!,input);},
+ }}};
+ const prices={Pro:"price_pro",Premium:"price_premium"};
+ assert.equal(await ensurePortalConfiguration(stripe,prices),"bpc_startfund");
+ assert.equal(await ensurePortalConfiguration(stripe,{...prices,Premium:"price_new"}),"bpc_startfund");
+ assert.equal(saved.length,2);
+ assert.equal(saved[0].features,undefined);
+ const features=saved[1].features!;
+ assert.deepEqual(features.subscription_update?.products,[{product:"startfund_pro",prices:["price_pro"]},{product:"startfund_premium",prices:["price_new"]}]);
+ assert.deepEqual(features.subscription_update?.default_allowed_updates,["price"]);
+ assert.equal(features.subscription_cancel?.mode,"at_period_end");
+ assert.equal(features.invoice_history?.enabled&&features.payment_method_update?.enabled,true);
+ saved.push({id:"bpc_copy",metadata:{startfund_billing:"portal"}});
+ await assert.rejects(ensurePortalConfiguration(stripe,prices),/Duplicate/);
 });
 
 test("legacy visitor data migrates as test-only and a legacy key can attach it only once",async t=>{

@@ -4,24 +4,31 @@ import {
  billingAccount,billingConfig,billingEventSeen,billingOwner,
  claimProKey,hasBillingSubscription,recordBillingEvent,rememberBillingCustomer,restorableTestCustomer,restoreTestSubscription,
 } from "./billing-state";
+import {BillingSetupError,billingTrouble,billingTroubleReply,logBillingError,type BillingTrouble} from "./billing-errors";
 import {db} from "./database";
-import {paidPrices,type PaidPlan} from "./plans";
+import {paidPrices,type PaidPlan,type Plan} from "./plans";
 import {legacyOwnerVisitor,withUsage} from "./usage";
 
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{"Cache-Control":"no-store"}});
 const invalid=()=>json({error:"Invalid billing request."},403);
-const unavailable=()=>json({error:"Billing is coming soon."},503);
-const failed=()=>json({error:"Billing is temporarily unavailable. Try again."},502);
+const opensStripe=(action:string)=>action==="checkout"||action==="portal";
+function trouble(kind:BillingTrouble,action:string){
+ const {error,status}=billingTroubleReply(kind,opensStripe(action));
+ return json({error},status);
+}
+const notSold=(plan:PaidPlan)=>json({error:`${plan} isn’t available on this site yet. Nothing was charged.`},503);
 const stripeId=(object:string|{id:string}|null|undefined)=>typeof object==="string"?object:object?.id;
 const canCheckout=(status:string)=>status==="canceled"||status==="incomplete_expired";
 type Config=NonNullable<ReturnType<typeof billingConfig>>;
 type BrowserAction="checkout"|"confirm"|"portal"|"restore"|"claim";
 
+// Browsers and resolvers keep every *.localhost name on this machine.
+const loopback=(host:string)=>["localhost","127.0.0.1","[::1]"].includes(host)||host.endsWith(".localhost");
 function resolveOrigin(request:Request,browserOrigin:string|null){
  const configured=browserOrigin || process.env.RADAR_PUBLIC_ORIGIN ||
   (process.env.VERCEL_PROJECT_PRODUCTION_URL?`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`:request.url);
- const url=new URL(configured);
- if(url.protocol!=="https:"&&!(url.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(url.hostname)))throw new Error("Invalid billing origin");
+ const url=URL.parse(configured);
+ if(!url||url.protocol!=="https:"&&!(url.protocol==="http:"&&loopback(url.hostname)))throw new BillingSetupError("Invalid billing origin");
  return url.origin;
 }
 function siteOrigin(request:Request){return resolveOrigin(request,request.headers.get("origin"));}
@@ -31,7 +38,7 @@ function siteOrigin(request:Request){return resolveOrigin(request,request.header
 function agentSiteOrigin(){
  const configured=process.env.RADAR_PUBLIC_ORIGIN||
   (process.env.VERCEL_PROJECT_PRODUCTION_URL?`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`:null);
- if(!configured)throw new Error("Billing origin is not configured");
+ if(!configured)throw new BillingSetupError("Billing origin is not configured");
  return resolveOrigin(new Request(configured),null);
 }
 
@@ -40,18 +47,24 @@ async function accountEmail(accountId:string){
  return row?String(row.email):null;
 }
 
+function checkoutUrl({url}:{url:string|null}){
+ if(!url)throw new Error("Stripe returned no checkout URL");
+ return json({url});
+}
+
 async function checkoutCore(stripe:Stripe,config:Config,input:{plan?:unknown}|null,id:string,email:string,originOf:()=>string){
  const {mode,prices}=config;
  const tier:PaidPlan=(input?.plan as PaidPlan)??"Pro";
  if(tier!=="Pro"&&tier!=="Premium")return invalid();
  const priceId=prices[tier];
- if(!priceId)return unavailable();
+ if(!priceId)return notSold(tier);
  const origin=originOf();
  const account=await billingAccount(mode,id);
  if(account&&account.plan!=="Free")return json({error:"You already have a paid plan. Use Manage billing."},409);
  const price=await stripe.prices.retrieve(priceId);
  if(price.livemode!==(mode==="live")||!price.active||price.currency!=="usd"||price.unit_amount!==paidPrices[tier]*100||
-  price.recurring?.interval!=="month"||price.recurring.interval_count!==1)return failed();
+  price.recurring?.interval!=="month"||price.recurring.interval_count!==1)
+  throw new BillingSetupError(`The Stripe price for ${tier} doesn’t match the plan`);
  const customer=account?.customer??await rememberBillingCustomer(mode,id,(await stripe.customers.create({
   email,metadata:{startfund_account:id},
  },{idempotencyKey:`startfund-account-${mode}-${id}`})).id);
@@ -61,7 +74,7 @@ async function checkoutCore(stripe:Stripe,config:Config,input:{plan?:unknown}|nu
   return json({error:"You already have a subscription. Use Manage billing."},409);
  if(latest?.status==="open"){
   if(latest.client_reference_id!==id)return json({error:"Finish the other checkout before starting a new one."},409);
-  if(latest.metadata?.startfund_price===priceId)return latest.url?json({url:latest.url}):failed();
+  if(latest.metadata?.startfund_price===priceId)return checkoutUrl(latest);
   await stripe.checkout.sessions.expire(latest.id);
  }
  const session=await stripe.checkout.sessions.create({
@@ -76,7 +89,38 @@ async function checkoutCore(stripe:Stripe,config:Config,input:{plan?:unknown}|nu
   await stripe.checkout.sessions.expire(session.id);
   return json({error:"Your billing account changed. Try again."},409);
  }
- return session.url?json({url:session.url}):failed();
+ return checkoutUrl(session);
+}
+
+// Opens Stripe's portal: on the confirmation of one plan change when a plan is given, otherwise on its home page.
+async function portalCore(stripe:Stripe,config:Config,account:{customer:string;plan:Plan},plan:unknown,origin:string){
+ const {prices,portal}=config,{customer}=account;
+ const return_url=`${origin}/pricing?billing=portal`;
+ const general:Stripe.BillingPortal.SessionCreateParams={customer,return_url,...(portal?{configuration:portal}:{})};
+ const open=async (input:Stripe.BillingPortal.SessionCreateParams)=>json({url:(await stripe.billingPortal.sessions.create(input)).url});
+ if(plan===undefined)return open(general);
+ if(plan!=="Pro"&&plan!=="Premium")return invalid();
+ const price=prices[plan];
+ if(!price)return notSold(plan);
+ if(account.plan==="Free")return json({error:"You don’t have a paid plan to switch yet. Choose a plan to start one."},409);
+ const already=()=>json({error:`You’re already on ${plan}.`},409);
+ if(account.plan===plan)return already();
+ const active=(await stripe.subscriptions.list({customer,limit:100})).data.filter(s=>s.status==="active"||s.status==="trialing");
+ const at=(id?:string)=>active.flatMap(s=>s.items.data.filter(item=>item.price.id===id).map(item=>({subscription:s.id,item:item.id})))[0];
+ // Stripe can be ahead of the webhook.
+ if(at(price))return already();
+ const found=at(prices[account.plan]);
+ if(!found)return json({error:"We couldn’t find an active subscription to switch. Nothing was charged. Open Manage billing to check it."},409);
+ try{
+  return await open({...general,flow_data:{type:"subscription_update_confirm",
+   subscription_update_confirm:{subscription:found.subscription,items:[{id:found.item,price,quantity:1}]},
+   after_completion:{type:"redirect",redirect:{return_url}}}});
+ }catch(err){
+  // The portal isn't set up for switching, or this subscription can't be switched there. Its home page still works.
+  if((err as {type?:string}).type!=="StripeInvalidRequestError")throw err;
+  logBillingError("billing_switch_refused",err);
+  return open(general);
+ }
 }
 
 export function billingHandlers(config:Config|null=billingConfig(),stripe=config?new Stripe(config.secretKey,{timeout:8000,maxNetworkRetries:1}):null){
@@ -91,7 +135,7 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
     legacyRestore:config.mode==="test"&&(!account||!await hasBillingSubscription("test",account.customer))});
   },
   async browser(request:Request,action:BrowserAction){
-   if(!config||!stripe)return unavailable();
+   if(!config||!stripe)return trouble("setup",action);
    if(request.headers.get("authorization")||!validAccountOrigin(request)||
     !request.headers.get("content-type")?.startsWith("application/json"))return invalid();
    try{
@@ -145,14 +189,14 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
      const key=await claimProKey(mode,id,rotate);
      return key?json({key}):json({error:rotate?"Couldn’t replace your Pro API key. Check your billing status and try again.":"A Pro API key has already been issued."},409);
     }
-    const portal=await stripe.billingPortal.sessions.create({customer:account.customer,return_url:`${siteOrigin(request)}/pricing?billing=portal`});
-    return json({url:portal.url});
-   }catch(err){const e=err as {raw?:{message?:string};message?:string};console.error("billing_browser_error",e.raw?.message||e.message||String(err));
-    return failed();
+    return await portalCore(stripe,config,account,input?.plan,siteOrigin(request));
+   }catch(err){
+    logBillingError("billing_browser_error",err);
+    return trouble(billingTrouble(err),action);
    }
   },
   async agent(request:Request){
-   if(!config||!stripe)return unavailable();
+   if(!config||!stripe)return trouble("setup","checkout");
    try{
     return await withUsage(request,"checkout","billing_checkout",async identity=>{
      if(identity.actor.startsWith("visitor:"))return json({error:"Sign in to start checkout."},401);
@@ -160,21 +204,19 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
      if(Number(request.headers.get("content-length")??"0")>65536)return json({error:"Checkout request too large."},413);
      const input=await request.json().catch(()=>null) as {plan?:unknown}|null;
      const email=await accountEmail(identity.accountId);
-     if(!email){console.error("billing_agent_error","missing auth_user row for "+identity.accountId);return failed();}
+     if(!email)throw new Error("missing auth_user row for "+identity.accountId);
      return checkoutCore(stripe,config,input,identity.accountId,email,()=>agentSiteOrigin());
     });
    }catch(err){
-    const e=err as {raw?:{code?:string;message?:string};message?:string};
-    console.error("billing_agent_error",e.raw?.message||e.message||String(err));
-    // Stripe rejects checkout sessions while the account's payments are
-    // disabled (identity verification pending). The raw text stays server-side.
-    if(/no valid payment method/i.test(e.raw?.message??e.message??"")||/payment_method/i.test(e.raw?.code??""))
+    logBillingError("billing_agent_error",err);
+    const kind=billingTrouble(err);
+    if(kind==="verifying")
      return json({error:"Agent payments are disabled while the operator completes payment verification. Do not retry this call."},503);
-    return failed();
+    return trouble(kind,"checkout");
    }
   },
   async webhook(request:Request){
-   if(!config||!stripe)return unavailable();
+   if(!config||!stripe)return trouble("setup","webhook");
    const signature=request.headers.get("stripe-signature");
    if(!signature)return json({error:"Invalid Stripe signature."},400);
    let event:Stripe.Event;

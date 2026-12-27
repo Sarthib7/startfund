@@ -142,7 +142,8 @@ test("agent checkout fails closed instead of trusting the request URL when no or
    headers:{authorization:`Bearer ${token}`,"content-type":"application/json"},
    body:JSON.stringify({plan:"Pro"})});
   const response=await billingHandlers(config,stripe).agent(request);
-  assert.equal(response.status,502);
+  assert.equal(response.status,503);
+  assert.deepEqual(await response.json(),{error:"Payments aren’t set up on this site yet. Nothing was charged."});
   assert.equal(created.length,beforeCreate,"no Stripe session may be created with an unconfigured origin");
  }finally{
   if(saved!==undefined)process.env.RADAR_PUBLIC_ORIGIN=saved;

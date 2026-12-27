@@ -1,8 +1,8 @@
 # Stripe integration: what is left to do
 
-The hosted Checkout already existed. This change only set parameters on that one call. Nothing was removed, and the price, customer, metadata and return URLs are the ones Startfund already used.
+New subscriptions go through Stripe's hosted Checkout. Plan changes, cards, invoices and cancelling go through Stripe's customer portal.
 
-**Not tested against Stripe yet.** Types and unit tests pass, but the unit tests use a stand-in for Stripe. The first real test needs a sandbox (steps 1 to 5 below).
+**Not tested against Stripe yet.** Types and unit tests pass, but the unit tests use a stand-in for Stripe. The first real test needs a sandbox (steps 1 to 6 below).
 
 ## Values to Replace
 
@@ -14,6 +14,7 @@ The hosted Checkout already existed. This change only set parameters on that one
 | `STRIPE_WEBHOOK_SECRET` | not set locally | The `whsec_...` value that `stripe listen` prints. A deployed site uses the secret of its own webhook endpoint. |
 | `STRIPE_PRICE_ID` | not set locally | The ID of the monthly 9 USD Pro price in the same sandbox |
 | `STRIPE_PREMIUM_PRICE_ID` | not set locally | The ID of the monthly 19 USD Premium price in the same sandbox |
+| `STRIPE_PORTAL_CONFIGURATION_ID` | not set, optional | The `bpc_...` value that [scripts/stripe-setup.mjs](scripts/stripe-setup.mjs) prints. Without it Stripe uses the account's default portal setup. |
 
 Sandbox and live IDs are different. Never mix a sandbox key with live prices.
 
@@ -35,6 +36,38 @@ All of these are in the `checkout.sessions.create` call in [lib/billing.ts](lib/
 
 Kept as they were: `mode` (`subscription`), `customer`, `client_reference_id`, `line_items`, `metadata`, `success_url`, `cancel_url` and the idempotency key. Removed: none.
 
+## Customer portal
+
+"Manage billing" opens the portal's home page. "Switch to Premium" and "Switch to Pro" open the portal on the confirmation of that one change (`flow_data.type` is `subscription_update_confirm`). The browser only sends the plan name. The server picks the price and finds the subscription.
+
+If Stripe refuses the change, for example because switching isn't allowed in the portal setup, the person lands on the portal's home page instead. The server log then has a `billing_switch_refused` line.
+
+[scripts/stripe-setup.mjs](scripts/stripe-setup.mjs) creates a portal setup, or updates the one it made before (found by the metadata `startfund_billing: portal`):
+
+| Setting | Value |
+| --- | --- |
+| Switch plans | Between the monthly Pro and Premium prices |
+| Price difference (`proration_behavior`) | `always_invoice`: an upgrade is invoiced right away for the rest of the month, a downgrade becomes credit for later invoices |
+| Cancel | At the end of the paid period |
+| Invoices | Shown |
+| Payment method | Can be changed |
+
+The script has not been run against any Stripe account with this addition yet.
+
+## What people see when it fails
+
+The texts are in [lib/billing-errors.ts](lib/billing-errors.ts). Stripe's own message only goes to the server log (`billing_browser_error` or `billing_agent_error`).
+
+| Cause | Status | Text |
+| --- | --- | --- |
+| Key, price or site address missing or wrong | 503 | Payments aren't set up on this site yet. |
+| No portal setup in the Stripe account | 503 | Stripe's billing page isn't set up for this site yet. |
+| Stripe is still verifying the business | 503 | Payments aren't switched on yet. Stripe is still verifying our business. |
+| Stripe can't be reached | 503 | We can't reach Stripe right now. Try again in a few minutes. |
+| Anything else | 502 | Something went wrong with billing. Try again in a few minutes. |
+
+Checkout and portal errors also say "Nothing was charged", because no money can move before Stripe's page opens. Confirming a finished checkout never says it.
+
 ## Test it locally
 
 You need Node.js, the [Stripe CLI](https://docs.stripe.com/stripe-cli) and the packages from `npm install`. The `stripe` package is already a dependency.
@@ -43,7 +76,8 @@ You need Node.js, the [Stripe CLI](https://docs.stripe.com/stripe-cli) and the p
 2. In that sandbox, create two products, Startfund Pro (9 USD per month) and Startfund Premium (19 USD per month). Copy both price IDs.
 3. Run `stripe listen --forward-to localhost:3100/api/billing/webhook` and copy the `whsec_...` value.
 4. Put the four variables in `.env.local`. Git ignores this file.
-5. Run `npm run dev`, open `http://localhost:3100/pricing`, sign in and pick a plan. Use `localhost`, because billing accepts plain HTTP only there.
+5. Run `npm run dev`, open `http://localhost:3100/pricing`, sign in and pick a plan. Use `localhost` or a name ending in `.localhost`, because billing accepts plain HTTP only on your own machine.
+6. Save the customer portal settings once in the sandbox and allow switching between both prices. Then use "Switch to Premium" and check that the plan changes.
 
 Test cards, with any future date and any CVC:
 
@@ -61,23 +95,24 @@ Don't put sandbox keys on the production site. Anyone could then get a paid plan
 2. `POST /api/billing/checkout` checks the account and the price, then creates the Checkout Session.
 3. The user pays on Stripe's page and returns to `/pricing/success`.
 4. Stripe calls `/api/billing/webhook`. The signed event, not the return page, turns the plan on.
-5. Subscribers change or cancel their plan through Manage billing, which opens Stripe's customer portal.
+5. Subscribers switch plan with the button on the other plan, and cancel or change their card through Manage billing. Both open Stripe's customer portal, and the webhook sets the plan from the subscription's price.
 
 The MCP tool `create_checkout` uses the same call.
 
 | File | Purpose |
 | --- | --- |
 | [lib/billing.ts](lib/billing.ts) | Checkout, portal and webhook |
+| [lib/billing-errors.ts](lib/billing-errors.ts) | What went wrong, in plain words |
+| [app/pricing/billing-request.ts](app/pricing/billing-request.ts) | The call behind every billing button |
 | [lib/billing-state.ts](lib/billing-state.ts) | Which account has which plan |
-| [scripts/stripe-setup.mjs](scripts/stripe-setup.mjs) | Creates products, prices and the webhook for a deployed HTTPS site |
+| [scripts/stripe-setup.mjs](scripts/stripe-setup.mjs) | Creates products, prices, the webhook and the portal setup for a deployed HTTPS site |
 | [tests/billing.test.ts](tests/billing.test.ts) | Tests |
-
-This change added no new code files.
 
 ## Next steps
 
 - Finish Stripe's business verification. Live Checkout stays blocked until then.
-- Switch on the customer portal in the sandbox and in the live account. Allow customers to switch plans there and add both prices, because "Switch to Premium" opens the portal.
+- Set up the customer portal in the sandbox and in the live account. Run the setup script and set `STRIPE_PORTAL_CONFIGURATION_ID`, or allow switching between both prices in the Dashboard's portal settings. Until then "Switch to Premium" can't open the change directly.
+- Confirm that an upgrade should be charged right away (`always_invoice`).
 - Decide on tax before the first live sale. Automatic tax is off.
 - Pay once with a real card after verification, check that the plan turns on, then cancel and refund it.
 

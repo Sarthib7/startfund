@@ -332,7 +332,7 @@ body:has(.ws dialog[open]){overflow:hidden}
 .ws-data .detail,.ws-data .funding-overview{margin-top:14px}
 
 /* Plans: the cards themselves are in plans.css, shared with the landing page */
-.ws .ws-billing{margin-top:18px}
+.ws .ws-billing,.ws .plans~.error{margin-top:18px}
 .ws .ws-test{margin-bottom:18px;padding:12px 16px;border-radius:10px;background:var(--accent-soft);font-size:15px}
 .ws .ws-billing .action-strip{margin-top:14px}
 .ws-compare{margin-top:52px}

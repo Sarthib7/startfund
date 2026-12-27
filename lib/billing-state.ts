@@ -4,14 +4,16 @@ import type {PaidPlan,Plan} from "./plans";
 
 export type StripeMode="test"|"live";
 
-export function billingConfig(){
+export type BillingConfig={secretKey:string;mode:StripeMode;webhookSecret:string;prices:{Pro:string;Premium:string|undefined};portal?:string};
+
+export function billingConfig():BillingConfig|null{
  const secretKey=process.env.STRIPE_SECRET_KEY?.trim();
  const webhookSecret=process.env.STRIPE_WEBHOOK_SECRET?.trim();
  const pro=process.env.STRIPE_PRICE_ID?.trim();
  const premium=process.env.STRIPE_PREMIUM_PRICE_ID?.trim();
  const mode=secretKey?.match(/^(?:sk|rk)_(test|live)_./)?.[1] as StripeMode|undefined;
  return secretKey&&mode&&webhookSecret&&pro&&pro!==premium?
-  {secretKey,mode,webhookSecret,prices:{Pro:pro,Premium:premium}}:null;
+  {secretKey,mode,webhookSecret,prices:{Pro:pro,Premium:premium},portal:process.env.STRIPE_PORTAL_CONFIGURATION_ID?.trim()||undefined}:null;
 }
 
 const entitlement="s.status IN ('active','trialing')";
