@@ -343,6 +343,18 @@ body:has(.ws dialog[open]){overflow:hidden}
 .ws-answers p{margin-top:6px;color:var(--muted);font-size:15px}
 .ws-preview{width:100%;height:440px;border:1px solid var(--line);border-radius:10px;background:#f7f9f6}
 
+/* Alerts: what changed, above the email settings */
+.ws-alerts{gap:34px}
+.ws-updates>.meta{margin-top:4px}
+.ws-updates .ws-match{--cols:40px minmax(0,1fr) 150px}
+.ws-when{color:var(--muted);font-size:14px;text-align:right}
+/* Above the title's click area, which covers the whole row. */
+.ws-when a{position:relative;z-index:1;display:inline-flex;align-items:center;min-height:44px;font-weight:500}
+@media(max-width:600px){
+ .ws .ws-updates .ws-match{grid-template-columns:36px minmax(0,1fr)}
+ .ws-when{grid-column:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 14px;text-align:left}
+}
+
 /* Loading */
 .ws-loading{display:grid;gap:14px}
 .ws-loading p{color:var(--muted)}
