@@ -94,6 +94,8 @@ test("Förderdatenbank verifies subsidy type on federal and Länder details with
  assert.equal(parseGermanGrant(entries[1],detail.replace("Zuschuss","Darlehen"),at),null);
  assert.equal(parseGermanGrant(entries[1],"<html>Unavailable</html>",at)?.programme,"Federal program");
  assert.throws(()=>parseGermanGrant(entries[0],"<html>Unavailable</html>",at));
+ const raw=(type:string)=>`<dt> Foerderart: </dt><dd> ${type} </dd><dt> Foerdergebiet: </dt><dd> _bundesweit </dd>`;
+ assert.deepEqual([parseGermanGrant(entries[0],raw("zuschuss"),at)?.programme,parseGermanGrant(entries[0],raw("beteiligung"),at)],["State program",null]);
  assert.throws(()=>parseGermanFeed("<html>Service unavailable</html>"));
  const rows=await sources["Förderdatenbank"](at,async(url,init)=>{
   if(url.endsWith(".xml")) {

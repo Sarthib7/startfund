@@ -278,7 +278,8 @@ export function parseGermanFeed(xml:string) {
 export function parseGermanGrant({grantType,...entry}:ReturnType<typeof parseGermanFeed>[number],html:string,fetchedAt:string):Opportunity|null {
   const fields=new Map([...html.matchAll(/<dt\b[^>]*>([\s\S]*?)<\/dt>\s*<dd\b[^>]*>([\s\S]*?)<\/dd>/gi)]
     .map(([,key,value])=>[cleanText(key,100),cleanText(value,500)]));
-  const type=fields.get("Förderart:");
+  // Some pages are served with raw keys instead of the German labels ("Foerderart: zuschuss").
+  const type=fields.get("Förderart:")??fields.get("Foerderart:");
   if(!type && !grantType) throw new Error("Förderdatenbank detail metadata unavailable");
   if(type && !/\bZuschuss\b/i.test(type)) return null;
   const area=fields.get("Fördergebiet:")??(entry.url.includes("/Land/")?"State program":"Federal program");
