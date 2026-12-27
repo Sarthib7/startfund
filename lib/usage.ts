@@ -53,6 +53,9 @@ function networkIdentity(request:Request,secret:string){
  const forwarded=process.env.VERCEL==="1"?request.headers.get("x-vercel-forwarded-for")?.split(",")[0].trim():undefined;
  return mac(secret,"ip:"+(forwarded&&isIP(forwarded)?forwarded:"unavailable"));
 }
+// Hosted MCP calls all arrive from the MCP container's address, so a verified
+// account token gets its own burst and network bucket instead of sharing one.
+const accountNetwork=(secret:string,id:string)=>mac(secret,"account:"+id);
 export async function usageIdentity(request:Request,serviceKey?:string,options:{bearerOnly?:boolean;acceptAgency?:boolean}={}):Promise<Identity|null>{
  const supplied=bearer(request);
  if(options.bearerOnly&&!supplied)return null;
@@ -71,8 +74,7 @@ export async function usageIdentity(request:Request,serviceKey?:string,options:{
  if(jwt){
   const claims=await verifyMcpAccessToken(request);
   if(claims?.sub){
-   const secret=await usageSecret();
-   const ip=networkIdentity(request,secret);
+   const ip=accountNetwork(await usageSecret(),claims.sub);
    const plan=billing?(await billingAccount(billing.mode,claims.sub))?.plan??"Free":"Free";
    return {actor:"account:"+claims.sub,accountId:claims.sub,ip,plan};
   }

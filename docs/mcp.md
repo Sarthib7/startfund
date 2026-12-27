@@ -116,6 +116,8 @@ Exact host config:
 
 The endpoint is published here and in the agent discovery files (`app/.well-known/_lib/discovery.ts:8`). Health stays on the Railway host: `https://mcp-production-e2dfd411.up.railway.app/health`.
 
+Usage limits for a signed-in MCP caller are counted per account: the daily plan limit, the burst limit per minute and the overall daily cap apply, and callers do not share a limit because their requests pass through the same server (`accountNetwork` in `lib/usage.ts`). Anonymous and API key calls are still also counted per network address.
+
 Clients never send the Startfund operator key. In OAuth mode the adapter forwards the caller's own bearer token upstream, and the app identifies the user from it, so no shared key is needed (`mcp-server/server.mjs:18-22`, `lib/usage.ts:61-70`). In shared-secret and open modes the adapter attaches its own `STARTFUND_API_KEY` to upstream requests (`scripts/mcp-protocol.mjs:42-43`, `mcp-server/README.md`). The only credential an HTTP client sends to the adapter is the MCP-layer credential described in [Authentication](#authentication).
 
 Protocol notes for client authors:

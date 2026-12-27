@@ -21,7 +21,8 @@ delete process.env.STRIPE_PREMIUM_PRICE_ID;
 
 const { accountAuth, mcpResource } = await import("../lib/accounts");
 const { db } = await import("../lib/database");
-const { usageIdentity } = await import("../lib/usage");
+const { plans } = await import("../lib/plans");
+const { usageIdentity, withUsage } = await import("../lib/usage");
 const { looksLikeMcpAccessToken } = await import("../lib/mcp-token");
 const { ACCESS_TOKEN, createAuthGate } = await import("../mcp-server/auth.mjs");
 const { protocolConfigFor, upstreamAuthFor } = await import("../mcp-server/server.mjs");
@@ -82,6 +83,35 @@ test("a token minted by this app for the MCP audience resolves to the account an
   delete process.env.STRIPE_WEBHOOK_SECRET;
   delete process.env.STRIPE_PRICE_ID;
   delete process.env.STRIPE_PREMIUM_PRICE_ID;
+ }
+});
+
+test("signed-in MCP users behind the shared container address are counted per account",async t=>{
+ const instance=await authInstance();
+ let now=Date.now()+86_400_000;
+ now-=now%86_400_000;
+ const exp=Math.floor(now/1000)+3600;
+ t.mock.method(Date,"now",()=>now);
+ const oldVercel=process.env.VERCEL,oldCap=process.env.RADAR_GLOBAL_DAILY_LIMIT;
+ process.env.VERCEL="1";
+ try{
+  const tokens=await Promise.all(["shared_a","shared_b","shared_c"].map(sub=>mint(instance,{sub,exp})));
+  const scan=async(token?:string)=>(await withUsage(new Request("https://startfund.test/api/assistant",{method:"POST",
+   headers:{"x-vercel-forwarded-for":"192.0.2.44",...(token?{authorization:`Bearer ${token}`}:{})}}),"scan","assistant:recommend",async()=>Response.json({ok:true}))).status;
+  for(const token of tokens)for(let i=0;i<3;i++)assert.equal(await scan(token),200,"one user's calls must not use up another user's burst limit");
+  assert.equal(await scan(tokens[0]),429,"the burst limit still applies to one account");
+  now+=60_000;
+  for(const token of tokens){
+   for(let i=3;i<plans.Free.scan;i++)assert.equal(await scan(token),200,"one user's calls must not use up another user's daily limit");
+   assert.equal(await scan(token),429,"the daily limit still applies to one account");
+  }
+  now+=60_000;
+  assert.equal(await scan(),200,"signed-in MCP use must not use up the anonymous limit of the address");
+  process.env.RADAR_GLOBAL_DAILY_LIMIT="16";
+  assert.equal(await scan(await mint(instance,{sub:"shared_d",exp})),429,"the overall daily cap still applies");
+ }finally{
+  if(oldVercel===undefined)delete process.env.VERCEL;else process.env.VERCEL=oldVercel;
+  if(oldCap===undefined)delete process.env.RADAR_GLOBAL_DAILY_LIMIT;else process.env.RADAR_GLOBAL_DAILY_LIMIT=oldCap;
  }
 });
 
