@@ -16,3 +16,9 @@ export function shortCatalog(data:ReturnType<typeof visibleCatalog>){
   // These signal fields drive alert delivery inside the app.
   signals:data.signals.map(({topicText:_topic,deliveryDeadline:_deadline,deliveryClosed:_closed,...signal})=>signal)};
 }
+
+// Names the fields to fix. The issues hold paths and rules, never the values sent.
+export function invalidInput(request:Request,error:string,issues:readonly {path:PropertyKey[];message:string}[]=[]){
+ const detail=fromMcp(request)?issues.slice(0,4).map(({path,message})=>`${path.join(".")||"input"}: ${message}`).join("; "):"";
+ return Response.json({error:detail?`${error} ${detail}`:error},{status:400});
+}

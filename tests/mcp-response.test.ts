@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 Object.assign(process.env,{RADAR_DB_PATH:":memory:",RADAR_API_KEYS:"test-only-mcp-response-key-0001",BETTER_AUTH_URL:"https://startfund.example"});
+import { POST as report } from "../app/api/report/route";
 import { POST as assistant } from "../app/api/assistant/route";
 import { GET as catalogGet } from "../app/api/catalog/route";
 import { db } from "../lib/database";
@@ -20,7 +21,7 @@ const seeded=(async()=>{
   deliveryDeadline:"2030-01-01",deliveryClosed:false,searchText:" industrial energy grant "}));
  return store;
 })();
-const route=(url:URL,init:RequestInit)=>url.pathname==="/api/catalog"?catalogGet(new Request(url,init)):assistant(new Request(url,init));
+const route=(url:URL,init:RequestInit)=>(url.pathname==="/api/catalog"?catalogGet:url.pathname==="/api/report"?report:assistant)(new Request(url,init));
 async function tool(name:string,args:object){
  await seeded;
  const reply=await respond({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}},
@@ -68,4 +69,18 @@ test("draft_outreach accepts a catalog id the profile did not match, and says wh
  assert.ok(!matches.some((row:{id:string})=>row.id===id));
  assert.match((await tool("draft_outreach",{profile,id})).subject,/Museum archives 39/);
  assert.match((await tool("draft_outreach",{profile,id:"missing"})).error,/Call recommend/);
+});
+
+test("validation errors name the field to fix without echoing its value",async()=>{
+ const bad={...profile,description:"x".repeat(401),sector:""};
+ for(const [name,args] of [["recommend",{profile:bad}],["funding_report",{profile:bad}]] as const){
+  const {error}=await tool(name,args);
+  assert.match(error,/profile\.description: .*400/);
+  assert.match(error,/profile\.sector: /);
+  assert.ok(!error.includes("xxx"));
+ }
+ assert.match((await tool("search_funding",{source:"Nowhere"})).error,/source: Unknown source.*Grants\.gov/);
+ const browser=await assistant(new Request("https://startfund.example/api/assistant",{method:"POST",
+  headers:{...headers,"content-type":"application/json"},body:JSON.stringify({action:"recommend",profile:bad})}));
+ assert.deepEqual(await browser.json(),{error:"Check the company or profile details."});
 });

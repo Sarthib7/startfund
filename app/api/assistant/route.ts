@@ -2,7 +2,7 @@ import { z } from "zod";
 import { analyzeCompany } from "../../../lib/company";
 import { profileSchema } from "../../../lib/domain";
 import { draftMatch,draftMissing } from "../../../lib/draft-match";
-import { fromMcp,shortListing } from "../../../lib/mcp-response";
+import { fromMcp,invalidInput,shortListing } from "../../../lib/mcp-response";
 import { generateOutreach } from "../../../lib/outreach";
 import { createShare, getShare, reportShareIds } from "../../../lib/shares";
 import { builderBundle, completedRadar } from "../../../lib/store";
@@ -22,7 +22,7 @@ export async function POST(request:Request) {
  if (request.headers.get("sec-fetch-site")==="cross-site" || !request.headers.get("content-type")?.startsWith("application/json"))
   return Response.json({error:"Invalid request"},{status:403});
  const result=input.safeParse(await request.json().catch(()=>null));
- if(!result.success)return Response.json({error:"Check the company or profile details."},{status:400});
+ if(!result.success)return invalidInput(request,"Check the company or profile details.",result.error.issues);
  const value=result.data;
  if(value.action==="share_report"){
   const now=Date.now();
