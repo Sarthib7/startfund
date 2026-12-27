@@ -2,10 +2,10 @@
 // network, so a value change shows up as a failing assertion, not a green run.
 export const origin = "https://startfund.ironvale.llc";
 
-// The public agent-facing entrypoint: the MCP subdomain, gateway-served by this
-// app (path routing is host-agnostic). The OAuth audience stays the canonical
-// app URL until MCP_RESOURCE_URL/OAUTH_AUDIENCE are retargeted together; proxy.ts rewrites /v1 to the gateway on that host.
-export const mcpEndpoint = "https://mcp.startfund.ironvale.llc/v1";
+// The public agent-facing entrypoint, served by the gateway in app/mcp/route.ts.
+// It is also the OAuth audience. proxy.ts still answers /v1 on the MCP subdomain,
+// but don't publish that address before the domain is live in Vercel (#202).
+export const mcpEndpoint = "https://startfund.ironvale.llc/mcp";
 export const mcpCanonicalResource = "https://startfund.ironvale.llc/mcp";
 
 // Health stays on the internal server. The gateway only proxies /mcp.

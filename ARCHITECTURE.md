@@ -2,7 +2,7 @@
 
 Living architecture file. Records implemented architecture only, with `path:line` citations. Proposed/unbuilt designs live in `docs/superpowers/plans/`, not here.
 
-Last updated: 2026-12-27 (agent payment surfaces merged and deployed; MCP endpoint on mcp.startfund.ironvale.llc/v1).
+Last updated: 2026-12-27 (agent payment surfaces merged and deployed; MCP endpoint on startfund.ironvale.llc/mcp).
 
 ## Overview
 
