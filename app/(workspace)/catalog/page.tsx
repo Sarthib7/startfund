@@ -17,6 +17,8 @@ import { freeVisibleOpportunities } from "../../../lib/plans";
 import { visibleCatalog } from "../../../lib/visibility";
 import { withTrackRecords } from "../../../lib/track-record";
 import { TrackRecordCard } from "../../track-record-card";
+import { funderHref,listingFunderHref } from "../../../lib/funder-links";
+import "../../funder.css";
 export const dynamic="force-dynamic";
 export const metadata={title:"Browse funding — Startfund"};
 const format=(f:Fact)=>f.amount&&f.currency ? new Intl.NumberFormat("en",{style:"currency",currency:f.currency,maximumFractionDigits:0}).format(f.amount) : "—";
@@ -69,7 +71,7 @@ export default async function FundingCatalog({searchParams}:{searchParams:Promis
  </Form>
  <section className="explore-results" id="explore-results" aria-labelledby="explore-heading"><div className="explore-heading"><h2 id="explore-heading">{listings.length?`${offset+1}–${offset+listings.length} of ${data.totalOpportunities} listings`:"No listings"}</h2>{(filters.q||filters.kind||extraFilters>0)&&<Link href="/catalog">Clear search</Link>}</div>
  {listings.length?<div className="ws-browse"><div className="ws-columns" aria-hidden="true"><span>Opportunity</span><span>Amount</span><span>Deadline</span></div>
-  <ul className="ws-matches panel">{listings.map(o=><li key={o.id} className="ws-match">
+  <ul className="ws-matches panel">{listings.map(o=>{const about=listingFunderHref(o);return <li key={o.id} className="ws-match">
    <FundingLogo id={o.programId??o.id} url={o.url} name={o.title} compact/>
    <div className="ws-match-main">
     <p className="ws-kind">{kindLine(o.kind,o.source)}, {opportunityLocation(o)??(o.region==="Global"?"any country":regions[o.region])}</p>
@@ -77,9 +79,10 @@ export default async function FundingCatalog({searchParams}:{searchParams:Promis
     {(o.eligibility||o.description)&&<p className="ws-about">{o.eligibility||o.description}</p>}
     <p className="ws-kind">Checked {formatDate(o.verifiedAt??o.fetchedAt)}</p>
     {o.trackRecord.coverage.records>0&&<TrackRecordCard record={o.trackRecord}/>}
+    {about&&<Link className="funder-link" href={about}>About this funder</Link>}
    </div>
    <Figures amount={amountFigure(o)} date={dateFigure(o,asOf)}/>
-  </li>)}</ul></div>:<ExploreEmpty firstPageHref={offset?pageLink(0):undefined}/>}
+  </li>;})}</ul></div>:<ExploreEmpty firstPageHref={offset?pageLink(0):undefined}/>}
  {data.lockedCount>0&&<aside className="explore-unlock"><div><strong>{data.lockedCount} more {data.lockedCount===1?"listing":"listings"} match this search</strong><p>The Free plan shows the first few. Paid plans show them all.</p></div><Link className="primary" href="/pricing">See plans</Link></aside>}
  {plan!=="Free"&&(offset>0||offset+pageSize<data.totalOpportunities)&&<nav className="explore-pagination" aria-label="Explore pages">{offset>0&&<Link className="secondary" href={pageLink(Math.max(0,offset-pageSize))}>Previous page</Link>}{offset+pageSize<data.totalOpportunities&&<Link className="secondary" href={pageLink(offset+pageSize)}>Next page</Link>}</nav>}
  </section>
@@ -88,8 +91,9 @@ export default async function FundingCatalog({searchParams}:{searchParams:Promis
  {(data.totalFunders>0||funderOffset>0)&&<section className="panel detail" id="funder-directory"><h2>Funders</h2>
  <p className="meta">{funders.length?`${funderOffset+1}–${funderOffset+funders.length} of ${data.totalFunders} organizations that give or invest money`:"No funders on this page."}</p>
  <div className="explore-grid">{funders.map(f=><article key={f.id} className="panel explore-card">
-  <div className="funding-card-identity"><FundingLogo id={f.id} url={f.url} name={f.name}/><h3><a href={f.url} target="_blank" rel="noreferrer">{f.name} ↗</a></h3></div>
+  <div className="funding-card-identity"><FundingLogo id={f.id} url={f.url} name={f.name}/><h3><Link href={funderHref(f.id)}>{f.name}</Link></h3></div>
   <p className="meta">{f.kind} · {f.status}</p><TrackRecordCard record={f.trackRecord}/>
+  <a className="funder-link" href={f.url} target="_blank" rel="noreferrer" aria-label={`Official page of ${f.name} ↗`}>Official page ↗</a>
  </article>)}</div>
  {lockedFunders>0&&<aside className="explore-unlock"><div><strong>{lockedFunders} more {lockedFunders===1?"funder matches":"funders match"} this search</strong><p>The Free plan shows the first few. Paid plans show them all.</p></div><Link className="primary" href="/pricing">See plans</Link></aside>}
  {plan!=="Free"&&(funderOffset>0||funderOffset+pageSize<data.totalFunders)&&<nav className="explore-pagination" aria-label="Funder directory pages">
