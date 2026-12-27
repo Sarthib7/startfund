@@ -1,3 +1,4 @@
+import { invalidInput } from "../../../lib/mcp-response";
 import { submitSuggestion, suggestionSchema } from "../../../lib/suggestions";
 import { withUsage } from "../../../lib/usage";
 
@@ -8,7 +9,7 @@ export async function POST(request:Request){
   const raw=await request.json().catch(()=>null);
   if(raw?.website)return Response.json({ok:true},{status:202});
   const input=suggestionSchema.safeParse(raw);
-  if(!input.success)return Response.json({error:"Check the opportunity details, including the official HTTPS URL."},{status:400});
+  if(!input.success)return invalidInput(request,"Check the opportunity details, including the official HTTPS URL.",input.error.issues);
   await submitSuggestion(input.data);
   return Response.json({ok:true},{status:202});
  });

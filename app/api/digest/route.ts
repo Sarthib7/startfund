@@ -1,4 +1,5 @@
 import { radarProfileId,validAccountOrigin } from "../../../lib/accounts";
+import { invalidInput } from "../../../lib/mcp-response";
 import { deliverySettings,premiumPreferences,savePremiumPreferences } from "../../../lib/premium-preferences";
 import { cancelPendingSubscription, confirmSubscription, digestSubscription, unsubscribeDigest } from "../../../lib/store";
 import { usageIdentity } from "../../../lib/usage";
@@ -49,6 +50,6 @@ export async function POST(request:Request) {
   // the same-origin guard.
   if(!bearerOnly&&!validAccountOrigin(request,{requireOrigin:true}))return new Response(null,{status:403});
   const parsed=input?.action==="preferences"?deliverySettings.safeParse(input.preferences):null;
-  if(!parsed?.success)return Response.json({error:"Choose valid newsletter and alert preferences."},{status:400});
+  if(!parsed?.success)return invalidInput(request,"Choose valid newsletter and alert preferences.",parsed?.error.issues);
   return Response.json({preferences:await savePremiumPreferences(identity.accountId,parsed.data)},{headers:{"cache-control":"no-store"}});
 }
