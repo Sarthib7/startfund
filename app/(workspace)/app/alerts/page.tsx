@@ -16,7 +16,8 @@ export default async function Alerts(){
  const id=identity?.accountId?product?.id:await radarProfileId(requestHeaders),plan=identity?.plan??"Free",now=new Date().toISOString();
  const [current,runs]=await Promise.all([id?saved(id):null,recentRuns()]);
  const {updates,locked}=current?await savedProjectUpdates(current.profile,current.digest?.matches??[],plan,now):{updates:[],locked:0};
- const preview=current?.digest?digestHtml(current.profile,visibleRadar(current.digest,plan,current.profile)):null;
+ const nonce=requestHeaders.get("x-nonce");
+ const preview=current?.digest?digestHtml(current.profile,visibleRadar(current.digest,plan,current.profile)).replace("<style>",nonce?`<style nonce="${nonce}">`:"<style>"):null;
  return <>
   <div className="ws-head"><div><h1>Alerts</h1><p className="ws-lead">See what’s new for {current?.profile.name??"your product"}, and choose what we send you by email.</p></div></div>
   <div className="ws-stack ws-alerts">
