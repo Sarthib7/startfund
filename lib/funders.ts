@@ -725,13 +725,13 @@ export async function listFunders(filter: { region?: string; topic?: string; kin
     (!topic || [...f.focusTopics, f.name].some((text) => text.toLowerCase().includes(topic))));
 }
 
+// The directory as it is in the code, before a check has run. We can't say yet whether a funder is active.
+export const seedFunders = (): Funder[] =>
+  funderSeeds.map(seed => ({...buildFunder(seed, null, null, ""), status: seed.closed ? "Inactive" : "Unknown"}));
+
 export async function projectFunders() {
   const stored = new Map((await listFunders()).map(funder => [funder.id, funder]));
-  for (const seed of funderSeeds) {
-    if (!stored.has(seed.id)) {
-      stored.set(seed.id, {...buildFunder(seed, null, null, ""), status: seed.closed ? "Inactive" : "Unknown"});
-    }
-  }
+  for (const funder of seedFunders()) if (!stored.has(funder.id)) stored.set(funder.id, funder);
   return [...stored.values()];
 }
 

@@ -2,17 +2,30 @@ import type { Profile,Radar } from "./domain";
 import type { FundingReport,ReportMatch,ReportRange } from "./funding-report";
 import { freeVisibleOpportunities,type Plan } from "./plans";
 import type { catalog } from "./store";
-import { publishedRanges,visibleProjectCheck } from "./project-check";
+import type { Potential,PotentialItem } from "./potential";
+import { programKey,publishedRanges,visibleProjectCheck } from "./project-check";
 
 export function visibleOpportunities<T>(entries:T[],plan:Plan){
  const visible=plan==="Free"?entries.slice(0,freeVisibleOpportunities()):entries;
  return {visible,lockedCount:entries.length-visible.length};
 }
 
+// The totals and counts cover every match on every plan. The names, links and quotes behind them stay on the server unless the match itself is shown.
+export function visiblePotential(potential:Potential,shown:{id:string;programId?:string}[]):Potential{
+ const keys=new Set(shown.flatMap(match=>[match.id,programKey(match)]));
+ const keep=<T extends {items:PotentialItem[]}>(group:T)=>{
+  const items=group.items.filter(({id})=>keys.has(id)||keys.has(programKey({id})));
+  return {...group,items,locked:group.items.length-items.length};
+ };
+ return {...potential,parts:potential.parts.map(keep),credits:keep(potential.credits),notCounted:keep(potential.notCounted)};
+}
+
 export function visibleRadar(radar:Radar,plan:Plan,profile:Profile){
  const {visible,lockedCount}=visibleOpportunities(radar.matches,plan);
- return {...radar,matches:visible,lockedCount,
-  ...(radar.projectCheck&&plan==="Free"?{projectCheck:visibleProjectCheck(radar.projectCheck,freeVisibleOpportunities(),profile)}:{})};
+ if(plan!=="Free")return {...radar,matches:visible,lockedCount};
+ const projectCheck=radar.projectCheck&&visibleProjectCheck(radar.projectCheck,freeVisibleOpportunities(),profile);
+ return {...radar,matches:visible,lockedCount,...(projectCheck?{projectCheck}:{}),
+  ...(radar.potential?{potential:visiblePotential(radar.potential,[...visible,...projectCheck?.routes.flatMap(route=>route.matches)??[]])}:{})};
 }
 
 export function visibleCatalog(data:Awaited<ReturnType<typeof catalog>>,plan:Plan){
@@ -45,5 +58,6 @@ export function visibleReport(report:FundingReport,plan:Plan):FundingReport{
   publishedHighByCurrency[match.amount.currency]=Math.max(publishedHighByCurrency[match.amount.currency]??0,match.amount.high);
  }
  const matched=routes.reduce((total,route)=>total+route.matches.length,0);
- return {...report,routes,citations,coverage:{...report.coverage,sourcesConsulted},totals:{...report.totals,publishedHighByCurrency,matched,locked}};
+ const potential=report.potential&&visiblePotential(report.potential,routes.flatMap(route=>route.matches));
+ return {...report,...(potential?{potential}:{}),routes,citations,coverage:{...report.coverage,sourcesConsulted},totals:{...report.totals,publishedHighByCurrency,matched,locked}};
 }

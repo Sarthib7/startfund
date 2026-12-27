@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { opportunityLocation, regions, type Match, type Profile } from "../lib/domain";
 import { listingFunderHref } from "../lib/funder-links";
-import { amountFigure, dateFigure, fitLabels, fitLevel, formatDate, formatMoney, kindLine, matchReasons } from "../lib/match-copy";
+import { amountFigure, dateFigure, fitLabels, fitLevel, formatDate, formatMoney, kindLine, matchReasons, type AmountKind } from "../lib/match-copy";
 import { fitSignals, signalNames } from "../lib/match-insights";
 import { jsonHeaders } from "../lib/product-keys";
 import { FitMeter, SignalMark } from "./fit";
@@ -12,7 +12,7 @@ import { TrackRecordCard } from "./track-record-card";
 
 type Draft={subject:string;body:string;mode:string};
 
-export function MatchDialog({match,product,now,stage,draftsPerDay,onClose}:{match:Match;product?:string;now:string;stage:Profile["stage"];draftsPerDay:number;onClose:()=>void}){
+export function MatchDialog({match,product,now,stage,draftsPerDay,onClose}:{match:Match&{amountKind?:AmountKind};product?:string;now:string;stage:Profile["stage"];draftsPerDay:number;onClose:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null);
  const [draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[copied,setCopied]=useState("");
  useEffect(()=>{dialog.current?.showModal();},[]);
@@ -42,7 +42,7 @@ export function MatchDialog({match,product,now,stage,draftsPerDay,onClose}:{matc
    <div className="ws-dialog-head"><p className="ws-kind">{kindLine(match.kind,match.source)}</p><button type="button" className="secondary" onClick={()=>dialog.current?.close()}>Close</button></div>
    <div className="ws-dialog-title"><FundingLogo id={match.programId??match.id} url={match.url}/><h2 id="match-title">{match.title}</h2></div>
    <dl className="ws-facts">
-    <div><dt>Amount</dt><dd className={amount.known?undefined:"ws-unknown"}>{match.amount?formatMoney(match.amount,match.currency):amount.value}<small>{match.amount?match.awardFloor?`Starts at ${formatMoney(match.awardFloor,match.currency)}`:"The most you can get":"Check the official page"}</small>{match.programFunding&&<small>{formatMoney(match.programFunding,match.currency)} in the whole program</small>}</dd></div>
+    <div><dt>Amount</dt><dd className={amount.known?undefined:"ws-unknown"}>{match.amount?formatMoney(match.amount,match.currency):amount.value}<small>{match.amount?match.awardFloor?`Starts at ${formatMoney(match.awardFloor,match.currency)}`:match.amountKind==="fixed amount"?"The same for every company":match.amountKind?"It can be more":"The most you can get":"Check the official page"}</small>{match.programFunding&&<small>{formatMoney(match.programFunding,match.currency)} in the whole program</small>}</dd></div>
     <div><dt>{date.note==="opens then"?"Opens":match.noticeExpires?"Next due":"Deadline"}</dt><dd className={date.known?date.soon?"ws-soon":undefined:"ws-unknown"}>{date.value}<small>{date.note==="opens then"?"Not open yet":date.note??(match.deadline?null:match.deadlineNote??(date.known?"Apply when you’re ready":"No date in the listing"))}</small></dd></div>
     <div><dt>Where</dt><dd>{opportunityLocation(match)??(match.region==="Global"?"Global":regions[match.region])}</dd></div>
    </dl>

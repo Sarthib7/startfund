@@ -29,7 +29,7 @@ Public tools: \`search_funding\`, \`analyze_company\`, \`recommend\`, \`builder_
 
 Review my project and confirm my company profile with me. Then find funding that fits. Include eligibility rules, amounts, deadlines and official links. List credits separately from cash grants.
 
-Use \`recommend\` after confirming the profile, then \`funding_report\` for the shortlist. Check eligibility at the official source. Only publish a report if the user asks for a public link.
+Use \`recommend\` after confirming the profile. It returns \`potential\`: how much the company could apply for, with a source link for each amount. It is not a promise. Then use \`funding_report\` for the shortlist. Check eligibility at the official source. Only publish a report if the user asks for a public link.
 
 [Explore the catalog](${origin}/catalog) · [Create account](${origin}/login) · [Sign in](${origin}/login)
 `;

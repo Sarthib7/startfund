@@ -92,6 +92,17 @@ test("rendered markdown prints every citation URL in the report", async (t) => {
   assert.match(markdown, /Capital deployed: unknown/);
 });
 
+test("the report says what the company could apply for, with the source, and never promises it", async (t) => {
+  const result = await report(t);
+  assert.deepEqual(result.potential?.main, { currency: "GBP", total: 200_000 });
+  const markdown = renderReportMarkdown(result);
+  assert.ok(markdown.indexOf("## What you could apply for") < markdown.indexOf("## Totals"));
+  assert.ok(markdown.includes(result.potential!.summary));
+  assert.match(markdown, /- Grants: £200,000\n  - \[Climate software.*\]\(https:\/\/example\.com\/grant-a\): £200,000\./);
+  assert.match(result.disclaimer, /not a forecast/);
+  assert.doesNotMatch(result.potential!.summary, /guarantee|will get|will receive/);
+});
+
 test("the MCP tool list advertises funding_report requiring profile and the kind enum", async () => {
   const text = await readFile(new URL("../scripts/mcp-protocol.mjs", import.meta.url), "utf8");
   const start = text.indexOf('name:"funding_report"');

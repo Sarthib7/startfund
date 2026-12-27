@@ -59,6 +59,9 @@ test("the served SKILL.md is an install and use guide, not one tool reference", 
 
  // Reporting rules.
  for (const rule of [
+  "Lead with the number",
+  "Then give the breakdown",
+  "The money is never guaranteed",
   "Lead with the route",
   "Report every amount as published",
   "Link every row to its source URL",
@@ -67,6 +70,9 @@ test("the served SKILL.md is an install and use guide, not one tool reference", 
   "Eligibility is confirmed at the source",
  ])
   assert.ok(document.includes(rule), `missing reporting rule: ${rule}`);
+
+ // The agent asks before it calls a tool.
+ assert.match(document, /the project name, the idea or website, the country and the stage/);
 
  // Troubleshooting table.
  for (const symptom of ["resource_metadata", "invalid_token", "Authentication required", "hasMore"])

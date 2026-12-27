@@ -1,4 +1,4 @@
-import {catalogMatch,euCountryCodes,listingStatus,rank,regions,type Opportunity,type Profile} from "./domain";
+import {catalogMatch,euCountryCodes,listingStatus,rank,regions,type Match,type Opportunity,type Profile} from "./domain";
 import type {Funder} from "./funders";
 
 export const projectDisclaimer="Estimate from public data, not financial advice. Published amounts are not offers, eligibility decisions, or a prediction of what you will raise.";
@@ -9,7 +9,7 @@ const routes=[
 ] as const;
 type Currency=NonNullable<Profile["raiseTarget"]>["currency"];
 type Amount={currency:Currency;low:number|null;high:number;url:string;note:string};
-type Candidate={id:string;name:string;kind:string;url:string;reason:string;score:number;amount?:Amount;fits:string[]};
+export type Candidate={id:string;name:string;kind:string;url:string;reason:string;score:number;amount?:Amount;fits:string[]};
 type Range={currency:string;low:number|null;high:number;sampleSize:number;confidence:"Low"|"Moderate";basis:string};
 export type ProjectCheck={
  disclaimer:string;
@@ -20,7 +20,7 @@ export type ProjectCheck={
  lockedCount?:number;
 };
 
-const terms:Record<string,Amount>={
+export const terms:Record<string,Amount>={
  "nsf-sbir":{currency:"USD",low:null,high:305_000,url:"https://seedfund.nsf.gov/",note:"Published Phase I ceiling; Phase II is not included."},
  "eic-accelerator":{currency:"EUR",low:null,high:2_500_000,url:"https://eic.ec.europa.eu/eic-funding-opportunities/eic-accelerator_en",note:"Grant component only; excludes equity."},
  "cyberport-ccmf":{currency:"HKD",low:100_000,high:100_000,url:"https://www.cyberport.hk/en/cyberport-creative-micro-fund",note:"Published seed grant."},
@@ -31,15 +31,17 @@ const terms:Record<string,Amount>={
  hoxton:{currency:"USD",low:250_000,high:10_000_000,url:"https://www.hoxtonventures.com/",note:"Published inception/pre-seed and seed check sizes; not total round size."},
 };
 const directoryAliases=new Map([["nsf-seed","nsf-sbir"],["ts","techstars"]]);
-const https=(url:string)=>{
+// The same program can be in the catalog and in the directory under different ids.
+export const programKey=(m:{id:string;programId?:string})=>directoryAliases.get(m.programId??m.id)??m.programId??m.id;
+export const https=(url:string)=>{
  const link=URL.parse(url);
  return link?.protocol==="https:"&&!link.username&&!link.password?link.href:undefined;
 };
-const validAmount=(n:number|null|undefined):n is number=>typeof n==="number"&&Number.isFinite(n)&&n>0;
-const stageMatches=(stages:readonly string[],stage:Profile["stage"])=>stage!=="Not sure"&&stages.includes(stage);
-const stageExcluded=(stages:readonly string[],stage:Profile["stage"])=>stage!=="Not sure"&&stages.length>0&&!stageMatches(stages,stage);
-const companyCountry=(p:Profile)=>p.companyCountry??p.companySubdivision?.slice(0,2)??({US:"US",DE:"DE",UK:"GB",EU:undefined,Other:undefined}[p.region]);
-function directoryMatch(f:Funder,p:Profile):Candidate[]{
+export const validAmount=(n:number|null|undefined):n is number=>typeof n==="number"&&Number.isFinite(n)&&n>0;
+export const stageMatches=(stages:readonly string[],stage:Profile["stage"])=>stage!=="Not sure"&&stages.includes(stage);
+export const stageExcluded=(stages:readonly string[],stage:Profile["stage"])=>stage!=="Not sure"&&stages.length>0&&!stageMatches(stages,stage);
+export const companyCountry=(p:Profile)=>p.companyCountry??p.companySubdivision?.slice(0,2)??({US:"US",DE:"DE",UK:"GB",EU:undefined,Other:undefined}[p.region]);
+export function directoryMatch(f:Funder,p:Profile):Candidate[]{
  const url=https(f.url),country=companyCountry(p);
  if(!url||f.status==="Inactive"||f.linkLive===false||f.kind==="VC"&&!f.stages.some(s=>s==="Pre-seed"||s==="Seed"))return [];
  const market=country?f.markets.includes(country):p.region==="EU"&&f.markets.some(c=>Object.hasOwn(euCountryCodes,c));
@@ -52,6 +54,19 @@ function directoryMatch(f:Funder,p:Profile):Candidate[]{
   reason:[topics.length?`Published focus: ${topics.join(", ")}`:"No confirmed sector overlap",stage?`Lists ${p.stage} founders`:"Stage unconfirmed",
    country?`Lists ${country} as a market`:"Lists some EU markets; check your country", "Confirm current intake and terms at the source"].join(" · "),
   fits,...(topics.length&&stage&&country&&terms[f.id]?{amount:terms[f.id]}:{})}];
+}
+
+export const usableListing=(m:Match,p:Profile)=>m.score>=38&&!m.signal&&!m.sourceClosed&&!m.regionNote&&!(m.kind==="VC"&&p.stage==="Growth");
+export const listingFits=(m:Match,p:Profile)=>[...(m.matchedTerms?.length?["sector"]:[]),
+ ...(stageMatches(m.targetStages??[],p.stage)||m.reason.includes("Stage signal")?["stage"]:[]),
+ ...(m.reason.includes("Matches your region")||m.reason.includes("Matches your state")?["region"]:[])];
+// A listing's own amount is used only when the listing is open and clearly meant for this company.
+export function listingAmount(m:Match,p:Profile,now:number):Amount|undefined{
+ const url=https(m.url),fits=listingFits(m,p),status=listingStatus(m,new Date(now).toISOString());
+ return url&&validAmount(m.amount)&&m.kind!=="Tender"&&fits.includes("sector")&&
+  (m.region==="Global"||fits.includes("region"))&&(!m.targetStages?.length||stageMatches(m.targetStages,p.stage))&&
+  !m.prerequisites?.length&&(status==="Open"||status==="Rolling")&&(m.eligibility||m.source==="UK Find a Grant")?
+  {currency:m.currency,low:validAmount(m.awardFloor)&&m.awardFloor<=m.amount?m.awardFloor:null,high:m.amount,url,note:"Published listing amount; confirm award and eligibility at the source."}:undefined;
 }
 
 export function publishedRanges(matches:{amount?:{currency:string;low:number|null;high:number}|null}[]):Range[]{
@@ -74,16 +89,9 @@ export function projectCheck(p:Profile,opportunities:Opportunity[],funders:Funde
  for(const m of rank(opportunities,{...p,needs:kinds},now)){
   const url=https(m.url);
   const directoryId=directoryAliases.get(m.programId??m.id)??m.id;
-  if(!url||m.score<38||m.signal||m.sourceClosed||m.regionNote||directoryUrls.has(url)||directoryIds.has(directoryId)||
-   m.kind==="Accelerator"&&stageExcluded(acceleratorStages.get(directoryId)??[],p.stage)||
-   m.kind==="VC"&&p.stage==="Growth")continue;
-  const fits=[...(m.matchedTerms?.length?["sector"]:[]),...(stageMatches(m.targetStages??[],p.stage)||m.reason.includes("Stage signal")?["stage"]:[]),
-   ...(m.reason.includes("Matches your region")||m.reason.includes("Matches your state")?["region"]:[])];
-  const status=listingStatus(m,new Date(now).toISOString());
-  const amount=validAmount(m.amount)&&m.kind!=="Tender"&&fits.includes("sector")&&
-   (m.region==="Global"||fits.includes("region"))&&(!m.targetStages?.length||stageMatches(m.targetStages,p.stage))&&
-   !m.prerequisites?.length&&(status==="Open"||status==="Rolling")&&(m.eligibility||m.source==="UK Find a Grant")?
-   {currency:m.currency,low:validAmount(m.awardFloor)&&m.awardFloor<=m.amount?m.awardFloor:null,high:m.amount,url,note:"Published listing amount; confirm award and eligibility at the source."}:undefined;
+  if(!url||!usableListing(m,p)||directoryUrls.has(url)||directoryIds.has(directoryId)||
+   m.kind==="Accelerator"&&stageExcluded(acceleratorStages.get(directoryId)??[],p.stage))continue;
+  const fits=listingFits(m,p),amount=listingAmount(m,p,now);
   candidates.push({id:m.id,name:m.title,kind:m.kind,url,reason:m.reason,score:m.score,fits,...(amount?{amount}:{})});
  }
  candidates.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));

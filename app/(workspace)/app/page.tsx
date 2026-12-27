@@ -3,6 +3,7 @@ import Link from "next/link";
 import { radarProfileId } from "../../../lib/accounts";
 import { analysisBalance } from "../../../lib/analysis-allowance";
 import type { Radar } from "../../../lib/domain";
+import { withPotential } from "../../../lib/potential-scan";
 import { completedRadar, saved } from "../../../lib/store";
 import { productLimitMessage,productLimits } from "../../../lib/plans";
 import { newProduct } from "../../../lib/product-keys";
@@ -26,7 +27,7 @@ export default async function FundingRadarApp({searchParams}:{searchParams:Promi
  const now=new Date().toISOString();
  let radar:Radar={matches:[],warnings:[],scannedAt:now};
  if(current&&id){
-  const visible=visibleRadar(current.digest?.scanId||current.digest?.evidence?current.digest:await completedRadar(current.profile,id),plan,current.profile);
+  const visible=visibleRadar(await withPotential(current.digest?.scanId||current.digest?.evidence?current.digest:await completedRadar(current.profile,id),current.profile),plan,current.profile);
   radar={...visible,matches:visible.matches.some(match=>!match.trackRecord)?await withTrackRecords(visible.matches):visible.matches};
  }
  const key=accountId?adding||!product?newProduct:product.key:undefined;

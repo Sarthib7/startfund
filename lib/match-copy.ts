@@ -1,5 +1,6 @@
 import { countryName } from "./countries";
 import { listingStatus,type Match,type Opportunity } from "./domain";
+import type { Potential } from "./potential";
 
 export type FitLevel="strong"|"possible"|"check";
 export const fitLabels:Record<FitLevel,string>={strong:"Strong fit",possible:"Possible fit",check:"Check first"};
@@ -99,9 +100,35 @@ export const shortMoney=(value:number,currency:string)=>value<1_000_000?formatMo
 
 // One main value and one short note, so amounts and dates line up in lists. `known` is false when the listing doesn't say.
 export type Figure={value:string;note?:string;known:boolean;soon?:boolean};
-export function amountFigure(item:Pick<Opportunity,"amount"|"awardFloor"|"currency">):Figure{
+export type AmountKind="fixed amount"|"at least";
+export function amountFigure(item:Pick<Opportunity,"amount"|"awardFloor"|"currency">&{amountKind?:AmountKind}):Figure{
  if(!item.amount)return {value:"Not stated",known:false};
- return {value:shortMoney(item.amount,item.currency),note:item.awardFloor?`from ${shortMoney(item.awardFloor,item.currency)}`:"at most",known:true};
+ return {value:shortMoney(item.amount,item.currency),note:item.awardFloor?`from ${shortMoney(item.awardFloor,item.currency)}`:item.amountKind??"at most",known:true};
+}
+// A listing without an amount of its own shows the one we counted from the program's page, so the list and the total agree.
+export function withCountedAmounts(matches:Match[],potential?:Potential):(Match&{amountKind?:AmountKind})[]{
+ const items=new Map((potential?[...potential.notCounted.items,...potential.credits.items,...potential.parts.flatMap(part=>part.items)]:[]).map(item=>[item.id,item]));
+ return matches.map(match=>{
+  const item=match.amount?undefined:items.get(match.id);
+  if(!item)return match;
+  const {low,high}=item,range=low!==null&&high!==null&&low!==high;
+  return {...match,amount:high??low,awardFloor:range?low:null,currency:item.currency as Match["currency"],...(high===null?{amountKind:"at least" as const}:low===high?{amountKind:"fixed amount" as const}:{})};
+ });
+}
+// Lowercases a note's first letter (never a leading acronym) and drops its full stop and leading article, for a short row label.
+const noteFragment=(note:string)=>{
+ const text=note.replace(/\.$/,"").replace(/^(The|A|An) /,"");
+ return /^[A-Z]{2,}\b/.test(text)?text:text.charAt(0).toLowerCase()+text.slice(1);
+};
+const countedItem=(id:string,potential?:Potential)=>
+ (potential?[...potential.parts.flatMap(part=>part.items),...potential.credits.items]:[]).find(item=>item.id===id&&item.counted);
+// A grant with phases (like NSF's) states its whole programme amount, but only one phase counts for this project.
+// The row shows that phase so it never contradicts the total; the dialog keeps the listing's own, bigger figure.
+// VCs and accelerators are left alone: their range already shows the counted cheque as its own "from" floor.
+export function rowAmountFigure(match:Pick<Opportunity,"id"|"kind"|"amount"|"awardFloor"|"currency">&{amountKind?:AmountKind},potential?:Potential):Figure{
+ const item=match.kind==="Grant"&&match.amount?countedItem(match.id,potential):undefined;
+ if(!item||item.counted===match.amount)return amountFigure(match);
+ return {value:shortMoney(item.counted,item.currency),known:true,...(item.note?{note:noteFragment(item.note)}:{})};
 }
 export function dateFigure(item:Opportunity,now:string):Figure{
  const status=listingStatus(item,now);

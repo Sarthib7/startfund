@@ -6,7 +6,7 @@ import { needNames } from "../lib/match-copy";
 
 const needHints={Grant:"Money you don’t pay back",Tender:"Sell to governments",Accelerator:"Programs with mentors, often with funding",
  VC:"Money in exchange for shares",Perks:"Free tools and cloud credits",Growth:"Loans and other public support"} as const;
-const stages=[["Idea","Just an idea"],["Pre-seed","Building the first version"],["Seed","First customers or first funding"],["Growth","Growing"],["Not sure","Not sure"]] as const;
+export const stages=[["Idea","Just an idea"],["Pre-seed","Building the first version"],["Seed","First customers or first funding"],["Growth","Growing"],["Not sure","Not sure"]] as const;
 const sectors=["AI and software","Climate tech","Clean energy","Health","Biotech","Education","Fintech","Food and agriculture","Manufacturing","Mobility","Open source","Security","Consumer apps","E-commerce"];
 const codes=(value:string)=>value.toUpperCase().split(/[\s,]+/).filter(Boolean);
 

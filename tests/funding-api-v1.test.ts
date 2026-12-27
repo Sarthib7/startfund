@@ -98,7 +98,9 @@ test("v1 funding endpoints enforce paid ownership and agency scopes, and count s
 
  const recommended=await recommend(request("/api/v1/recommend",{key:writer.key,method:"POST",body:{profile}}));
  assert.equal(recommended.status,200);
- assert.ok((await recommended.json()).projectCheck.routes.length>0);
+ const recommendation=await recommended.json();
+ assert.ok(recommendation.projectCheck.routes.length>0);
+ assert.equal(typeof recommendation.potential.summary,"string");
  const reported=await report(request("/api/v1/report",{key:writer.key,method:"POST",body:{profile}}));
  assert.equal(reported.status,200);
  const payload=await reported.json();
