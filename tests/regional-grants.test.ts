@@ -44,7 +44,7 @@ test("UK Find a Grant reads official private-sector entries and preserves nation
 
 test("curated programs use country or exact subdivision from either company or developer locations",async()=>{
  const programs=await sources["Government program links"](at);
- assert.ok(programs.every(r=>r.status==="Program link" && r.deadline===null && r.url.startsWith("https:")));
+ assert.ok(programs.every(r=>r.url.startsWith("https:")));
  const ids=(location:Partial<typeof demo>)=>rank(programs,profileSchema.parse({...demo,...location}),Date.parse(at)).map(r=>r.id);
  const california=ids({companySubdivision:" us-ca "});
  assert.ok(california.includes("us-ca-grants"));
@@ -54,7 +54,7 @@ test("curated programs use country or exact subdivision from either company or d
  assert.ok(france.includes("fr-french-tech") && france.includes("fr-innovup"));
  assert.ok(!ids({companyCountry:"FR"}).includes("fr-innovup"));
  const india=ids({companySubdivision:"IN-KA"});
- assert.ok(india.includes("in-seed-fund") && india.includes("in-elevate") && !india.includes("in-ksum"));
+ assert.ok(india.includes("in-nidhi") && india.includes("in-elevate") && !india.includes("in-seed-fund") && !india.includes("in-ksum"));
  assert.equal(opportunityLocation(programs.find(r=>r.id==="in-elevate")!),"Program location: IN-KA");
  assert.equal(opportunityLocation(programs.find(r=>r.id==="in-seed-fund")!),"Program location: IN");
  const scotland=ids({companyCountry:"UK",companySubdivision:"GB-SCT"});
@@ -116,7 +116,7 @@ test("curated grant fit differentiates scope, stage and sector for the same foun
  const founder={...demo,companySubdivision:"IN-KA",sector:"Technology",description:"Building a proof of concept and prototype."};
  const early=rank(items,founder,Date.parse(at));
  const elevate=early.find(row=>row.id==="in-elevate")!;
- const seed=early.find(row=>row.id==="in-seed-fund")!;
+ const seed=early.find(row=>row.id==="in-nidhi")!;
  assert.ok(elevate.score>seed.score);
  assert.match(elevate.reason,/Matches your state or region.*Matches your stage/);
  assert.ok(seed.score>rank(items,{...founder,stage:"Growth"},Date.parse(at)).find(r=>r.id===seed.id)!.score);

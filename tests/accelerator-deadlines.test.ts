@@ -25,7 +25,7 @@ test("every curated accelerator has a deadline or cadence note",async()=>{
  }
 });
 
-test("curated accelerator records reflect the December 16 checks",async()=>{
+test("curated accelerator records reflect the last hand checks",async()=>{
  const rows=[...curatedProgramRows(asOf),...await sources["Accelerator directory"](asOf)];
  const byId=new Map(rows.map(row=>[row.id,row]));
  for(const [id,status,deadline] of [
@@ -39,7 +39,7 @@ test("curated accelerator records reflect the December 16 checks",async()=>{
   assert.ok(row,id);
   assert.equal(domain.listingStatus(row,asOf),status,id);
   assert.equal(row.deadline,deadline,id);
-  assert.equal(row.verifiedAt,"2026-12-16",id);
+  assert.equal(row.verifiedAt,id==="a16z-speedrun"?"2026-12-27":"2026-12-16",id);
  }
  assert.equal(byId.get("yc")?.title,"Y Combinator — Spring 2027");
 });

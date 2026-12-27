@@ -49,10 +49,10 @@ export const programOffers:Readonly<Record<string,readonly Offer[]>>={
  "fr-innovup":[cash(null,500_000,"EUR","dans la limite de 500.000€ de subvention","https://www.iledefrance.fr/aides-et-appels-a-projets/innovup","The grant part only. Loans come on top and have to be paid back.")],
  "in-nidhi":[cash(null,4_000_000,"INR","The maximum funding support to a PRAYASEE will be up to ₹40 lakh","https://cdnbbsr.s3waas.gov.in/s312b1e42dc0746f22cf361267de07073f/uploads/2026/05/20260520803129779.pdf","NIDHI PRAYAS, through an Advance PRAYAS Centre. Other centres give up to ₹20 lakh.")],
  "in-birac":[cash(null,5_000_000,"INR","successful BIG Innovators receive up to INR 50 lakh for research projects with commercialization potential","https://birac.nic.in/big.php")],
- "in-elevate":[cash(null,10_000_000,"INR","Selected startups are eligible for up to ₹1 crore in grant-in-aid support.","https://elevate.startupkarnataka.in/","The highest call. Some calls give up to ₹50 lakh.")],
- "in-ksum":[cash(null,1_500_000,"INR","amount eligible for Startups is Rs. 15 Lakh","https://startupmission.kerala.gov.in/storage/reports/cbc6e84d-e071-4ac5-a5a1-e19bb5e86dc9.pdf","Startups led by women can get ₹20 lakh.")],
+ "in-elevate":[cash(null,5_000_000,"INR","The programme provides a one-time Grant-in-Aid of up to ₹50 Lakhs to support prototype development, product validation, market development and scale-up.","https://elevate.startupkarnataka.in/","The ELEVATE Unnati call, the only one open now.")],
+ "in-ksum":[cash(null,300_000,"INR","The maximum grant amount is up to ₹3 lakhs","https://startupmission.kerala.gov.in/schemes/idea-grant","The idea grant. Later grants bring the total to ₹15 lakh, but open only about once a year.")],
  "gb-scot-scale":[cash(15_000,100_000,"GBP","The Scottish Enterprise Scaling Implementation Grant provides grants of £15,000 to £100,000, per project.","https://findbusinesssupport.gov.scot/service/funding/scaling-implementation-innovation-grant")],
- "gb-ni-innovation":[cash(5_000,20_000,"GBP","Grants range from £5,000 to £20,000 at a grant rate of 70%","https://www.investni.com/support-for-business/innovation-support/business-innovation-grant","The Business Innovation Grant. It covers 70% of the costs.")],
+ "gb-ni-innovation":[cash(5_000,20_000,"GBP","Grants range from £5,000 to £20,000 at a grant rate of 70%","https://www.investni.com/support-for-business/innovation-support/business-innovation-grant","The Business Innovation Grant, which is closed now. It covers 70% of the costs.")],
  "us-ny-img":[cash(null,200_000,"USD","The award for Phase II applicants, not to exceed $200,000","https://esd.ny.gov/innovation-matching-grants-program","With a federal Phase II award. Phase I companies get up to $100,000.")],
  "us-ma-start":[cash(100_000,500_000,"USD","START grants provide $100,000 to $500,000 to eligible companies","https://www.mass.gov/news/massventures-opens-start-grant-applications-to-help-startups-translate-research-into-companies-and-jobs","From the last round we could read.")],
  "us-wa-step":[cash(null,10_000,"USD","Companies can qualify for three STEP vouchers per federal fiscal year (June 30, 2026 to September 29, 2027) and up to $10,000.","https://www.commerce.wa.gov/export-assistance/export-vouchers/","For export costs.")],
@@ -66,6 +66,12 @@ export const programOffers:Readonly<Record<string,readonly Offer[]>>={
 };
 // The published figure is only a part of what the program pays, so it isn't the most a company can get.
 const partial=new Set(["exist"]);
+
+// We check by hand if a grant is open, and that goes out of date. After 90 days without a new check we no longer say it is.
+const checkLasts=90*86_400_000;
+export const recentlyChecked=<T extends Pick<Opportunity,"kind"|"status"|"verifiedAt"|"fetchedAt">>(row:T):T=>
+ row.kind==="Grant"&&(row.status==="Open"||row.status==="Rolling")&&!(Date.parse(row.fetchedAt)-Date.parse(row.verifiedAt??"")<=checkLasts)?
+  {...row,status:"Program link",deadlineNote:undefined}:row;
 
 // A listing of an accelerator or investor in the funder directory takes the figures read for that funder.
 export function listingOffers(id:string):readonly Offer[]{

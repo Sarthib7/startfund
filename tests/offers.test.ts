@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import test from "node:test";
 import {governmentProgramRows} from "../lib/government-programs";
 import {funderSeeds} from "../lib/funders";
+import {demo,listingStatus,rank} from "../lib/domain";
 import type {Offer} from "../lib/offers";
 import {listingOffers,programOffers} from "../lib/program-offers";
 import {curatedProgramRows} from "../lib/programs";
@@ -86,6 +87,42 @@ test("listings carry their offers, and the listed amount never says something el
  assert.deepEqual(["a16z-speedrun","nsf-seed","nlnet-restack","in-birac","au-igp"].map(amount),[500_000,2_000_000,50_000,5_000_000,5_000_000]);
  assert.deepEqual(listingOffers("nsf-seed").map(offer=>offer.high),[305_000,2_000_000]);
  assert.deepEqual(["aws","sovereign-tech-fund","exist","kfw"].map(amount),[null,null,null,null],"credits, a minimum and a part of the money are not a maximum");
+});
+
+test("a grant is open only while its own page says so and our check is recent",()=>{
+ const rows=(day:string)=>[...curatedProgramRows(day),...governmentProgramRows(day)].filter(row=>row.kind==="Grant"&&(row.offers||row.verifiedAt));
+ const byStatus=(day:string)=>{
+  const groups:Record<string,string[]>={};
+  for(const row of rows(day))(groups[listingStatus(row,day)]??=[]).push(row.id);
+  return groups;
+ };
+ assert.deepEqual(byStatus(at),{
+  Rolling:["exist","sovereign-tech-fund","fr-innovup","in-ksum","us-wa-step","ie-voucher"],
+  Open:["nsf-seed","nlnet-restack","nlnet-codesupply","in-elevate"],
+  "Program link":["fr-french-tech","in-nidhi","gb-scot-scale","gb-ni-innovation","sg-founder"],
+  Closed:["in-seed-fund","us-ma-start","es-neotec","au-igp"],
+  Forthcoming:["in-birac","us-ny-img"],
+ });
+ const january=byStatus("2027-01-05T00:00:00.000Z");
+ assert.deepEqual([january.Open,january.Closed.includes("in-elevate"),january["Program link"].includes("in-birac")],[["nsf-seed"],true,true]);
+ // 90 days after the check nothing is called open any more, and the note that said so is gone.
+ const late="2027-03-28T00:00:00.000Z",stale=byStatus(late);
+ assert.deepEqual([stale.Rolling,stale.Open],[undefined,undefined]);
+ assert.equal(rows(late).find(row=>row.id==="ie-voucher")!.deadlineNote,undefined);
+ assert.ok(byStatus("2027-03-27T00:00:00.000Z").Rolling.includes("ie-voucher"));
+});
+
+test("what a company needs first is short and plain",()=>{
+ const needs=listings.filter(row=>row.prerequisites?.length);
+ assert.deepEqual(needs.map(row=>row.id),["exist","in-elevate","gb-scot-scale","us-ny-img","us-ma-start","sg-founder"]);
+ for(const text of needs.flatMap(row=>row.prerequisites!))assert.ok(text.length<90&&!/[.;—–]|\b(?:SBIR|STTR)\b/.test(text),text);
+});
+
+test("a checked program ranks as well as it did when it was only a link",()=>{
+ const profile={...demo,companyCountry:"FR",companySubdivision:"FR-IDF",regionExplicit:false,needs:["Grant" as const]};
+ const row=governmentProgramRows(at).find(({id})=>id==="fr-innovup")!;
+ const score=(status:typeof row.status)=>rank([{...row,status}],profile,Date.parse(at))[0].score;
+ assert.equal(score("Rolling"),score("Program link"));
 });
 
 // Rows from real responses of both services on 2026-12-27, with the long texts cut to the parts that matter here.

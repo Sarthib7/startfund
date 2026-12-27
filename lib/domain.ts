@@ -224,7 +224,7 @@ export function rank(items: Opportunity[], p: Profile, now = Date.now()): Match[
       const text = (o.title + " " + (o.eligibility ?? "")).toLowerCase();
       const {overlap,related} = topicHits(text,words,phrases);
       const synopsis = topicHits(o.description ?? "",words,phrases);
-      const curated=o.source==="Government program links" && o.status==="Program link";
+      const curated=o.source==="Government program links";
       const focus=curated ? topicHits((o.focusTopics??[]).join(" "),words,phrases) : undefined;
       const grantMatches=o.kind==="Grant"?grantTerms(o,p,profileText,words,phrases):[];
       const matchedTerms=o.kind==="Grant"?[...new Set([...grantMatches,...(focus?.overlap??[]),...(focus?.related??[])])]:
@@ -232,7 +232,7 @@ export function rank(items: Opportunity[], p: Profile, now = Date.now()): Match[
       const topicScore = Math.min(4,keywords(matchedTerms.join(" ")).size);
       const broaderThermal=o.kind==="Grant"&&thermal.test(profileText)&&
         !matchedTerms.some(term=>thermal.test(term)||industrialDecarbonization.test(term));
-      const broadProgram = o.kind==="Grant" ? region.local && o.status==="Program link" && o.generic===true :
+      const broadProgram = o.kind==="Grant" ? region.local && o.generic===true :
         (o.generic ?? (o.source === "Accelerator directory" && Boolean(o.programId)));
       const early = p.stage === "Idea" || p.stage === "Pre-seed";
       const stageFit = p.stage!=="Not sure" && (o.targetStages?.length ? o.targetStages.includes(p.stage) :
