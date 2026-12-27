@@ -1,0 +1,114 @@
+[
+ {
+  "grantName": "The Life Sciences Innovative Manufacturing Fund (LSIMF)",
+  "grantMaximumAwardDisplay": "£130 million",
+  "grantMinimumAwardDisplay": "£1 million",
+  "grantLocation": [
+   "National"
+  ],
+  "label": "life-sciences-innovative-manufacturing-fund-lsimf-1",
+  "grantApplicantType": [
+   "Private Sector"
+  ],
+  "grantMaximumAward": 130000000,
+  "grantTotalAwardAmount": 520000000,
+  "grantApplicationCloseDate": "2030-04-01T00:00",
+  "grantMinimumAward": 1000000,
+  "grantApplicationOpenDate": "2024-10-30T14:00",
+  "grantTotalAwardDisplay": "£520 million",
+  "grantShortDescription": "UK registered businesses can apply for funding for life science manufacturing capital investment projects which help increase UK health resilience. ",
+  "grantFunder": "Department for Science, Innovation and Technology ",
+  "id": "50SdiXjrwgbWG5BbW8VYG4"
+ },
+ {
+  "grantName": "BBSRC Brazil pump-priming award (FAPPA) (Grant)",
+  "grantMaximumAwardDisplay": "£35,000",
+  "grantMinimumAwardDisplay": "£1",
+  "grantLocation": [
+   "National"
+  ],
+  "label": "bbsrc-brazil-pump-priming-award-fappa-grant-1",
+  "grantApplicantType": [
+   "Public Sector",
+   "Non-profit",
+   "Private Sector"
+  ],
+  "grantMaximumAward": 35000,
+  "grantTotalAwardAmount": 999999999,
+  "grantApplicationCloseDate": "2027-07-28T16:00",
+  "grantMinimumAward": 1,
+  "grantApplicationOpenDate": "2026-07-29T09:00",
+  "grantTotalAwardDisplay": "£1000 million",
+  "grantShortDescription": "This award is for BBSRC-funded research groups to pump-prime interactions with FAPESP scientists in Brazil. Applications must be made by a project lead who is currently in receipt of BBSRC research funding.\n\nThere is no limit on the value of the grant, the value specified within the summary page is an example.",
+  "grantFunder": "UK Research and Innovation, Biotechnology and Biological Sciences Research Council (BBSRC)",
+  "id": "1PODaJ3zpka2MkBNp01fdW"
+ },
+ {
+  "grantName": "Astronomy observation and theory small awards 2027 (Grant)",
+  "grantMaximumAwardDisplay": "£24 million",
+  "grantMinimumAwardDisplay": "£1",
+  "grantLocation": [
+   "National"
+  ],
+  "label": "astronomy-observation-and-theory-small-awards-2027-grant-1",
+  "grantApplicantType": [
+   "Public Sector",
+   "Non-profit",
+   "Private Sector"
+  ],
+  "grantMaximumAward": 24000000,
+  "grantTotalAwardAmount": 24000000,
+  "grantApplicationCloseDate": "2027-03-09T16:00",
+  "grantMinimumAward": 1,
+  "grantApplicationOpenDate": "2026-12-09T09:00",
+  "grantTotalAwardDisplay": "£24 million",
+  "grantShortDescription": "Apply for funding to support theory, including modelling, simulation and related software development, observation, experiment and new technology research, relevant to all aspects of astronomy and astrophysics beyond the solar system.\n\nYou must be based at a UK research organisation eligible for UK Research and Innovation (UKRI) Funding.",
+  "grantFunder": "UK Research and Innovation (UKRI) Science and Technology Facilities Council (STFC)",
+  "id": "70KlPolw6k4N5ZZZD5cjEo"
+ },
+ {
+  "grantName": "Testing and validating underground hydrogen storage components",
+  "grantMaximumAwardDisplay": "£5 million",
+  "grantMinimumAwardDisplay": "£2.5 million",
+  "grantLocation": [
+   "National"
+  ],
+  "label": "testing-and-validating-underground-hydrogen-storage-components-1",
+  "grantApplicantType": [
+   "Public Sector",
+   "Non-profit",
+   "Private Sector",
+   "Local authority"
+  ],
+  "grantMaximumAward": 5000000,
+  "grantTotalAwardAmount": 5000000,
+  "grantApplicationCloseDate": "2027-01-27T11:00",
+  "grantMinimumAward": 2500000,
+  "grantApplicationOpenDate": "2026-10-23T10:00",
+  "grantTotalAwardDisplay": "£5 million",
+  "grantShortDescription": "UK registered organisations can apply for a share of up to £5 million for a collaborative programme to accelerate the development and validation of critical technologies needed for the safe, reliable and cost effective use of underground hydrogen storage.\n",
+  "grantFunder": " UK Research and Innovation (UKRI) ",
+  "id": "4gaABqeNbwaDhrZMWOcpYz"
+ },
+ {
+  "grantName": "Knowledge Transfer Partnership (KTP): 2026 - 2027 Round 4",
+  "grantMaximumAwardDisplay": "£750,000",
+  "grantMinimumAwardDisplay": "£75,000",
+  "grantLocation": [
+   "National"
+  ],
+  "label": "knowledge-transfer-partnership-ktp-2026---2027-round-4-1",
+  "grantApplicantType": [
+   "Private Sector"
+  ],
+  "grantMaximumAward": 750000,
+  "grantTotalAwardAmount": 12500000,
+  "grantApplicationCloseDate": "2027-01-27T11:00",
+  "grantMinimumAward": 75000,
+  "grantApplicationOpenDate": "2026-10-19T10:00",
+  "grantTotalAwardDisplay": "£12.5 million",
+  "grantShortDescription": "UK registered academic institutions, RTOs or Catapults can apply for a share of up to £12.5 million to fund innovation projects with businesses.",
+  "grantFunder": "Innovate UK",
+  "id": "5SNsbaEJdSkSHHDFolDPgL"
+ }
+]

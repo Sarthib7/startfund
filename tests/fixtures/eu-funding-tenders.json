@@ -1,0 +1,166 @@
+{
+ "results": [
+  {
+   "reference": "50148757TOPICSen",
+   "url": "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/topic-details/HORIZON-WIDERA-2027-01-WIDENING-01",
+   "metadata": {
+    "title": [
+     "EIC Pre-accelerator - Widening"
+    ],
+    "identifier": [
+     "HORIZON-WIDERA-2027-01-WIDENING-01"
+    ],
+    "type": [
+     "1"
+    ],
+    "status": [
+     "31094501"
+    ],
+    "startDate": [
+     "2027-05-05T00:00:00.000+0000"
+    ],
+    "deadlineDate": [
+     "2027-11-18T00:00:00.000+0000"
+    ],
+    "callccm2Id": [
+     "50148775"
+    ],
+    "callTitle": [
+     "EIC Pre-accelerator - Widening"
+    ],
+    "typesOfAction": [
+     "HORIZON Coordination and Support Actions"
+    ],
+    "budgetOverview": [
+     "{\"budgetYearsColumns\":[\"2027\"],\"budgetTopicActionMap\":{\"113231\":[{\"action\":\"HORIZON-WIDERA-2027-01-WIDENING-01 - HORIZON-CSA HORIZON Coordination and Support Actions\",\"expectedGrants\":60,\"minContribution\":500000,\"maxContribution\":1000000,\"budgetYearMap\":{\"2027\":\"40000000\"},\"plannedOpeningDate\":\"2027-05-05\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-11-18\"]}]}}"
+    ],
+    "descriptionByte": [
+     "<p>An amount between EUR 500.000 and max EUR 1.000.000 in the form of a lump sum for a period of up to 2 years is considered appropriate.</p>"
+    ],
+    "topicConditions": [
+     "<p>Applications may only be submitted by one legal entity (mono-beneficiary).</p>"
+    ]
+   }
+  },
+  {
+   "reference": "50143388TOPICSen",
+   "url": "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/topic-details/HORIZON-CL6-2027-01-CIRCBIO-04",
+   "metadata": {
+    "title": [
+     "Capacity building for extending product lifecycles through repair and refurbishment"
+    ],
+    "identifier": [
+     "HORIZON-CL6-2027-01-CIRCBIO-04"
+    ],
+    "type": [
+     "1"
+    ],
+    "status": [
+     "31094501"
+    ],
+    "startDate": [
+     "2027-04-20T00:00:00.000+0000"
+    ],
+    "deadlineDate": [
+     "2027-09-22T00:00:00.000+0000"
+    ],
+    "callccm2Id": [
+     "50144450"
+    ],
+    "callTitle": [
+     "Call 01 - single stage (2027)"
+    ],
+    "typesOfAction": [
+     "HORIZON  Research and Innovation Actions"
+    ],
+    "budgetOverview": [
+     "{\"budgetYearsColumns\":[\"2027\"],\"budgetTopicActionMap\":{\"113153\":[{\"action\":\"HORIZON-CL6-2027-01-CIRCBIO-05 - HORIZON-RIA HORIZON  Research and Innovation Actions\",\"expectedGrants\":2,\"minContribution\":4000000,\"maxContribution\":5000000,\"budgetYearMap\":{\"2027\":\"9000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113152\":[{\"action\":\"HORIZON-CL6-2027-01-BIODIV-08 - HORIZON-RIA HORIZON  Research and Innovation Actions\",\"expectedGrants\":2,\"minContribution\":6000000,\"maxContribution\":6000000,\"budgetYearMap\":{\"2027\":\"12000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113155\":[{\"action\":\"HORIZON-CL6-2027-01-CIRCBIO-02 - HORIZON-IA HORIZON Innovation Actions\",\"expectedGrants\":2,\"minContribution\":5000000,\"maxContribution\":5000000,\"budgetYearMap\":{\"2027\":\"10000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113154\":[{\"action\":\"HORIZON-CL6-2027-01-BIODIV-02 - HORIZON-CSA HORIZON Coordination and Support Actions\",\"expectedGrants\":1,\"minContribution\":7000000,\"maxContribution\":7000000,\"budgetYearMap\":{\"2027\":\"7000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113157\":[{\"action\":\"HORIZON-CL6-2027-01-BIODIV-09 - HORIZON-RIA HORIZON  Research and Innovation Actions\",\"expectedGrants\":2,\"minContribution\":6000000,\"maxContribution\":6000000,\"budgetYearMap\":{\"2027\":\"12000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113156\":[{\"action\":\"HORIZON-CL6-2027-01-BIODIV-06 - HORIZON-RIA HORIZON  Research and Innovation Actions\",\"expectedGrants\":2,\"minContribution\":7000000,\"maxContribution\":7000000,\"budgetYearMap\":{\"2027\":\"14000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113159\":[{\"action\":\"HORIZON-CL6-2027-01-BIODIV-07 - HORIZON-RIA HORIZON  Research and Innovation Actions\",\"expectedGrants\":2,\"minContribution\":7000000,\"maxContribution\":7000000,\"budgetYearMap\":{\"2027\":\"14000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113158\":[{\"action\":\"HORIZON-CL6-2027-01-CIRCBIO-01 - HORIZON-IA HORIZON Innovation Actions\",\"expectedGrants\":2,\"minContribution\":5000000,\"maxContribution\":5000000,\"budgetYearMap\":{\"2027\":\"10000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113161\":[{\"action\":\"HORIZON-CL6-2027-01-ZEROPOLLUTION-02 - HORIZON-RIA HORIZON  Research and Innovation Actions\",\"expectedGrants\":2,\"minContribution\":4900000,\"maxContribution\":4900000,\"budgetYearMap\":{\"2027\":\"9800000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113160\":[{\"action\":\"HORIZON-CL6-2027-01-CIRCBIO-04 - HORIZON-RIA HORIZON  Research and Innovation Actions\",\"expectedGrants\":2,\"minContribution\":4000000,\"maxContribution\":5000000,\"budgetYearMap\":{\"2027\":\"9000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113163\":[{\"action\":\"HORIZON-CL6-2027-01-ZEROPOLLUTION-04 - HORIZON-CSA HORIZON Coordination and Support Actions\",\"expectedGrants\":1,\"minContribution\":3000000,\"maxContribution\":3000000,\"budgetYearMap\":{\"2027\":\"3000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113162\":[{\"action\":\"HORIZON-CL6-2027-01-CIRCBIO-03 - HORIZON-RIA HORIZON  Research and Innovation Actions\",\"expectedGrants\":2,\"minContribution\":5000000,\"maxContribution\":5000000,\"budgetYearMap\":{\"2027\":\"10000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113165\":[{\"action\":\"HORIZON-CL6-2027-01-BIODIV-01 - HORIZON-RIA HORIZON  Research and Innovation Actions\",\"expectedGrants\":2,\"minContribution\":5000000,\"maxContribution\":5000000,\"budgetYearMap\":{\"2027\":\"10000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113164\":[{\"action\":\"HORIZON-CL6-2027-01-CIRCBIO-06 - HORIZON-RIA HORIZON  Research and Innovation Actions\",\"expectedGrants\":2,\"minContribution\":6000000,\"maxContribution\":6000000,\"budgetYearMap\":{\"2027\":\"12000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113167\":[{\"action\":\"HORIZON-CL6-2027-01-BIODIV-03 - HORIZON-IA HORIZON Innovation Actions\",\"expectedGrants\":2,\"minContribution\":7000000,\"maxContribution\":7000000,\"budgetYearMap\":{\"2027\":\"14000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113166\":[{\"action\":\"HORIZON-CL6-2027-01-CIRCBIO-07 - HORIZON-IA HORIZON Innovation Actions\",\"expectedGrants\":2,\"minContribution\":7000000,\"maxContribution\":7000000,\"budgetYearMap\":{\"2027\":\"14000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113145\":[{\"action\":\"HORIZON-CL6-2027-01-CIRCBIO-08 - HORIZON-IA HORIZON Innovation Actions\",\"expectedGrants\":2,\"minContribution\":6000000,\"maxContribution\":6000000,\"budgetYearMap\":{\"2027\":\"12000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113147\":[{\"action\":\"HORIZON-CL6-2027-01-CIRCBIO-09 - HORIZON-IA HORIZON Innovation Actions\",\"expectedGrants\":2,\"minContribution\":6000000,\"maxContribution\":6000000,\"budgetYearMap\":{\"2027\":\"12000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113146\":[{\"action\":\"HORIZON-CL6-2027-01-CIRCBIO-10 - HORIZON-RIA HORIZON  Research and Innovation Actions\",\"expectedGrants\":1,\"minContribution\":6000000,\"maxContribution\":6000000,\"budgetYearMap\":{\"2027\":\"6000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113149\":[{\"action\":\"HORIZON-CL6-2027-01-ZEROPOLLUTION-03 - HORIZON-RIA HORIZON  Research and Innovation Actions\",\"expectedGrants\":2,\"minContribution\":6000000,\"maxContribution\":6000000,\"budgetYearMap\":{\"2027\":\"12000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113148\":[{\"action\":\"HORIZON-CL6-2027-01-BIODIV-05 - HORIZON-RIA HORIZON  Research and Innovation Actions\",\"expectedGrants\":2,\"minContribution\":7000000,\"maxContribution\":7000000,\"budgetYearMap\":{\"2027\":\"14000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113151\":[{\"action\":\"HORIZON-CL6-2027-01-ZEROPOLLUTION-01 - HORIZON-RIA HORIZON  Research and Innovation Actions\",\"expectedGrants\":3,\"minContribution\":4000000,\"maxContribution\":4000000,\"budgetYearMap\":{\"2027\":\"12000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}],\"113150\":[{\"action\":\"HORIZON-CL6-2027-01-BIODIV-04 - HORIZON-RIA HORIZON  Research and Innovation Actions\",\"expectedGrants\":3,\"minContribution\":8000000,\"maxContribution\":8000000,\"budgetYearMap\":{\"2027\":\"24000000\"},\"plannedOpeningDate\":\"2027-04-20\",\"deadlineModel\":\"single-stage\",\"deadlineDates\":[\"2027-09-22\"]}]}}"
+    ],
+    "descriptionByte": [
+     "<p class=\"topicdescriptionkind\">Expected Outcome:</p><p>Project results are expected to contribute to all of the following expected outcomes:</p><ul level=\"0\"><li>professionals, consumers and educators adopt innovative repair and refurbishment practices in specific product value chains (electronics, furniture, textiles and footwear), enabling significant reductions in waste, environmental impacts and biodiversity loss, while driving cost savings and job creation in the repair and refurbishment sector;</li><li>professionals, consumers, local partners, social economy actors and educators have access to high-quality training programs that provide them with technical, business and social skills to repair and refurbish products, thus promoting sustainable consumption and production patterns, climate change adaptation and mitigation, reduction of waste and emissions and enhancing resilience of product value chains.</li> </ul><p class=\"topicdescriptionkind\">Scope:</p>"
+    ],
+    "topicConditions": []
+   }
+  },
+  {
+   "reference": "52867543TOPICSen",
+   "url": "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/topic-details/HORIZON-EIC-2027-ACCELERATOR-01",
+   "metadata": {
+    "title": [
+     "Short proposal"
+    ],
+    "identifier": [
+     "HORIZON-EIC-2027-ACCELERATOR-01"
+    ],
+    "type": [
+     "1"
+    ],
+    "status": [
+     "31094502"
+    ],
+    "startDate": [
+     "2026-11-10T00:00:00.000+0000"
+    ],
+    "deadlineDate": [
+     "2027-12-16T00:00:00.000+0000"
+    ],
+    "callccm2Id": [
+     "52867551"
+    ],
+    "callTitle": [
+     "Short proposal"
+    ],
+    "typesOfAction": [
+     "HORIZON EIC Accelerator"
+    ],
+    "budgetOverview": [
+     "{\"budgetYearsColumns\":[\"2027\"],\"budgetTopicActionMap\":{\"116241\":[{\"action\":\"HORIZON-EIC-2027-ACCELERATOR-01 - HORIZON-EIC-ACC HORIZON EIC Accelerator\",\"expectedGrants\":0,\"minContribution\":0,\"maxContribution\":0,\"budgetYearMap\":{\"2027\":\"0\"},\"plannedOpeningDate\":\"2026-11-10\",\"deadlineModel\":\"continuous\",\"deadlineDates\":[\"2027-12-16\"]}]}}"
+    ],
+    "descriptionByte": [],
+    "topicConditions": [
+     "<p>To be an eligible applicant to EIC Accelerator, you must apply as one of the following eligible entities:</p><ul><li data-list=\"bullet\"><span class=\"ql-ui\" contenteditable=\"false\"></span>a single company classified as a SME, and established within a Member State or an Associated Country (see Annex 2); or </li><li data-list=\"bullet\"><span class=\"ql-ui\" contenteditable=\"false\"></span>a single company classified as a small mid-cap (up to 499 employees) established in a Member State or an Associated Country, but only for “investment component only” support or for “blended finance” in exceptional cases for rapid scale up purposes; or  </li><li data-list=\"bullet\"><span class=\"ql-ui\" contenteditable=\"false\"></span>one or more natural persons (including individual entrepreneurs) or legal entities, which are either:  </li></ul><p class=\"ql-indent-2\">a. from a Member State or an Associated Country intending to establish an SME or small mid-cap (as defined above) in a Member State or Associated Country by the time of signing the EIC Accelerator grant agreement or, in case the equity only is awarded, at the latest at the date of signature of the investment agreement;  </p>"
+    ]
+   }
+  },
+  {
+   "reference": "52592866TOPICSen",
+   "url": "https://ec.europa.eu/info/funding-tenders/opportunities/portal/screen/opportunities/topic-details/HORIZON-EIC-2027-STEP",
+   "metadata": {
+    "title": [
+     "EIC STEP Scale Up"
+    ],
+    "identifier": [
+     "HORIZON-EIC-2027-STEP"
+    ],
+    "type": [
+     "1"
+    ],
+    "status": [
+     "31094502"
+    ],
+    "startDate": [
+     "2026-11-18T00:00:00.000+0000"
+    ],
+    "deadlineDate": [
+     "2027-11-24T00:00:00.000+0000"
+    ],
+    "callccm2Id": [
+     "52692525"
+    ],
+    "callTitle": [
+     "EIC STEP Scale Up"
+    ],
+    "typesOfAction": [
+     "HORIZON EIC Equity Only"
+    ],
+    "budgetOverview": [
+     "{\"budgetYearsColumns\":[\"2027\"],\"budgetTopicActionMap\":{\"115968\":[{\"action\":\"HORIZON-EIC-2027-STEP - HORIZON-EIC-EQU HORIZON EIC Equity Only\",\"expectedGrants\":30,\"minContribution\":10000000,\"maxContribution\":30000000,\"budgetYearMap\":{\"2027\":\"290000000\"},\"plannedOpeningDate\":\"2026-11-18\",\"deadlineModel\":\"continuous\",\"deadlineDates\":[\"2027-11-24\"]}]}}"
+    ],
+    "descriptionByte": [],
+    "topicConditions": [
+     "<p>The following entities are eligible to apply:</p><ol><li data-list=\"bullet\" class=\"ql-indent-1\"><span class=\"ql-ui\" contenteditable=\"false\"></span>A single company classified as a SME or small mid-cap (up to 499 employees) established within a Member State or an Associated Country (see Annex 2). The company may have a holding entity for the purposes of the investment, and this holding company must also be established in a Member State or an Associated Country.</li><li data-list=\"bullet\" class=\"ql-indent-1\"><span class=\"ql-ui\" contenteditable=\"false\"></span>An investor may submit a proposal on behalf of an eligible SME or small midcap as defined above, provided that a prior agreement exists with the company. The investment agreement will be signed with the selected SME or small mid-cap.</li></ol><p>The applicable admissibility and eligibility conditions are detailed in Annex 2 unless otherwise stated in this call. Furthermore, in case of investment support, specific safeguards will be introduced in the investment agreement (see Introduction, section on Economic Security).</p>"
+    ]
+   }
+  }
+ ]
+}

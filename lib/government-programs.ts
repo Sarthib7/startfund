@@ -1,4 +1,5 @@
 import type { Opportunity } from "./domain";
+import { recentlyChecked,withOffers } from "./program-offers";
 
 type Program = [id:string,title:string,location:string,currency:Opportunity["currency"],url:string,description:string,eligibility:string,generic?:boolean];
 const programs:Program[]=[
@@ -22,18 +23,18 @@ const programs:Program[]=[
  ["us-tx-step","Texas STEP Export Assistance","US-TX","USD","https://texasagriculture.gov/Grants-Services/STEP","Export grants for small businesses including foreign trade shows and export development.","Check Texas operations, trade eligibility, and intake dates."],
  ["us-wa-step","Washington State STEP Export Vouchers","US-WA","USD","https://www.commerce.wa.gov/export-assistance/export-vouchers/","Export marketing and international business development for small businesses.","Check Washington operations and export activity rules."],
  ["ie-voucher","Enterprise Ireland Innovation Voucher","IE","EUR","https://www.enterprise-ireland.com/en/supports/innovation-voucher","Vouchers for small companies to work with public knowledge providers on technical innovation.","Check Irish company and research-partner requirements."],
- ["es-neotec","Spain CDTI NEOTEC","ES","EUR","https://www.cdti.es/ayudas/neotec","Technology startup funding for innovative small companies developing proprietary technology.","Check Spanish establishment and call-specific requirements.",true],
+ ["es-neotec","Spain CDTI NEOTEC","ES","EUR","https://www.cdti.es/ayudas/ayudas-neotec-2026","Technology startup funding for innovative small companies developing proprietary technology.","Check Spanish establishment and call-specific requirements.",true],
  ["au-igp","Australia Industry Growth Program","AU","AUD","https://business.gov.au/Grants-and-Programs/Industry-Growth-Program","Commercialisation and growth grants for innovative SMEs in priority industry areas.","Check Australian registration, advisory prerequisites and current availability."],
  ["sg-founder","Startup SG Founder","SG","SGD","https://www.startupsg.gov.sg/programmes/4894/startup-sg-founder","Startup grant and mentorship for eligible first-time entrepreneurs.","Check Singapore incorporation, founder and accredited mentor requirements.",true],
 ];
-type Focus=[Opportunity["targetStages"],string[],number?];
+type Focus=[Opportunity["targetStages"],string[]];
 const focus:Record<string,Focus>={
- "fr-french-tech":[["Idea","Pre-seed"],["feasibility","prototype","deep tech"],30_000],
+ "fr-french-tech":[["Idea","Pre-seed"],["feasibility","prototype","deep tech"]],
  "fr-2030":[undefined,["industrial decarbonisation","clean energy","manufacturing","healthcare","digital technology"]],
  "fr-innovup":[["Pre-seed","Seed"],["feasibility","experimentation","prototype","product development"]],
  "in-seed-fund":[["Idea","Pre-seed"],["proof of concept","prototype","product trials"]],
  "in-nidhi":[["Pre-seed","Seed"],["prototype","product development","commercialization"]],
- "in-birac":[["Idea","Pre-seed"],["biotechnology","medical devices","healthcare"],5_000_000],
+ "in-birac":[["Idea","Pre-seed"],["biotechnology","medical devices","healthcare"]],
  "in-elevate":[["Pre-seed","Seed"],["proof of concept","prototype","technology"]],
  "in-ksum":[["Idea","Pre-seed","Seed"],["prototype","product development","commercialization"]],
  "in-tanseed":[["Pre-seed","Seed"],["prototype","product development","commercialization"]],
@@ -53,13 +54,42 @@ const focus:Record<string,Focus>={
  "sg-founder":[["Idea","Pre-seed"],["first-time entrepreneurs","mentorship"]],
 };
 
+// Whether each program takes applications, as its own page said on this day. Programs that aren't here weren't checked.
+const verifiedAt="2026-12-27";
+type Intake=Partial<Pick<Opportunity,"status"|"opensAt"|"deadline"|"deadlineNote"|"prerequisites">>;
+const intake:Record<string,Intake>={
+ "fr-innovup":{status:"Rolling",deadlineNote:"Apply any time of the year."},
+ "ie-voucher":{status:"Rolling",deadlineNote:"Open all year."},
+ "in-ksum":{status:"Rolling",deadlineNote:"The idea grant is open all year. Other grants open about once a year."},
+ "us-wa-step":{status:"Rolling",deadlineNote:"Open now. The program year ends Sep 29, 2027."},
+ "in-elevate":{status:"Open",deadline:"2027-01-04T11:30:00.000Z",deadlineNote:"The ELEVATE Unnati call closes Jan 4, 2027 at 5 pm India time.",
+  prerequisites:["Founders from a Scheduled Caste or Scheduled Tribe who own at least 55%"]},
+ // Rounds open on the 2nd Wednesday of April and October and close the next Tuesday.
+ "us-ny-img":{status:"Open",opensAt:"2027-04-14",deadline:"2027-04-20T21:00:00.000Z",deadlineNote:"Opens for one week each April and October.",
+  prerequisites:["A federal small business research award"]},
+ // Calls open on January 1 and July 1. The page doesn't give an exact closing date.
+ "in-birac":{opensAt:"2027-01-01",deadlineNote:"Calls open Jan 1 and Jul 1, for about 45 days."},
+ "in-seed-fund":{status:"Closed",deadline:"2026-05-31",deadlineNote:"Applications closed May 31, 2026."},
+ "es-neotec":{status:"Closed",deadline:"2026-05-14",deadlineNote:"The 2026 call closed May 14, 2026."},
+ "au-igp":{status:"Closed",deadline:"2026-12-11",deadlineNote:"The program closed Dec 11, 2026."},
+ "us-ma-start":{status:"Closed",deadline:"2026-02-23",deadlineNote:"The last round closed Feb 23, 2026.",
+  prerequisites:["A second-phase federal small business research award from the last 5 years"]},
+ // These pages don't say if applications are open.
+ "fr-french-tech":{deadlineNote:"No dates given. Ask Bpifrance."},
+ "in-nidhi":{deadlineNote:"Each centre sets its own dates."},
+ "gb-scot-scale":{deadlineNote:"No dates given. Send an enquiry first.",prerequisites:["Support from an adviser at Scottish Enterprise"]},
+ "gb-ni-innovation":{deadlineNote:"The Business Innovation Grant is closed. Check the other grants."},
+ "sg-founder":{deadlineNote:"No dates given.",prerequisites:["A letter of recommendation from an accredited mentor partner"]},
+};
+
 export function governmentProgramRows(fetchedAt:string):Opportunity[] {
  return programs.map(([id,title,location,currency,url,description,eligibility,generic])=>{
-  const [targetStages,focusTopics,amount]=focus[id];
-  return {
+  const [targetStages,focusTopics]=focus[id];
+  return withOffers(recentlyChecked({
   id,title,kind:"Grant",region:"Global",countries:[location.slice(0,2)],
   ...(location.includes("-")?{subdivisions:[location]}:{}),currency,url,description,eligibility,generic,
-  programme:location,source:"Government program links",status:"Program link",targetStages,focusTopics,amount:amount??null,deadline:null,fetchedAt,
-  };
+  programme:location,source:"Government program links",status:"Program link",targetStages,focusTopics,amount:null,deadline:null,fetchedAt,
+  ...(intake[id]?{verifiedAt,...intake[id]}:{}),
+  }));
  });
 }
