@@ -16,7 +16,7 @@ function fakeDeps(calls:Call[],overrides:Partial<JobDeps>={}):JobDeps{
   runFundingOutcomes:record("runFundingOutcomes"),
   runFundingDiscovery:record("runFundingDiscovery"),
   runScheduledCrawlers:record("runScheduledCrawlers",{catalog:{},facts:{},sources:{},outcomes:{}}),
-  runFullPipeline:record("runFullPipeline",{crawl:{},funders:{},discovery:{},briefs:{briefed:0}}),
+  runFullPipeline:record("runFullPipeline",{crawl:{},funders:{},discovery:{},briefs:{briefed:0},money:{records:0}}),
   catalog:record("catalog",{totalOpportunities:5,totalFunders:2,warnings:[]}),
  }as unknown as JobDeps;
 }
@@ -62,7 +62,7 @@ test("all runs the whole daily pipeline through runFullPipeline",async t=>{
 test("all exits 1 and names the groups runFullPipeline reports as failed",async t=>{
  const error=t.mock.method(console,"error",()=>{});
  t.mock.method(console,"log",()=>{});
- const deps=fakeDeps([],{runFullPipeline:async()=>({crawl:{},funders:{error:"Error: funders down"},discovery:{},briefs:{error:"Error: briefs down"}})});
+ const deps=fakeDeps([],{runFullPipeline:async()=>({crawl:{},funders:{error:"Error: funders down"},discovery:{},briefs:{error:"Error: briefs down"},money:{}})});
  assert.equal(await main(["--job","all"],deps),1);
  assert.match(String(error.mock.calls[0].arguments[0]),/funders: Error: funders down; briefs: Error: briefs down/);
 });
