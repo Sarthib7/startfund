@@ -4,16 +4,17 @@ import Link from "next/link";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {paidPrices,type PaidPlan,type Plan} from "../../lib/plans";
 import {registerSubscribeTool,webmcpAvailable,type SubscribeState} from "./webmcp";
-import {shouldRetryBillingStatus} from "./billing-refresh";
+import {pickedPlan,shouldRetryBillingStatus} from "./billing-refresh";
 import {PlanCards,type PlanCard} from "./plan-cards";
 
-type BillingStatus={enabled:boolean;signedIn:boolean;plan:Plan;pro:boolean;customer:boolean;premiumEnabled:boolean;legacyRestore:boolean};
+type BillingStatus={enabled:boolean;mode?:"test"|"live";signedIn:boolean;plan:Plan;pro:boolean;customer:boolean;premiumEnabled:boolean;legacyRestore:boolean};
 const statusError="Could not check billing status. Try refreshing this page.";
 
 export function BillingControls({success=false,cards,current}:{success?:boolean;cards?:readonly PlanCard[];current?:Plan}){
  const [status,setStatus]=useState<BillingStatus>();
  const [error,setError]=useState("");
  const [busy,setBusy]=useState(false);
+ const [opening,setOpening]=useState<Plan>();
  const [restore,setRestore]=useState(false);
  const [waiting,setWaiting]=useState(success);
  const [attempt,setAttempt]=useState(0);
@@ -79,6 +80,15 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
  useEffect(()=>{
   statusRef.current=status?{enabled:status.enabled,signedIn:status.signedIn,pro:status.pro,premiumEnabled:status.premiumEnabled,plan:status.plan}:undefined;
  },[status]);
+ // Someone who picked a plan before signing in goes straight on to Stripe, once.
+ useEffect(()=>{
+  const plan=status&&!success&&pickedPlan(window.location.search,status);
+  if(!plan)return;
+  const url=new URL(window.location.href);
+  url.searchParams.delete("plan");
+  window.history.replaceState(null,"",url);
+  void open("checkout",plan);
+ },[status,success]);
  useEffect(()=>{
   if(!webmcpAvailable(document))return;
   const controller=new AbortController();
@@ -123,6 +133,11 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
   }
   finally{setBusy(false);}
  }
+ async function open(action:"checkout"|"portal",plan:Plan){
+  setOpening(plan);
+  await act(action,action==="checkout"?{plan}:{});
+  setOpening(undefined);
+ }
  function restorePro(event:FormEvent<HTMLFormElement>){
   event.preventDefault();
   const input=new FormData(event.currentTarget).get("proKey");
@@ -131,14 +146,18 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
 
  const active=status?.enabled&&status.signedIn?status.plan:current;
  function planAction(plan:Plan){
-  if(plan==="Free"||(active&&active!=="Free")||status?.pro)return null;
+  const button=(action:"checkout"|"portal",label:string)=><button type="button" className={plan==="Pro"?"primary":"secondary"} disabled={busy||!status} onClick={()=>void open(action,plan)}>{opening===plan?"Opening Stripe…":`${label} ↗`}</button>;
+  if(active&&active!=="Free")return plan===active?button("portal","Manage billing"):plan==="Free"||status&&!status.premiumEnabled?null:button("portal",`Switch to ${plan}`);
+  if(plan==="Free")return null;
   if(status&&(!status.enabled||(plan==="Premium"&&!status.premiumEnabled)))return <p>Not available yet</p>;
-  return <button type="button" className={plan==="Pro"?"primary":"secondary"} disabled={busy||!status?.signedIn} onClick={()=>void act("checkout",{plan})}>Upgrade to {plan} ↗</button>;
+  if(status&&!status.signedIn)return <Link className={plan==="Pro"?"primary":"secondary"} href={`/login?next=${encodeURIComponent(`/pricing?plan=${plan}`)}`}>Choose {plan}</Link>;
+  return button("checkout",`Upgrade to ${plan}`);
  }
- // Under the cards this panel is only for people who have something to manage.
- const manages=!cards||Boolean(status?.enabled&&(!status.signedIn||status.pro||status.customer||status.legacyRestore));
+ // The cards carry the main actions. This panel is for people with old invoices or an old test subscription.
+ const manages=!cards||Boolean(status?.enabled&&status.signedIn&&!status.pro&&(status.customer||status.legacyRestore));
 
  return <>
+  {status?.mode==="test"&&<p className="ws-test" role="note"><strong>Payments are in test mode.</strong> No money moves. Pay with card 4242 4242 4242 4242, any future date and any CVC.</p>}
   {cards&&<PlanCards cards={cards} current={active} action={planAction}/>}
   {!cards&&!status&&!error&&<p className="muted" role="status">Checking billing status…</p>}
   {!cards&&status&&!status.enabled&&<p className="badge">Coming soon</p>}

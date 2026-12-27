@@ -57,7 +57,7 @@ Don't put sandbox keys on the production site. Anyone could then get a paid plan
 
 ## How it works
 
-1. The user picks a plan on [the pricing page](<app/(workspace)/pricing/page.tsx>).
+1. The user picks a plan on [the pricing page](<app/(workspace)/pricing/page.tsx>) or the landing page. Signed-out visitors sign in first and then go straight to Stripe with the plan they picked.
 2. `POST /api/billing/checkout` checks the account and the price, then creates the Checkout Session.
 3. The user pays on Stripe's page and returns to `/pricing/success`.
 4. Stripe calls `/api/billing/webhook`. The signed event, not the return page, turns the plan on.
@@ -77,7 +77,7 @@ This change added no new code files.
 ## Next steps
 
 - Finish Stripe's business verification. Live Checkout stays blocked until then.
-- Switch on the customer portal in the sandbox and in the live account.
+- Switch on the customer portal in the sandbox and in the live account. Allow customers to switch plans there and add both prices, because "Switch to Premium" opens the portal.
 - Decide on tax before the first live sale. Automatic tax is off.
 - Pay once with a real card after verification, check that the plan turns on, then cancel and refund it.
 

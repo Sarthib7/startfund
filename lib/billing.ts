@@ -86,7 +86,7 @@ export function billingHandlers(config:Config|null=billingConfig(),stripe=config
    const user=await readAccount(request.headers);
    const account=user?await billingAccount(config.mode,user.id):null;
    const plan=account?.plan??"Free";
-   return json({enabled:true,signedIn:Boolean(user),plan,pro:plan!=="Free",issued:account?.issued??false,
+   return json({enabled:true,mode:config.mode,signedIn:Boolean(user),plan,pro:plan!=="Free",issued:account?.issued??false,
     customer:Boolean(account),premiumEnabled:Boolean(config.prices.Premium),
     legacyRestore:config.mode==="test"&&(!account||!await hasBillingSubscription("test",account.customer))});
   },

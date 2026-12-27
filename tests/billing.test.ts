@@ -275,6 +275,7 @@ test("legacy visitor data migrates as test-only and a legacy key can attach it o
  assert.equal((await liveHandlers.browser(request("restore",first.cookie,{key}),"restore")).status,401);
  await rememberBillingCustomer("test",first.id,"cus_abandoned");
  assert.equal((await (await handlers.status(browser(first.cookie))).json()).legacyRestore,true);
+ assert.equal((await (await handlers.status(browser(first.cookie))).json()).mode,"test");
  assert.equal((await restore(first.cookie,{key})).status,401);
  assert.deepEqual(expired,[]);
  assert.equal((await billingAccount("test",first.id))?.customer,"cus_abandoned");
