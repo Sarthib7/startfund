@@ -167,13 +167,19 @@ export async function runDiscoveryScan(){
 // The money rebuild follows them, so it sees what this run stored; its failure is captured the same way.
 // Every run is journalled to pipeline_runs (best-effort: recordRun swallows its own
 // failures and the call is guarded, so journaling can never break the pipeline).
-export type PipelineDeps={crawl?:()=>Promise<unknown>;funderScan?:()=>Promise<unknown>;discoveryScan?:()=>Promise<unknown>;briefs?:()=>Promise<unknown>;awards?:()=>Promise<unknown>;money?:()=>Promise<unknown>;record?:typeof recordRun;now?:()=>number};
+export type PipelineDeps={crawl?:()=>Promise<unknown>;funderScan?:()=>Promise<unknown>;discoveryScan?:()=>Promise<unknown>;briefs?:()=>Promise<unknown>;awards?:()=>Promise<unknown>;money?:()=>Promise<unknown>;record?:typeof recordRun;now?:()=>number;groupLimitMs?:number};
 const groupNames=["crawl","funders","discovery","briefs","awards","money"] as const;
 type TimedGroup={name:string;ms:number;entries:ReturnType<typeof sourceEntries>}&({ok:true;value:unknown}|{ok:false;error:string});
-async function timedGroup(name:string,work:()=>Promise<unknown>,now:()=>number):Promise<TimedGroup>{
+// The function is stopped after 300 s, and a stopped run would leave no journal row. So a group that isn't back by then is
+// given up on: it is journalled as failed with the sources it was still waiting for, and money and the journal get their turn.
+const groupLimitMs=240_000;
+async function timedGroup(name:string,work:()=>Promise<unknown>,now:()=>number,limitMs:number):Promise<TimedGroup>{
  const started=now(),entries=sourceEntries();
- try{const value=await collectSources(entries,work);return {name,entries,ok:true,ms:now()-started,value};}
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ try{const value=await Promise.race([collectSources(entries,work),
+   new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error(`Not finished after ${Math.round(limitMs/1000)} s`)),limitMs);})]);return {name,entries,ok:true,ms:now()-started,value};}
  catch(reason){return {name,entries,ok:false,ms:now()-started,error:String(reason).slice(0,500)};}
+ finally{clearTimeout(timer);}
 }
 // Groups catch their sources' failures and return {section:{source:status}}, so a group that
 // did not throw can still hold failed sources. "warning" counts as an issue: it is how the
@@ -201,10 +207,10 @@ async function storedChanges(groups:PromiseSettledResult<TimedGroup>[]){
 }
 export async function runFullPipeline(deps:PipelineDeps={}){
  const groups=[deps.crawl??runScheduledCrawlers,deps.funderScan??runFunderScan,deps.discoveryScan??runDiscoveryScan,deps.briefs??(()=>trackSource("Summaries",()=>runFundingBriefs(),result=>result.skipped?"skipped":"ok")),deps.awards??(()=>trackSource("USAspending",()=>importAwardBatch()))];
- const now=deps.now??Date.now,record=deps.record??recordRun;
+ const now=deps.now??Date.now,limitMs=deps.groupLimitMs??groupLimitMs,record=deps.record??recordRun;
  const startedAt=now();
- const settled=await Promise.allSettled(groups.map((work,index)=>timedGroup(groupNames[index],work,now)));
- settled.push(...await Promise.allSettled([timedGroup("money",deps.money??(()=>trackSource("Funder money",()=>rebuildFunderMoney())),now)]));
+ const settled=await Promise.allSettled(groups.map((work,index)=>timedGroup(groupNames[index],work,now,limitMs)));
+ settled.push(...await Promise.allSettled([timedGroup("money",deps.money??(()=>trackSource("Funder money",()=>rebuildFunderMoney())),now,Math.min(limitMs,40_000))]));
  const unwrap=(r:PromiseSettledResult<TimedGroup>)=>r.status==="fulfilled"
   ?(r.value.ok?r.value.value:{error:r.value.error})
   :{error:String(r.reason).slice(0,500)};
