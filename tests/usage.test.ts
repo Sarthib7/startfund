@@ -114,26 +114,33 @@ test("catalog API and MCP share a burst limit, aggregate counts, and prune old u
  const date=start+4*dayMs;
  let now=date;
  t.mock.method(Date,"now",()=>now);
+ const oldVercel=process.env.VERCEL;
+ process.env.VERCEL="1";
  const request=(mcp:boolean)=>new Request("https://example.com/api/catalog",{
-  headers:mcp?{"x-startfund-client":"mcp"}:{},
+  headers:{...(mcp?{"x-startfund-client":"mcp"}:{}),"x-vercel-forwarded-for":"192.0.2.44"},
  });
- const search=()=>Promise.resolve(Response.json({ok:true}));
- for(let i=0;i<30;i++)
-  assert.equal((await withUsage(request(i%2===0),"catalog","catalog",search)).status,200);
- const blocked=await withUsage(request(true),"catalog","catalog",async()=>assert.fail("blocked work ran"));
- assert.equal(blocked.status,429);
- assert.equal(blocked.headers.get("Retry-After"),"60");
- now+=60_000;
- assert.equal((await withUsage(request(true),"catalog","catalog",search)).status,200);
- const store=await db();
- const day=date-date%dayMs;
- assert.deepEqual((await store.all("SELECT endpoint,runs FROM usage_daily WHERE day=? ORDER BY endpoint",day)).map(r=>[r.endpoint,Number(r.runs)]),
-  [["catalog",15],["mcp:catalog",16]]);
- now+=36*dayMs;
- assert.equal((await withUsage(request(true),"catalog","catalog",search)).status,200);
- for(const table of ["usage_daily","usage_network","usage_bursts","usage_totals","usage_limit_hits"]){
-  const [old]=await store.all(`SELECT count(*) AS n FROM ${table} WHERE ${table==="usage_bursts"?"minute":"day"}<=?`,date);
-  assert.equal(Number(old.n),0,table);
+ try{
+  const search=()=>Promise.resolve(Response.json({ok:true}));
+  for(let i=0;i<30;i++)
+   assert.equal((await withUsage(request(i%2===0),"catalog","catalog",search)).status,200);
+  const blocked=await withUsage(request(true),"catalog","catalog",async()=>assert.fail("blocked work ran"));
+  assert.equal(blocked.status,429);
+  assert.equal(blocked.headers.get("Retry-After"),"60");
+  now+=60_000;
+  assert.equal((await withUsage(request(true),"catalog","catalog",search)).status,200);
+  const store=await db();
+  const day=date-date%dayMs;
+  assert.deepEqual((await store.all("SELECT endpoint,runs FROM usage_daily WHERE day=? ORDER BY endpoint",day)).map(r=>[r.endpoint,Number(r.runs)]),
+   [["catalog",15],["mcp:catalog",16]]);
+  now+=36*dayMs;
+  assert.equal((await withUsage(request(true),"catalog","catalog",search)).status,200);
+  for(const table of ["usage_daily","usage_network","usage_bursts","usage_totals","usage_limit_hits"]){
+   const [old]=await store.all(`SELECT count(*) AS n FROM ${table} WHERE ${table==="usage_bursts"?"minute":"day"}<=?`,date);
+   assert.equal(Number(old.n),0,table);
+  }
+ }finally{
+  if(oldVercel===undefined)delete process.env.VERCEL;
+  else process.env.VERCEL=oldVercel;
  }
 });
 
@@ -226,5 +233,99 @@ test("clearing the visitor cookie cannot exceed the anonymous network scan budge
  }finally{
   if(oldVercel===undefined)delete process.env.VERCEL;
   else process.env.VERCEL=oldVercel;
+ }
+});
+
+test("an Authorization header without a valid credential fails closed instead of using a visitor identity",async()=>{
+ const oldVercel=process.env.VERCEL;
+ delete process.env.VERCEL;
+ try{
+  const request=(headers?:HeadersInit)=>new Request("https://example.com/api/catalog",{headers});
+  for(const authorization of ["Basic x","Bearer","Token abc"])
+   assert.equal(await usageIdentity(request({authorization})),null,`${authorization} must fail closed`);
+  const blocked=await withUsage(request({authorization:"Basic x"}),"catalog","catalog",async()=>{
+   throw new Error("unauthorized work must not run");
+  });
+  assert.equal(blocked.status,401);
+  const visitor=await usageIdentity(request());
+  assert.ok(visitor?.actor.startsWith("visitor:"));
+  const allowed=await withUsage(request(),"catalog","catalog",async()=>Response.json({ok:true}));
+  assert.equal(allowed.status,200);
+ }finally{
+  if(oldVercel===undefined)delete process.env.VERCEL;
+  else process.env.VERCEL=oldVercel;
+ }
+});
+
+test("network buckets fall back to a stable per-identity key off Vercel",async t=>{
+ t.mock.method(Date,"now",()=>start+60*dayMs);
+ const oldVercel=process.env.VERCEL,oldHeader=process.env.RADAR_TRUSTED_IP_HEADER,oldKeys=process.env.RADAR_API_KEYS;
+ delete process.env.VERCEL;
+ delete process.env.RADAR_TRUSTED_IP_HEADER;
+ const keyA="test-key-a-longer-than-24-characters",keyB="test-key-b-longer-than-24-characters";
+ process.env.RADAR_API_KEYS=[keyA,keyB].join(",");
+ try{
+  const request=(headers?:HeadersInit)=>new Request("https://example.com/api/radar",{headers});
+  const visitor=await usageIdentity(request());
+  assert.ok(visitor?.cookie);
+  const cookie=visitor.cookie.split(";")[0];
+  const same=await usageIdentity(request({cookie}));
+  assert.equal(same?.actor,visitor.actor);
+  const other=await usageIdentity(request());
+  assert.equal(other?.ip,visitor.ip,"two cookie-less requests share the same anonymous network bucket");
+  assert.ok(other?.cookie);
+  const otherCookie=other.cookie.split(";")[0];
+  const otherVisitor=await usageIdentity(request({cookie:otherCookie}));
+  assert.notEqual(otherVisitor?.ip,same?.ip,"a cookie-bearing other visitor must not share a network bucket");
+  const keyAOne=await usageIdentity(request({authorization:"Bearer "+keyA}));
+  const keyATwo=await usageIdentity(request({authorization:"Bearer "+keyA}));
+  const keyBOne=await usageIdentity(request({authorization:"Bearer "+keyB}));
+  assert.equal(keyAOne?.ip,keyATwo?.ip,"the same key keeps the same network bucket");
+  assert.notEqual(keyAOne?.ip,keyBOne?.ip,"different keys must not share a network bucket");
+  assert.notEqual(keyAOne?.ip,visitor.ip);
+ }finally{
+  if(oldVercel===undefined)delete process.env.VERCEL;
+  else process.env.VERCEL=oldVercel;
+  if(oldHeader===undefined)delete process.env.RADAR_TRUSTED_IP_HEADER;
+  else process.env.RADAR_TRUSTED_IP_HEADER=oldHeader;
+  if(oldKeys===undefined)delete process.env.RADAR_API_KEYS;
+  else process.env.RADAR_API_KEYS=oldKeys;
+ }
+});
+
+test("RADAR_TRUSTED_IP_HEADER trusts only allowlisted proxy headers and falls back otherwise",async t=>{
+ t.mock.method(Date,"now",()=>start+61*dayMs);
+ const oldVercel=process.env.VERCEL,oldHeader=process.env.RADAR_TRUSTED_IP_HEADER,oldKeys=process.env.RADAR_API_KEYS;
+ delete process.env.VERCEL;
+ const key="test-key-longer-than-24-characters";
+ process.env.RADAR_API_KEYS=key;
+ const request=(headers?:HeadersInit)=>new Request("https://example.com/api/radar",{headers});
+ const bearer={authorization:"Bearer "+key};
+ try{
+  process.env.RADAR_TRUSTED_IP_HEADER="x-forwarded-for";
+  const first=await usageIdentity(request({...bearer,"x-forwarded-for":"198.51.100.10"}));
+  const firstAgain=await usageIdentity(request({...bearer,"x-forwarded-for":"198.51.100.10"}));
+  const second=await usageIdentity(request({...bearer,"x-forwarded-for":"198.51.100.11"}));
+  assert.equal(first?.ip,firstAgain?.ip);
+  assert.notEqual(first?.ip,second?.ip);
+  process.env.RADAR_TRUSTED_IP_HEADER="cf-connecting-ip";
+  const cf=await usageIdentity(request({...bearer,"cf-connecting-ip":"198.51.100.12"}));
+  const cfAgain=await usageIdentity(request({...bearer,"cf-connecting-ip":"198.51.100.12"}));
+  assert.equal(cf?.ip,cfAgain?.ip);
+  assert.notEqual(cf?.ip,first?.ip);
+  process.env.RADAR_TRUSTED_IP_HEADER="x-arbitrary-header";
+  const untrusted=await usageIdentity(request({...bearer,"x-arbitrary-header":"198.51.100.13","x-forwarded-for":"198.51.100.14"}));
+  const untrustedAgain=await usageIdentity(request({...bearer,"x-arbitrary-header":"198.51.100.15","x-forwarded-for":"198.51.100.16"}));
+  assert.equal(untrusted?.ip,untrustedAgain?.ip,"an unlisted proxy header must not be trusted");
+  process.env.RADAR_TRUSTED_IP_HEADER="x-forwarded-for";
+  const invalid=await usageIdentity(request({...bearer,"x-forwarded-for":"not-an-ip"}));
+  assert.equal(invalid?.ip,untrusted?.ip,"an invalid trusted header must use the identity fallback");
+ }finally{
+  if(oldVercel===undefined)delete process.env.VERCEL;
+  else process.env.VERCEL=oldVercel;
+  if(oldHeader===undefined)delete process.env.RADAR_TRUSTED_IP_HEADER;
+  else process.env.RADAR_TRUSTED_IP_HEADER=oldHeader;
+  if(oldKeys===undefined)delete process.env.RADAR_API_KEYS;
+  else process.env.RADAR_API_KEYS=oldKeys;
  }
 });

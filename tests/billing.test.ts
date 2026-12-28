@@ -9,6 +9,7 @@ import {handleAnalysis} from "../lib/analysis";
 import {analysisBalance,reserveAnalysis} from "../lib/analysis-allowance";
 import {createBetaInvite} from "../lib/beta-auth";
 import {billingHandlers} from "../lib/billing";
+import {plans} from "../lib/plans";
 import {BillingSetupError,billingTrouble,billingTroubleReply} from "../lib/billing-errors";
 import {resetPaymentsReadyCache} from "../lib/billing-readiness";
 import {billingSchema} from "../lib/billing-schema";
@@ -597,6 +598,36 @@ test("rapid restore attempts share the checkout burst and return 429",async t=>{
  assert.match((await blocked.json()).error,/Too many requests at once/);
  now+=60_000;
  assert.equal((await call()).status,401);
+});
+
+test("repeated billing confirmations and other billing actions are metered before Stripe",async t=>{
+ t.after(configure());
+ t.mock.method(Date,"now",()=>Date.UTC(2034,0,1,12));
+ const account=await session("billing-meter@example.test");
+ await rememberBillingCustomer("test",account.id,"cus_metered");
+ let retrievals=0,portalCalls=0;
+ const completed={id:"cs_test_meter",mode:"subscription",customer:"cus_metered",subscription:"sub_meter",
+  client_reference_id:account.id,livemode:false,status:"complete",payment_status:"paid"};
+ const stripe={
+  checkout:{sessions:{async retrieve(id:string){assert.equal(id,"cs_test_meter");retrievals++;return completed;}}},
+  billingPortal:{sessions:{async create(){portalCalls++;return {url:"https://billing.stripe.test/metered"};}}},
+ } as unknown as Stripe;
+ const handlers=billingHandlers(config,stripe);
+ const confirm=()=>handlers.browser(request("confirm",account.cookie,{sessionId:"cs_test_meter"}),"confirm");
+ const first=await confirm();
+ assert.equal(first.status,200);
+ assert.deepEqual(await first.json(),{ok:true});
+ assert.equal(retrievals,1);
+ for(let i=1;i<plans.Free.billing;i++)assert.equal((await confirm()).status,200);
+ const blocked=await confirm();
+ assert.equal(blocked.status,429);
+ assert.match((await blocked.json()).error,/billing requests/);
+ assert.equal(retrievals,plans.Free.billing,"Stripe is not called beyond the billing limit");
+ const portal=await handlers.browser(request("portal",account.cookie),"portal");
+ assert.equal(portal.status,429,"portal shares the same billing meter");
+ const claim=await handlers.browser(request("claim",account.cookie),"claim");
+ assert.equal(claim.status,429,"claim shares the same billing meter");
+ assert.equal(portalCalls,0,"no Stripe portal session is created past the limit");
 });
 
 test("Checkout's idempotency key varies with the plan after a failed first attempt, and repeats for an identical retry",async t=>{

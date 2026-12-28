@@ -9,7 +9,7 @@ import {plans} from "./plans";
 
 export const dayMs=86_400_000;
 const burstMs=60_000;
-const burst={scan:3,draft:5,lookup:4,assistant:8,agent:8,agent_updates:8,catalog:30,share:3,submission:2,feedback:3,checkout:3,auth:3} as const;
+const burst={scan:3,draft:5,lookup:4,assistant:8,agent:8,agent_updates:8,catalog:30,share:3,submission:2,feedback:3,checkout:3,auth:3,billing:30} as const;
 const visitorCookie="startfund-visitor";
 type Action=keyof typeof burst;
 type Identity={actor:string;ip:string;plan:keyof typeof plans;cookie?:string;accountId?:string;
@@ -49,20 +49,31 @@ function readVisitor(request:Request,secret:string){
  const id=randomUUID();
  return {id,cookie:signedVisitorCookie(request,`${id}.${ownerSignature(secret,id)}`)};
 }
-function networkIdentity(request:Request,secret:string){
- const forwarded=process.env.VERCEL==="1"?request.headers.get("x-vercel-forwarded-for")?.split(",")[0].trim():undefined;
- return mac(secret,"ip:"+(forwarded&&isIP(forwarded)?forwarded:"unavailable"));
+const trustedProxyHeaders=new Set(["x-forwarded-for","x-vercel-forwarded-for","cf-connecting-ip"]);
+function trustedClientIp(request:Request){
+ const configured=process.env.RADAR_TRUSTED_IP_HEADER?.trim().toLowerCase();
+ const header=process.env.VERCEL==="1"?"x-vercel-forwarded-for":configured&&trustedProxyHeaders.has(configured)?configured:undefined;
+ const forwarded=header?request.headers.get(header)?.split(",")[0].trim():undefined;
+ return forwarded&&isIP(forwarded)?forwarded:undefined;
+}
+function networkIdentity(request:Request,secret:string,identity:string){
+ const forwarded=trustedClientIp(request);
+ return mac(secret,"ip:"+(forwarded??"identity:"+identity));
 }
 // Hosted MCP calls all arrive from the MCP container's address, so a verified
 // account token gets its own burst and network bucket instead of sharing one.
 const accountNetwork=(secret:string,id:string)=>mac(secret,"account:"+id);
 export async function usageIdentity(request:Request,serviceKey?:string,options:{bearerOnly?:boolean;acceptAgency?:boolean}={}):Promise<Identity|null>{
+ const authorization=request.headers.get("authorization");
  const supplied=bearer(request);
+ // An Authorization header that is not a valid Bearer token fails closed.
+ if(authorization!==null&&!supplied)return null;
  if(options.bearerOnly&&!supplied)return null;
  const billing=billingConfig();
  if(supplied&&isAgencyKey(supplied)){
   const agency=options.acceptAgency&&!serviceKey&&billing?await agencyKeyIdentity(billing.mode,supplied):null;
-  return agency?{...agency,ip:networkIdentity(request,await usageSecret())}:null;
+  if(!agency)return null;
+  return {...agency,ip:networkIdentity(request,await usageSecret(),agency.actor)};
  }
  const configured=supplied&&process.env.RADAR_API_KEYS?.split(",").map(key=>key.trim()).some(key=>key.length>=24&&sameSecret(key,supplied));
  const paid=supplied&&!configured&&billing?await billingKeyIdentity(billing.mode,supplied):null;
@@ -82,19 +93,24 @@ export async function usageIdentity(request:Request,serviceKey?:string,options:{
   if(options.bearerOnly)return null;
  }
  const secret=await usageSecret();
- const ip=networkIdentity(request,secret);
- if(paid&&!serviceKey)return {...paid,ip};
+ if(paid&&!serviceKey)return {...paid,ip:networkIdentity(request,secret,paid.actor)};
  const key=serviceKey??(jwt?undefined:supplied);
- if(key)return {actor:"key:"+mac(secret,"key:"+key),ip,plan:"Pro"};
+ if(key){
+  const actor="key:"+mac(secret,"key:"+key);
+  return {actor,ip:networkIdentity(request,secret,actor),plan:"Pro"};
+ }
  const hasAccountCookie=request.headers.get("cookie")?.includes("startfund-account.");
  const account=hasAccountCookie?await (await import("./accounts")).readAccount(request.headers):null;
  if(account){
   const effective=billing&&await billingConfigFor(billing,account.id);
   const plan=effective?(await billingAccount(effective.mode,account.id))?.plan??"Free":"Free";
-  return {actor:"account:"+account.id,accountId:account.id,ip,plan};
+  const actor="account:"+account.id;
+  return {actor,accountId:account.id,ip:networkIdentity(request,secret,actor),plan};
  }
+ const hadVisitor=Boolean(ownerVisitorId(request,secret));
  const {id,cookie}=readVisitor(request,secret);
- return {actor:"visitor:"+id,ip,plan:"Free",...(cookie?{cookie}:{})};
+ const actor="visitor:"+id;
+ return {actor,ip:networkIdentity(request,secret,hadVisitor?"visitor:"+id:"anonymous"),plan:"Free",...(cookie?{cookie}:{})};
 }
 
 function globalCap(){
@@ -102,7 +118,7 @@ function globalCap(){
  return Number.isSafeInteger(n)&&n>0?n:1000;
 }
 const firstOfDay=(now:number)=>Math.floor(now/dayMs)*dayMs;
-const actionNames={scan:"scans",draft:"drafts",lookup:"company lookups",assistant:"assistant requests",agent:"agent requests",agent_updates:"agent update requests",catalog:"catalog requests",share:"share links",submission:"submissions",feedback:"feedback reports",checkout:"checkout attempts",auth:"login attempts"};
+const actionNames={scan:"scans",draft:"drafts",lookup:"company lookups",assistant:"assistant requests",agent:"agent requests",agent_updates:"agent update requests",catalog:"catalog requests",share:"share links",submission:"submissions",feedback:"feedback reports",checkout:"checkout attempts",auth:"login attempts",billing:"billing requests"};
 const globalRuns=`coalesce((SELECT runs FROM usage_totals WHERE day=?),0)
  - (SELECT coalesce(sum(runs),0) FROM usage_network WHERE day=? AND action='auth')`;
 const recipientRuns="(SELECT coalesce(sum(runs),0) FROM usage_daily WHERE day=? AND actor>=? AND actor<? AND action='auth')";
@@ -241,11 +257,31 @@ export async function withUsage(request:Request,action:Action|"deferred-draft",e
 
 export async function withAccountLinkUsage(request:Request,email:string,handler:()=>Promise<Response>){
  const secret=await usageSecret();
- const ip=networkIdentity(request,secret);
  const recipient="email-network:"+mac(secret,"email:"+email.toLowerCase());
+ const ip=networkIdentity(request,secret,recipient);
  const identity:Identity={actor:recipient+"."+ip,ip,plan:"Free"};
  const decision=await meterUsage(identity,"auth","auth:link",Date.now(),recipient);
  return decision.allowed?handler():usageError("auth",identity.plan,decision);
+}
+
+const magicLinkVerifyBurst=10;
+export async function withMagicLinkVerifyLimit(request:Request,handler:()=>Promise<Response>){
+ if(!trustedClientIp(request))return handler();
+ const store=await db();
+ const now=Date.now(),day=firstOfDay(now),minute=Math.floor(now/burstMs)*burstMs;
+ const ip=networkIdentity(request,await usageSecret(),"");
+ await pruneUsage(day,store);
+ const [entry]=await store.all(`INSERT INTO usage_bursts (minute,ip,action,runs) VALUES (?,?,?,1)
+ ON CONFLICT(minute,ip,action) DO UPDATE SET runs=usage_bursts.runs+1
+ WHERE usage_bursts.runs<?
+ RETURNING runs`,minute,ip,"magic_link_verify",magicLinkVerifyBurst);
+ if(entry)return handler();
+ await store.run(`INSERT INTO usage_limit_hits VALUES (?,?,1)
+ ON CONFLICT(day,endpoint) DO UPDATE SET hits=hits+1`,day,"auth:magic-link");
+ const retryAfter=Math.max(1,Math.ceil((minute+burstMs-now)/1000));
+ return Response.json({error:`Too many sign-in link attempts — try again in ${retryAfter} s.`},{
+  status:429,headers:{"Retry-After":String(retryAfter),"Cache-Control":"no-store"},
+ });
 }
 
 export async function usageReport(now=Date.now()){
