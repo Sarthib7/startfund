@@ -85,7 +85,7 @@ function jsonLdBlocks(html:string):string[]{
  const blocks:string[]=[];
  const pattern=/<script\b[^>]*\btype\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script\s*>/gi;
  for(const match of html.matchAll(pattern)){
-  blocks.push(match[1].replace(/^\s*<!--/,"").replace(/-->\s*$/,"").replace(/^\s*<!\[CDATA\[/,"").replace(/\]\]>\s*$/,""));
+  blocks.push(match[1].replace(/^\s*<!--/,"").replace(/--!?>\s*$/,"").replace(/^\s*<!\[CDATA\[/,"").replace(/\]\]>\s*$/,""));
   if(blocks.length>=maxBlocks)break;
  }
  return blocks;

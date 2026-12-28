@@ -6,8 +6,9 @@
 // as the digest and alert listings.
 export const escapeHtml=(value:string)=>value.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]??c));
 const esc=escapeHtml;
-const stripTags=(html:string)=>html.replace(/<[^>]*>/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">")
- .replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/[ \t]+/g," ").replace(/\n\s*\n+/g,"\n\n").trim();
+const stripTags=(html:string)=>html.replace(/<[^>]*>/g," ")
+ .replace(/&(amp|lt|gt|quot|#39);/g,(_,name:string)=>({amp:"&",lt:"<",gt:">",quot:'"',"#39":"'"}[name]??`&${name};`))
+ .replace(/[ \t]+/g," ").replace(/\n\s*\n+/g,"\n\n").trim();
 
 // Only https links, except on localhost where there is no certificate to have.
 function safeUrl(url:string){
