@@ -2,7 +2,7 @@
 
 New subscriptions go through Stripe's hosted Checkout. Plan changes, cards, invoices and cancelling go through Stripe's customer portal.
 
-**Not tested against Stripe yet.** Types and unit tests pass, but the unit tests use a stand-in for Stripe. The first real test needs a sandbox (steps 1 to 6 below).
+**Tested against Stripe only in part.** The sandbox is configured and the status check against Stripe has been verified. Types and unit tests pass. A full checkout in the sandbox has not been run yet (steps 1 to 6 below).
 
 ## Values to Replace
 
@@ -52,7 +52,7 @@ If Stripe refuses the change, for example because switching isn't allowed in the
 | Invoices | Shown |
 | Payment method | Can be changed |
 
-The script has not been run against any Stripe account with this addition yet.
+The script has been run against the Startfund sandbox.
 
 ## Payments not on yet
 
@@ -108,7 +108,7 @@ Test cards, with any future date and any CVC:
 | `4000 0025 0000 3155` | Asks for authentication |
 | `4000 0000 0000 9995` | Declined, insufficient funds |
 
-Don't put sandbox keys on the production site. Anyone could then get a paid plan with a test card.
+Don't put sandbox keys in the live `STRIPE_*` variables. Developer mode uses separate `STRIPE_TEST_*` variables and only activates for verified accounts listed in `BILLING_TEST_EMAILS`.
 
 ## How it works
 
@@ -131,8 +131,10 @@ The MCP tool `create_checkout` uses the same call.
 
 ## Next steps
 
+- Sandbox setup is done: both products and prices, the webhook and the portal setup exist in the Startfund sandbox.
+- Run a full checkout in the sandbox: pick a plan, pay with `4242 4242 4242 4242`, check that the webhook turns the plan on, then switch plan and cancel.
+- Set up the customer portal in the live account. Run the setup script and set `STRIPE_PORTAL_CONFIGURATION_ID`, or allow switching between both prices in the Dashboard's portal settings. Until then "Switch to Premium" can't open the change directly.
 - Finish Stripe's business verification. Live Checkout stays blocked until then.
-- Set up the customer portal in the sandbox and in the live account. Run the setup script and set `STRIPE_PORTAL_CONFIGURATION_ID`, or allow switching between both prices in the Dashboard's portal settings. Until then "Switch to Premium" can't open the change directly.
 - Confirm that an upgrade should be charged right away (`always_invoice`).
 - Decide on tax before the first live sale. Automatic tax is off.
 - Pay once with a real card after verification, check that the plan turns on, then cancel and refund it.
