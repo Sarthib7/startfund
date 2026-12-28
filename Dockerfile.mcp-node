@@ -1,10 +1,9 @@
 # startfund MCP Node gateway (mcp-server/). Long-running Streamable-HTTP server.
 # Railway builds this via the mcp service's dockerfilePath.
-FROM node:24-slim
+FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 WORKDIR /app
 ENV NODE_ENV=production
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
-COPY . .
+COPY --chown=node:node mcp-server/server.mjs mcp-server/auth.mjs mcp-server/mcp-protocol.mjs ./mcp-server/
+USER node
 EXPOSE 8080
 CMD ["node", "mcp-server/server.mjs"]
