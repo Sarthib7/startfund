@@ -175,6 +175,7 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
   </>}</div>}
   {confirm&&<div className="panel" role="dialog" aria-label="Confirm subscription" style={{maxWidth:"34rem",margin:"1.5rem auto",textAlign:"center"}}>
    <p>Subscribe to {confirm.plan} for ${paidPrices[confirm.plan]} per month? Payment happens on Stripe’s hosted checkout page.</p>
+   <p className="ws-billing-consent">Subscriptions renew monthly until canceled. By subscribing, you agree to the <Link href="/terms">Terms of Service</Link> and <Link href="/refund-policy">Refund Policy</Link>.</p>
    <div className="action-strip">
     <button className="primary" onClick={()=>{confirm.resolve(true);confirmRef.current=null;setConfirm(null);}}>Confirm {confirm.plan}</button>
     <button className="secondary" onClick={()=>{confirm.resolve(false);confirmRef.current=null;setConfirm(null);}}>Cancel</button>

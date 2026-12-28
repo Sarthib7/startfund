@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { BrandMark } from "../brand-mark";
 import { ThemeToggle } from "../theme";
+import { LegalLinks } from "../legal-links";
 import { ProfileLink, WorkspaceNav } from "../workspace-nav";
 import { productLimitMessage,productLimits } from "../../lib/plans";
 import { productSummary } from "../../lib/products";
@@ -23,6 +24,6 @@ export default async function WorkspaceLayout({children}:{children:ReactNode}){
     <ThemeToggle/>
    </div>
   </aside>
-  <main className="ws-main" id="content" tabIndex={-1}>{children}</main>
+  <main className="ws-main" id="content" tabIndex={-1}>{children}<footer className="ws-legal-footer"><LegalLinks/></footer></main>
  </div>;
 }

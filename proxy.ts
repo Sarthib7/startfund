@@ -15,8 +15,9 @@ const oauthWellKnown=(path:string)=>path.startsWith("/.well-known/oauth-authoriz
 // /api/x402/report gates on the x402 PAYMENT-SIGNATURE header instead of a session: a paying agent sends no Authorization header and no beta cookie, so the exact path is allowlisted to keep session auth from shadowing the payment.
 const publicPaths=new Set(["/SKILL.md","/SKILLS.md","/openapi-v1.yaml","/api/x402/report"]);
 // Public HTML pages that must render without a beta session, and still receive
-// a CSP nonce from this proxy.
-const publicPages=new Set(["/login","/admin/sign-in","/admin/access"]);
+// a CSP nonce from this proxy. Includes the legal pages (terms, privacy, and
+// refund policy) so they stay readable to anyone.
+const publicPages=new Set(["/login","/admin/sign-in","/admin/access","/terms","/privacy","/refund-policy"]);
 const nonHtmlPaths=new Set(["/mcp","/mcp/","/agent-markdown","/SKILL.md","/SKILLS.md","/openapi-v1.yaml"]);
 function isHtmlPath(path:string){
  return !apiPath(path)&&!path.startsWith("/.well-known/")&&!nonHtmlPaths.has(path)&&!/^\/s\/[^/]+\/(?:opengraph-image|twitter-image)$/.test(path);

@@ -31,6 +31,7 @@ export default async function Pricing(){
   <div className="ws-head"><div><h1>{current!=="Free"?`You’re on ${current}`:found>free?`See all ${found} of your matches`:"Plans"}</h1>
    <p className="ws-lead">{current!=="Free"?"You can switch or cancel any time on Stripe’s billing page.":found>free?`Your last search found ${found}. The Free plan shows the top ${free}, and a paid plan opens the other ${found-free}.`:"Start free. Upgrade when you want to see every match."}</p></div></div>
   {billingConfig()?<BillingControls cards={cards} current={current}/>:<><PlanCards cards={cards} current={current}/><p className="ws-note">Paid plans aren’t available yet. Everything in Free works today.</p></>}
+  <p className="ws-billing-consent">Paid plans are billed monthly in advance through Stripe and renew monthly until canceled. By subscribing, you agree to our <Link href="/terms">Terms of Service</Link> and <Link href="/refund-policy">Refund Policy</Link>.</p>
   <section className="ws-compare" aria-label="Compare the plans">
    <div className="ws-gains">{(["Pro","Premium"] as const).map(plan=><div key={plan}><h2>{plan==="Pro"?"What Pro gives you":"What Premium adds"}</h2>
     <ul>{benefits[plan].map(({icon,title,text})=><li key={title}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{icons[icon]}</svg>
