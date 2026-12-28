@@ -4,27 +4,28 @@ This replaces the handoff from 27 December. Issue [#220](https://github.com/Sart
 
 ## State
 
-- `main` is `630785c` (`feat(billing): celebrate new subscriptions on success (#307)`), deployed on Vercel at https://startfund.ironvale.llc. Production status is Ready. #305, #306 and #307 are merged; no pull requests are open.
+- `main` is `8b6cae1` (docs in #309), deployed on Vercel at https://startfund.ironvale.llc. Production status is Ready. #305, #306, #307 and #309 are merged; no pull requests are open.
 - CI runs `npm test`, `npx tsc --noEmit` and `npm run build`. Read the latest CI run on `main` instead of quoting a test count here.
 - Live Stripe billing is working. Business verification is complete (#189 closed), and the live account is live mode with `charges_enabled=true` and `payouts_enabled=true`. Live products, prices, webhook and customer portal configuration exist.
 - A real production charge and refund were verified end to end: new account registration and sign-in email, live Pro $9 checkout, receipt email, customer portal, cancellation, $9 refund and refund email; the account returned to Free. Production has `BILLING_TEST_EMAILS` removed, so test mode is off.
 - Legal pages are live at `/terms`, `/privacy` and `/refund-policy`, with footer links and pricing/checkout consent links (#305, header CSS fix in #306). The legal wording still needs counsel review.
 - Cron audit (2026-12-28): the Vercel crawl cron ran at 03:35 UTC (runId 5). EU Funding & Tenders ok (35 found, 2 changed), Techstars cohorts ok (7 found), Techstars newsroom discovery ok (3); all active sources refreshed. Evidence is 2,114 observations (2,004 added, 110 changed).
-- The GitHub Actions `render-sources` workflow has no scheduled run yet. The `data-ingest` secrets are set, and the workflow includes `export-links`, `render-links` and `ingest-links`.
+- The GitHub Actions `render-sources` workflow still has no scheduled run. A manual run [52249994653](https://github.com/Sarthib7/startfund/actions/runs/52249994653) succeeded for all jobs: `export-links` exported 1 target, `render-links` hit a robots.txt refusal, and `ingest-links` checked 0 rows (expected). The `data-ingest` secrets are set, and the workflow includes `export-links`, `render-links` and `ingest-links`.
+- #151 is closed: the feedback team alert email was verified in production.
 - GitHub security settings: private vulnerability reporting, secret scanning with push protection, and CodeQL default setup are on. Validity checks, non-provider patterns, and GitHub Code Quality need an organization-owned repo or paid plan and are not available here. Dependabot alerts are off by choice. CodeQL fixes shipped in #302; community docs shipped in #303. Never put keys or Stripe IDs in this file anyway.
 - CSP uses a per-request nonce, so HTML pages render dynamically.
 
 ## Open issues
 
 - #308: funding briefs are failing because the AI provider credits are exhausted, and the journal misreports the run as healthy. Restore AI provider credits and fix the failure reporting so a failed brief run is not logged as healthy.
-- #151: feedback team ping silently fails in production. Resend has no `POST /emails` for the 23 December feedback ticket. The reports themselves are stored and shown on `/admin`.
+- #238: GitHub Actions `render-sources` schedule still has no scheduled run; a manual run verified all jobs.
 - #189, #214 and #242 are closed.
 
 ## Owner steps, in order
 
-1. **Operator page.** Confirm `ADMIN_EMAILS` (comma-separated) is set in Vercel production; if not, add it and redeploy. Then sign in and open Profile > Operator, or `/admin/access`. Until `ADMIN_EMAILS` is set, the page asks for `RADAR_ADMIN_TOKEN`.
+1. **Operator page.** `ADMIN_EMAILS` (comma-separated) is set in Vercel production for the work email; confirm it is still correct there. Then sign in and open Profile > Operator, or `/admin/access`, to confirm the page loads. Until `ADMIN_EMAILS` is set, the page asks for `RADAR_ADMIN_TOKEN`.
 2. **MCP container.** From the repo root: `railway up --service mcp` if the service is not already current. The service builds `Dockerfile.mcp-node`; Node `mcp-server/` is now the only MCP implementation.
-3. **Stripe.** Live payments are verified and working; no code change is needed. Rotate the sandbox key used during setup and keep `BILLING_TEST_EMAILS` unset in production unless deliberately rehearsing test mode. See [STRIPE_INTEGRATION_TODO.md](STRIPE_INTEGRATION_TODO.md) for the live status and test-mode wiring.
+3. **Stripe.** Live payments are verified and working; no code change is needed. The sandbox key used during setup has been rotated and is expired, and test mode is off. Keep `BILLING_TEST_EMAILS` unset in production unless deliberately rehearsing test mode. See [STRIPE_INTEGRATION_TODO.md](STRIPE_INTEGRATION_TODO.md) for the live status and test-mode wiring.
 4. **Legal review.** Have counsel review the wording on `/terms`, `/privacy` and `/refund-policy`. If legal URLs or paths change, update the customer portal legal URLs too.
 5. **AI provider credits (#308).** Restore AI provider credits and fix brief failure reporting so the journal does not report healthy when briefs fail.
 6. **Optional: x402.** One-off paid reports stay off until a payout address is set. See [docs/x402.md](docs/x402.md).
@@ -66,14 +67,14 @@ Earlier in the redesign: #273 to #292. The 27 December round: #283, #288, #289, 
 ## Not verified yet
 
 - Sign-in link email delivered and was used for the live-flow test account; a separate approval email flow has not been exercised yet.
-- Browser link jobs have real database secrets (#238), but the scheduled `render-sources` workflow has not run yet and no full export/render/ingest cycle has completed. After the first run, check Links on `/admin` and `pipeline_runs`.
-- Feedback alerts by email may still not arrive (#151). The reports themselves are stored and shown on `/admin`.
+- Browser link jobs have real database secrets (#238). A manual `render-sources` run succeeded for all jobs, but the scheduled run has still not fired, so the scheduled trigger is unverified. After the first scheduled run, check Links on `/admin` and `pipeline_runs`.
+- Feedback team alerts by email were verified in production and #151 is closed.
 - Funding briefs are failing until AI provider credits are restored, and the journal currently misreports the failure as healthy (#308).
 
 ## Next work
 
 1. #308: restore AI provider credits and fix brief failure reporting in the journal.
-2. #151: feedback team ping silently fails in production.
+2. #238: verify the scheduled `render-sources` workflow trigger.
 3. #275: remaining open source standards work (linter config and moving internal files); the contributing guide and security policy are done.
 4. #119: Phase B Hermes funding agent.
 5. #120: remaining next-open prediction slice. The freshness helper and admin list shipped in #299.
@@ -88,6 +89,6 @@ Owner decisions: #136 was accepted and closed. #217 and #121 were approved for r
 - Vercel Hobby only keeps runtime logs for a short window (30 minutes), so read a cron run's log right after it fires. Missing logs are not evidence that the job did not run; check `pipeline_runs` instead.
 - Changing an MCP tool means changing `scripts/mcp-protocol.mjs` and its copy in `mcp-server/`. CI fails if they differ.
 - `mcp.startfund.ironvale.llc` is optional. Clients use `https://startfund.ironvale.llc/mcp`.
-- Production is Stripe live mode. Check `stripe whoami` before using the Stripe CLI; do not use `--live` for tests. Rotate the sandbox key used during setup.
+- Production is Stripe live mode. Check `stripe whoami` before using the Stripe CLI; do not use `--live` for tests. The sandbox key used during setup has been rotated and is expired, and test mode is off in production.
 - Test mode is off in production because `BILLING_TEST_EMAILS` is unset. To rehearse in a live deployment, set the `STRIPE_TEST_*` variables and list only the verified test accounts in `BILLING_TEST_EMAILS`; remove `BILLING_TEST_EMAILS` again when finished.
 - The link browser render job refuses to start if `TURSO_DATABASE_URL` or `TURSO_AUTH_TOKEN` is set. Never add database secrets to `render-links`.
