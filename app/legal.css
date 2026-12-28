@@ -55,7 +55,7 @@ body:has(.legal-shell){background:light-dark(#faf9f1,#0e1d19)}
 .legal-subnav .legal-links a[aria-current="page"]{color:var(--accent);text-decoration:underline;text-underline-offset:5px}
 .legal-main{flex:1;width:min(760px,calc(100% - 40px));margin:0 auto;padding:clamp(28px,5vw,48px) 0 56px}
 .legal-main:focus{outline:none}
-.legal-doc-head{padding-bottom:26px;border-bottom:1px solid var(--line)}
+.legal-doc-head{display:block;width:100%;height:auto;padding-bottom:26px;border-bottom:1px solid var(--line)}
 .legal-kicker{font:500 12px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.12em;color:var(--accent)}
 .legal-doc h1{margin:10px 0 12px;font:normal clamp(36px,6vw,54px)/1.06 var(--serif);letter-spacing:-.04em;color:var(--ink);text-wrap:balance}
 .legal-effective{color:var(--muted);font-size:14px}
