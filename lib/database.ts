@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { mkdirSync } from "node:fs";
+import { chmodSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { createClient } from "@libsql/client/web";
 import { accountSchema } from "./account-schema";
@@ -143,13 +143,20 @@ async function open():Promise<Database>{
  }
  const configured=localDatabasePath(process.env.RADAR_DB_PATH);
  const path=configured===":memory:"?configured:resolve(/*turbopackIgnore: true*/ configured||".radar/startfund.sqlite");
- if(path!==":memory:")mkdirSync(dirname(path),{recursive:true});
+ if(path!==":memory:")mkdirSync(dirname(path),{recursive:true,mode:0o700});
+ const secureFiles=()=>{
+  if(path===":memory:")return;
+  for(const file of [path,`${path}-wal`,`${path}-shm`])
+   try{chmodSync(file,0o600);}catch(error){if((error as NodeJS.ErrnoException).code!=="ENOENT")throw error;}
+ };
  const db=new DatabaseSync(path);
+ secureFiles();
  db.function("catalog_match",(q,value)=>Number(catalogMatch(String(q),String(value))));
  db.exec("PRAGMA busy_timeout=4000");
  // SQLite never waits when it switches a file to WAL. Another process using a new file at that moment is fine: the file
  // works in its old mode too, everything below waits its turn, and a later start makes the switch.
  try{db.exec("PRAGMA journal_mode=WAL");}catch(error){if((error as {errcode?:number}).errcode!==5)throw error;}
+ secureFiles();
  db.exec(schema.join(";"));
  const localStore:Database={
   remote:false,
@@ -165,6 +172,7 @@ async function open():Promise<Database>{
   },
  };
  await ensureColumns(localStore);
+ secureFiles();
  return localStore;
 }
 let database:Promise<Database>|undefined;
