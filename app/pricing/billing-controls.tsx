@@ -6,10 +6,21 @@ import {paidPrices,type PaidPlan,type Plan} from "../../lib/plans";
 import {registerSubscribeTool,webmcpAvailable,type SubscribeState} from "./webmcp";
 import {billingFallback,requestBilling} from "./billing-request";
 import {pickedPlan,shouldRetryBillingStatus} from "./billing-refresh";
+import {shouldCelebrate} from "./celebration-logic";
+import {Celebration} from "./celebration";
 import {PlanCards,type PlanCard} from "./plan-cards";
 
 type BillingStatus={enabled:boolean;mode?:"test"|"live";signedIn:boolean;plan:Plan;pro:boolean;customer:boolean;premiumEnabled:boolean;legacyRestore:boolean;paymentsReady?:boolean};
 const statusError="Could not check billing status. Try refreshing this page.";
+const celebratedKey="startfund-celebrated-session";
+function hasCelebratedSession(session:string,known:string|null){
+ if(known===session)return true;
+ try{
+  return sessionStorage.getItem(celebratedKey)===session;
+ }catch{
+  return false;
+ }
+}
 
 export function BillingControls({success=false,cards,current}:{success?:boolean;cards?:readonly PlanCard[];current?:Plan}){
  const [status,setStatus]=useState<BillingStatus>();
@@ -22,6 +33,9 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
  const [confirm,setConfirm]=useState<{plan:PaidPlan;resolve:(ok:boolean)=>void}|null>(null);
  const confirmRef=useRef<{resolve:(ok:boolean)=>void}|null>(null);
  const statusRef=useRef<SubscribeState|undefined>(undefined);
+ const [celebrating,setCelebrating]=useState<PaidPlan|null>(null);
+ const confirmedSession=useRef<string|null>(null);
+ const celebratedSession=useRef<string|null>(null);
 
  useEffect(()=>{
   const controller=new AbortController();
@@ -42,6 +56,7 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
       method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sessionId}),signal:controller.signal,
      });
      if(!confirmation.ok)throw new Error();
+     confirmedSession.current=sessionId;
      url.searchParams.delete("session_id");
      window.history.replaceState(null,"",url);
     }
@@ -51,6 +66,12 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
     if(controller.signal.aborted)return;
     setStatus(current);
     setError(previous=>previous===statusError?"":previous);
+    const session=confirmedSession.current;
+    if(session&&!hasCelebratedSession(session,celebratedSession.current)&&shouldCelebrate({confirmedSession:session,celebratedSession:celebratedSession.current,status:current})){
+     celebratedSession.current=session;
+     try{sessionStorage.setItem(celebratedKey,session);}catch{}
+     setCelebrating(current.plan==="Premium"?"Premium":"Pro");
+    }
     if(shouldRetryBillingStatus(flow,current,++checks))timer=setTimeout(load,2000);
     else setWaiting(false);
    }catch{
@@ -181,6 +202,7 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
     <button className="secondary" onClick={()=>{confirm.resolve(false);confirmRef.current=null;setConfirm(null);}}>Cancel</button>
    </div>
   </div>}
+  {celebrating&&<Celebration plan={celebrating} onClose={()=>setCelebrating(null)}/>}
   {error&&<p className="error" role="alert">{error}</p>}
  </>;
 }
