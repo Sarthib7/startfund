@@ -15,7 +15,6 @@ import { planCards } from "../lib/plan-cards";
 import { LandingShortlist, landingExample } from "./landing-shortlist";
 import { PlanCards } from "./pricing/plan-cards";
 import { LegalLinks } from "./legal-links";
-import "./legal.css";
 
 const preview = {
  title: "Startfund — Give your agent a funding radar.",

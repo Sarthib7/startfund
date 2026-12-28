@@ -9,7 +9,6 @@ import { productSummary } from "../../lib/products";
 import { ProductSwitcher } from "../product-switcher";
 import { currentIdentity,currentProducts,currentUser } from "./identity";
 import "../workspace.css";
-import "../legal.css";
 
 export default async function WorkspaceLayout({children}:{children:ReactNode}){
  const [identity,user,{products,current}]=await Promise.all([currentIdentity(),currentUser(),currentProducts()]);

@@ -7,6 +7,7 @@ import "./landing.css";
 import "./project-check-report.css";
 import "./plans.css";
 import "./track-record.css";
+import "./legal.css";
 
 const geist=Geist({subsets:["latin"],variable:"--font-geist"});
 const jetbrainsMono=JetBrains_Mono({subsets:["latin"],variable:"--font-mono"});

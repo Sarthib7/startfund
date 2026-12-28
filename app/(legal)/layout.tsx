@@ -3,7 +3,6 @@ import Link from "next/link";
 import { BrandMark } from "../brand-mark";
 import { LegalLinks } from "../legal-links";
 import { ThemeToggle } from "../theme";
-import "../legal.css";
 
 export default function LegalLayout({children}:{children:ReactNode}){
  return <div className="legal-shell">
