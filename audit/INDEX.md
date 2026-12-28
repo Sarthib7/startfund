@@ -40,18 +40,18 @@ Scope: HEAD `c8364cd`. Method: 4 parallel read-only subagent lanes (auth/access-
 
 | ID | Title | Severity | Status | Fix PR |
 |----|-------|----------|--------|--------|
-| [V10](V10.md) | Authorization-header bypass skips the beta gate on visitor API routes | Medium | Open | [#312](https://github.com/Sarthib7/startfund/pull/312) |
-| [V11](V11.md) | Unmetered billing confirm/portal/claim allow Stripe API hammering | Medium | Open | [#312](https://github.com/Sarthib7/startfund/pull/312) |
-| [V12](V12.md) | Stored Markdown/HTML injection in funding reports (V7 incomplete) | Medium | Open | [#313](https://github.com/Sarthib7/startfund/pull/313) |
-| [V13](V13.md) | Magic-link verify route bypasses the Better Auth rate limit | Low | Open | [#312](https://github.com/Sarthib7/startfund/pull/312) |
-| [V14](V14.md) | Rate-limit network identity collapses to one bucket off Vercel | Low | Open | [#312](https://github.com/Sarthib7/startfund/pull/312) |
-| [V15](V15.md) | Production MCP image runs as root with mutable tags and full repo context | Medium | Open | [#314](https://github.com/Sarthib7/startfund/pull/314) |
-| [V16](V16.md) | App lacks HSTS and exposes X-Powered-By | Low | Open | [#315](https://github.com/Sarthib7/startfund/pull/315) |
-| [V17](V17.md) | Local SQLite fallback has loose permissions and fails open | Low | Open | [#317](https://github.com/Sarthib7/startfund/pull/317) |
-| [V18](V18.md) | test.yml leaves checkout credentials during PR builds | Low | Open | [#316](https://github.com/Sarthib7/startfund/pull/316) |
-| [V19](V19.md) | funding-operator lockfile carries 3 high-severity advisories | Low | Open | [#318](https://github.com/Sarthib7/startfund/pull/318) |
+| [V10](V10.md) | Authorization-header bypass skips the beta gate on visitor API routes | Medium | Fixed | [#312](https://github.com/Sarthib7/startfund/pull/312) |
+| [V11](V11.md) | Unmetered billing confirm/portal/claim allow Stripe API hammering | Medium | Fixed | [#312](https://github.com/Sarthib7/startfund/pull/312) |
+| [V12](V12.md) | Stored Markdown/HTML injection in funding reports (V7 incomplete) | Medium | Fixed | [#313](https://github.com/Sarthib7/startfund/pull/313) |
+| [V13](V13.md) | Magic-link verify route bypasses the Better Auth rate limit | Low | Fixed | [#312](https://github.com/Sarthib7/startfund/pull/312) |
+| [V14](V14.md) | Rate-limit network identity collapses to one bucket off Vercel | Low | Fixed | [#312](https://github.com/Sarthib7/startfund/pull/312) |
+| [V15](V15.md) | Production MCP image runs as root with mutable tags and full repo context | Medium | Fixed | [#314](https://github.com/Sarthib7/startfund/pull/314) |
+| [V16](V16.md) | App lacks HSTS and exposes X-Powered-By | Low | Fixed | [#315](https://github.com/Sarthib7/startfund/pull/315) |
+| [V17](V17.md) | Local SQLite fallback has loose permissions and fails open | Low | Fixed | [#317](https://github.com/Sarthib7/startfund/pull/317) |
+| [V18](V18.md) | test.yml leaves checkout credentials during PR builds | Low | Fixed | [#316](https://github.com/Sarthib7/startfund/pull/316) |
+| [V19](V19.md) | funding-operator lockfile carries 3 high-severity advisories | Low | Fixed | [#318](https://github.com/Sarthib7/startfund/pull/318) |
 
-Prior findings V1-V9: no regressions; V9 verified fixed (code + `tests/mcp-visitor-cookie.test.ts`). V7 remains incomplete (see V12). Root `npm audit` is clean; nested `scripts/funding-operator` audit has 3 high (V19). Fixes opened in PRs #312–#318; none merged yet.
+Prior findings V1-V9: no regressions; V9 verified fixed (code + `tests/mcp-visitor-cookie.test.ts`). V7 was incomplete; V12 completed the remediation. Root `npm audit` and nested `scripts/funding-operator` audit are clean (V19). Fixes merged in PRs #312–#318 on 2026-12-28; main CI green after each merge.
 
 Verification run at 2026-12-28:
 ```
