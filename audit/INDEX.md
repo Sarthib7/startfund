@@ -16,7 +16,7 @@ Method note: findings are code-verified (file:line). Anything not confirmed is m
 | [V6](V6.md) | Analysis/outreach prompts embed untrusted text without delimiters | Medium | Fixed | [#165](https://github.com/Sarthib7/startfund/pull/165) |
 | [V7](V7.md) | Report markdown injectable via untrusted titles/reasons | Low | Fixed | [#166](https://github.com/Sarthib7/startfund/pull/166) |
 | [V8](V8.md) | Retired JWKS keys trusted indefinitely; MCP scope not enforced at edge | Medium | Fixed | [#167](https://github.com/Sarthib7/startfund/pull/167) |
-| [V9](V9.md) | Process-global anonymous visitor cookie collapses quotas | Low | In progress | pending |
+| [V9](V9.md) | Process-global anonymous visitor cookie collapses quotas | Low | Fixed | [#169](https://github.com/Sarthib7/startfund/pull/169) |
 
 ## Explicitly refuted (checked, not bugs)
 
@@ -33,3 +33,28 @@ npx tsx --import ./scripts/test-env.mjs --test tests/source-sanitize.test.ts tes
 ```
 
 Rust-side changes (V8, V9) are not compilable on this host (cargo broken: libgit2 → missing llhttp dylib, tracked as issue #152); `rust.yml` CI is the compile gate.
+
+## Second audit — 2026-12-28
+
+Scope: HEAD `c8364cd`. Method: 4 parallel read-only subagent lanes (auth/access-control, payments/webhooks/MCP, injection/XSS/LLM, secrets/supply-chain/infra) plus local browser probes with ego-browser against `npm run dev` on port 3100. No production probes; dynamic checks were local only. Findings are code-verified; V10 was reproduced live locally. Lower-confidence items are in [HYPOTHESES.md](HYPOTHESES.md); UI notes are in [UI-ISSUES.md](UI-ISSUES.md); product memory and prior-fix re-checks are in [PROFILE.md](PROFILE.md) and [REGRESSIONS.md](REGRESSIONS.md).
+
+| ID | Title | Severity | Status | Fix PR |
+|----|-------|----------|--------|--------|
+| [V10](V10.md) | Authorization-header bypass skips the beta gate on visitor API routes | Medium | Open | [#312](https://github.com/Sarthib7/startfund/pull/312) |
+| [V11](V11.md) | Unmetered billing confirm/portal/claim allow Stripe API hammering | Medium | Open | [#312](https://github.com/Sarthib7/startfund/pull/312) |
+| [V12](V12.md) | Stored Markdown/HTML injection in funding reports (V7 incomplete) | Medium | Open | [#313](https://github.com/Sarthib7/startfund/pull/313) |
+| [V13](V13.md) | Magic-link verify route bypasses the Better Auth rate limit | Low | Open | [#312](https://github.com/Sarthib7/startfund/pull/312) |
+| [V14](V14.md) | Rate-limit network identity collapses to one bucket off Vercel | Low | Open | [#312](https://github.com/Sarthib7/startfund/pull/312) |
+| [V15](V15.md) | Production MCP image runs as root with mutable tags and full repo context | Medium | Open | [#314](https://github.com/Sarthib7/startfund/pull/314) |
+| [V16](V16.md) | App lacks HSTS and exposes X-Powered-By | Low | Open | [#315](https://github.com/Sarthib7/startfund/pull/315) |
+| [V17](V17.md) | Local SQLite fallback has loose permissions and fails open | Low | Open | [#317](https://github.com/Sarthib7/startfund/pull/317) |
+| [V18](V18.md) | test.yml leaves checkout credentials during PR builds | Low | Open | [#316](https://github.com/Sarthib7/startfund/pull/316) |
+| [V19](V19.md) | funding-operator lockfile carries 3 high-severity advisories | Low | Open | [#318](https://github.com/Sarthib7/startfund/pull/318) |
+
+Prior findings V1-V9: no regressions; V9 verified fixed (code + `tests/mcp-visitor-cookie.test.ts`). V7 remains incomplete (see V12). Root `npm audit` is clean; nested `scripts/funding-operator` audit has 3 high (V19). Fixes opened in PRs #312–#318; none merged yet.
+
+Verification run at 2026-12-28:
+```
+npx tsx --import ./scripts/test-env.mjs --test tests/mcp-visitor-cookie.test.ts tests/report-markdown-escape.test.ts tests/auth-rate-limit.test.ts
+```
+5/5 passed (the V7 and rate-limit tests do not cover the gaps in V12/V13).

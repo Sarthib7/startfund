@@ -1,0 +1,19 @@
+# Hypotheses and hardening observations — 2026-12-28
+
+Unproven or deployment-dependent items from the 2026-12-28 audit. Each is below the 7/10 finding gate or depends on external config not in the repo. Re-check when the surrounding mechanism changes.
+
+## Deployment-dependent
+1. **`workflow_dispatch` can run branch code with `data-ingest` Turso secrets** — `.github/workflows/render-sources.yml:6-14,26,32-33,137,173` has no `github.ref == 'refs/heads/main'` guard. If the `data-ingest` GitHub Environment allows branch deployments without required reviewers, a collaborator can push a branch editing `scripts/export-link-targets.ts` to print the secrets and dispatch the workflow from that ref. Fix: add the branch guard and restrict the environment to `main` with reviewers. Confidence 6/10 (environment rules live in GitHub settings, not repo).
+2. **MCP gateway secret check fails open when unset** — `mcp-server/auth.mjs:209` `gatewayTrusted=req=>!gatewaySecret||safeEqual(...)`; `.env.example` calls `MCP_GATEWAY_SECRET` optional. If production omits it, any request reaching the Railway upstream is trusted as gateway traffic. Same file `:63` selects `"open"` mode when auth env vars are absent. Keep required in production config and fail closed. Confidence 6/10 (config not in repo).
+3. **MCP `/health` discloses upstream auth mode and URLs** — `mcp-server/server.mjs:44-46` (per lane report; check current lines). Low value, aids probing; drop or restrict fields.
+4. **JWKS refetch per unknown `kid` is unthrottled** — `mcp-server/auth.mjs:122-131`, `lib/mcp-token.ts:125-149` fetch JWKS once per unknown-kid token; unauthenticated JWT-shaped requests can each force an outbound fetch. Cache with a minimum refetch interval. Confidence 5/10.
+5. **Proxy matcher exclusions are unanchored** — `proxy.ts:92` `api/auth|api/billing/webhook|...` excludes any path with those prefixes (e.g. a future `/api/auth-anything`). No current route matches; anchor to `api/auth/` and `api/billing/webhook(?:/|$)`. Confidence 6/10 (latent).
+
+## Code-level, mitigated or unreachable today
+6. **V6 outreach delimiter escape is case-sensitive** — `lib/outreach.ts:27` `.replaceAll("</untrusted_data>",...)` while `lib/analysis.ts:16` and `lib/briefs.ts:18` escape case-insensitively. A title with `</UNTRUSTED_DATA>` survives inside the prompt wrapper. Model effect inferred, 6/10. Reuse the `/gi` escaper.
+7. **Cookie auth without explicit Origin/JSON guard on `/api/feedback` and agent billing** — `app/api/feedback/route.ts:15-28`, `lib/billing.ts:218-226`. Better Auth session cookie is `SameSite=Lax` so cross-site POST is blocked; same-site subdomain risk remains. Add `validAccountOrigin(request,{requireOrigin:true})` + JSON content-type.
+8. **`/api/auth/link` allows missing Origin** — `lib/accounts.ts:76-86` defaults `requireOrigin=false`; cross-site browser exploit blocked by JSON/limits, but stricter parity with the verify route is cheap.
+9. **`consent_handoff` meta-refresh open redirect** — `app/consent/done/page.tsx:15-24` trusts any `https?://` URL from an HttpOnly cookie; only reachable with cookie injection (e.g. sibling subdomain). Validate against the OAuth client redirect URI.
+10. **SSRF gap in link probing** — `lib/funders.ts:709-721` `probeLink` fetches with `redirect:"follow"` without the public-host/DNS pinning used elsewhere. Current callers only pass curated/crawled catalog URLs, no attacker-controlled path found. Route it through the public-host fetcher with `redirect:"manual"`.
+11. **`safeModelBaseURL` IPv6 gaps** — `lib/model.ts:17-30` misses IPv4-mapped IPv6 (`::ffff:127.0.0.1`) and other reserved ranges; env is operator-controlled. Reuse `classifyHost` from `lib/company.ts`.
+12. **`https://startfund.ironvale.llc/.well-known/oauth-authorization-server`** works in production only with `BETTER_AUTH_URL` set; locally it fails. Not a security finding.
