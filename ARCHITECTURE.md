@@ -2,7 +2,7 @@
 
 Living architecture file. Records implemented architecture only, with `path:line` citations. Proposed/unbuilt designs live in `docs/superpowers/plans/`, not here.
 
-Last updated: 2026-12-27 (agent payment surfaces merged and deployed; MCP endpoint on startfund.ironvale.llc/mcp).
+Last updated: 2026-12-28 (security hardening V10–V19; auth fail-closed, billing metering, report escaping, container/DB hardening).
 
 ## Overview
 
@@ -117,6 +117,14 @@ Async/trust boundaries: model calls are 25s-aborted; the model payload excludes 
 - **Developer mode** (`lib/billing-state.ts`: `billingTestConfig`, `billingConfigFor`) — a live deployment can let specific verified accounts (`BILLING_TEST_EMAILS`) use a Stripe sandbox (`STRIPE_TEST_*` env vars) everywhere the plan is read or billing acts, while every other account stays live; the webhook accepts either secret but only for its own `livemode`. Documented in `STRIPE_INTEGRATION_TODO.md`.
 - **WebMCP on /pricing** (shipped 2026-12-27, PR #190; runtime plan check #198) — `app/pricing/webmcp.ts` registers `startfund_subscribe` only when `document.modelContext?.registerTool` exists (Chrome origin trial; `navigator.modelContext` was removed in Chrome 152). Annotations carry `consequentialHint:true`, so the browser shows its own confirmation, and the page renders a confirmation card before any checkout call; cancel returns a cancelled string. The tool opens the same Stripe-hosted checkout. The binding human gates are the browser's consequential-tool prompt and the Stripe-hosted payment page; session creation alone never moves money.
 - **x402 report adapter** (shipped 2026-12-27, PR #192; body cap + price clamp #197) — `POST /api/x402/report` (`app/api/x402/report/route.ts`, `lib/x402.ts`) sells one funding report per paid response to agents with no account, USDC, exact scheme, built on official `@x402/next` (`withX402`) + `@x402/core` + `@x402/evm` + `@x402/svm` (pinned 2.34.0), one `exact` payment option per configured payout network (Base EVM + Solana; the Solana entry makes the route payable by pay.sh-style buyers). Inert (route 404s) unless `X402_PAY_TO_EVM` or `X402_PAY_TO_SOL` is set; defaults `X402_NETWORK_EVM=eip155:84532` (Base Sepolia), `X402_NETWORK_SOL=solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` (devnet; mainnets are an owner env change), `X402_REPORT_PRICE=$2`, `X402_FACILITATOR_URL=https://x402.org/facilitator`. Refusals answer 402 (400 for malformed) with spec reason codes, never message-text matching; `settlement_pending` is not a failure and carries the tx hash. Replay refusal rides the facilitator verdict plus single-use on-chain nonces; no local settlements table. Invariant: never writes plan/entitlement/subscription state; payment buys the single response only. The `proxy.ts` allowlist admits the route without a beta session. See `docs/x402.md`.
+
+## Security hardening (2026-12-28)
+
+- Usage identity fails closed on any unresolved `Authorization` header and meters a dedicated `billing` action (`lib/usage.ts:52-62,67,110-114`, `lib/plans.ts:1-4`, `lib/billing.ts:196-219`). Trusted client IP comes from `x-vercel-forwarded-for` on Vercel or `RADAR_TRUSTED_IP_HEADER`; otherwise authenticated identities fall back per identity and cookie-less visitors share an anonymous bucket.
+- Concrete magic-link verify route enforces `10/min` per trusted client IP before token lookup (`app/api/auth/magic-link/verify/route.ts:42`, `lib/usage.ts:268-284`).
+- Report Markdown escapes HTML in labels/text and sanitizes link destinations; suggestion URLs reject whitespace/markdown characters (`lib/funding-report.ts:217-235`, `lib/suggestions.ts:7-18`).
+- HTML and API responses send HSTS; `X-Powered-By` is disabled (`next.config.ts:4-35`). MCP/agent images pin the Node base digest and run as `node`; the MCP image copies only runtime `.mjs` files (`Dockerfile.mcp-node:3-7`, `Dockerfile.agent:7-20`). CI checkout keeps no persisted credentials (`test.yml:15-19`).
+- Local SQLite dir is `0700` and DB/WAL files `0600`; production without Turso fails closed unless `RADAR_DB_LOCAL=1` (`lib/database.ts:146-175`, `lib/database-target.mjs:37-44`).
 
 ## Removed: Eve
 
