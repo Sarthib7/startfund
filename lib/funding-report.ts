@@ -214,30 +214,46 @@ export async function fundingReport(
 
 const number = (value: number) => new Intl.NumberFormat("en", { maximumFractionDigits: 0 }).format(value);
 
-// Untrusted listing/suggestion text must not break out of Markdown link or
-// list syntax: escape bracket/backslash in link labels and collapse newlines
-// everywhere untrusted text is inlined (audit SSRF #4).
-const mdLabel = (value: string) => value.replace(/[\[\]\\]/g, "\\$&").replace(/[\r\n]+/g, " ");
-const mdText = (value: string) => value.replace(/[\r\n]+/g, " ");
+// Untrusted listing/suggestion text must not break out of Markdown link, list
+// or HTML syntax: escape HTML first, collapse newlines, and build every link
+// through mdLink so labels and URLs are both safe (audit SSRF #4).
+const htmlEscapes: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (ch) => htmlEscapes[ch] ?? ch);
+const mdText = (value: string) => escapeHtml(value).replace(/[\r\n]+/g, " ");
+const mdLabel = (value: string) => mdText(value).replace(/[\[\]\\]/g, "\\$&");
+const mdUrl = (value: string): string | null => {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+  } catch {
+    return null;
+  }
+  return value.replace(/[\s()<>\[\]\\"'`]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`);
+};
+const mdLink = (label: string, url: string) => {
+  const safe = mdUrl(url);
+  return safe === null ? mdLabel(label) : `[${mdLabel(label)}](${safe})`;
+};
 
 const amountLabel = (amount: ReportAmount) => {
-  if (amount.low === null) return `${amount.currency} ${number(amount.high)} published high`;
-  if (amount.low === amount.high) return `${amount.currency} ${number(amount.high)} published`;
-  return `${amount.currency} ${number(amount.low)} to ${number(amount.high)} published range`;
+  const currency = mdText(amount.currency);
+  if (amount.low === null) return `${currency} ${number(amount.high)} published high`;
+  if (amount.low === amount.high) return `${currency} ${number(amount.high)} published`;
+  return `${currency} ${number(amount.low)} to ${number(amount.high)} published range`;
 };
 
 const rangeLabel = (range: ReportRange) => {
   const floor = range.low === null ? "unknown floor" : number(range.low);
-  return `${range.currency} ${floor} to ${number(range.high)} from ${range.sampleSize} ${
+  return `${mdText(range.currency)} ${floor} to ${number(range.high)} from ${range.sampleSize} ${
     range.sampleSize === 1 ? "source" : "sources"
-  }, ${range.confidence.toLowerCase()} confidence. ${range.basis}`;
+  }, ${range.confidence.toLowerCase()} confidence. ${mdText(range.basis)}`;
 };
 
 const potentialLabels = { grants: "Grants", accelerator: "One accelerator", investor: "A first investor" };
 
 function potentialLines(result: Potential): string[] {
   const item = ({ name, url, quote, counted, currency, why }: PotentialItem) =>
-    `  - [${mdLabel(name)}](${url}): ${counted ? `${formatMoney(counted, currency)}. ` : ""}${mdText(why)}.${quote ? ` Source text: "${mdText(quote)}"` : ""}`;
+    `  - ${mdLink(name, url)}: ${counted ? `${formatMoney(counted, currency)}. ` : ""}${mdText(why)}.${quote ? ` Source text: "${mdText(quote)}"` : ""}`;
   const hidden = (locked?: number) => (locked ? [`  - ${locked} more on a paid plan.`] : []);
   return [
     "## What you could apply for",
@@ -260,34 +276,34 @@ export function renderReportMarkdown(report: FundingReport): string {
   const lines: string[] = [
     "# Funding report",
     "",
-    `Generated ${report.generatedAt}. Stage: ${report.profile.stage}. Sector: ${report.profile.sector}. Region: ${report.profile.region}.`,
+    `Generated ${report.generatedAt}. Stage: ${mdText(report.profile.stage)}. Sector: ${mdText(report.profile.sector)}. Region: ${mdText(report.profile.region)}.`,
     "",
-    `> ${report.disclaimer}`,
+    `> ${mdText(report.disclaimer)}`,
     "",
     ...(report.potential ? potentialLines(report.potential) : []),
   ];
   for (const route of report.routes) {
-    lines.push(`## ${route.label}`, "");
+    lines.push(`## ${mdText(route.label)}`, "");
     if (!route.matches.length) lines.push("No shortlisted source for this route.", "");
     for (const match of route.matches) {
       const amount = match.amount ? amountLabel(match.amount) : "no published amount";
-      lines.push(`- [${mdLabel(match.title)}](${match.url}): ${match.kind}, ${match.source}, score ${match.score}, ${amount}.`);
+      lines.push(`- ${mdLink(match.title, match.url)}: ${mdText(match.kind)}, ${mdText(match.source)}, score ${match.score}, ${amount}.`);
       lines.push(`  - ${mdText(match.reason)}`);
       const {coverage,capitalDeployed,awardCount,investmentCount,outcomes,recency,commitments}=match.trackRecord;
       const cites=(m:NonNullable<TrackRecord["recency"]>["citations"])=>
-        m.map(c=>`[${c.label?`${mdLabel(c.source)} · ${mdLabel(c.label)}`:mdLabel(c.source)}](${c.url}) (as of ${c.asOf})`).join(", ");
+        m.map(c=>`${mdLink(c.label?`${c.source} · ${c.label}`:c.source,c.url)} (as of ${mdText(c.asOf)})`).join(", ");
       const {score,band}=match.trackRecord;
       lines.push(score==null||!band?"  - Track record: insufficient evidence; no score.":
         `  - Deployment evidence score: ${score}/100; evidence band ${Math.round(band.low)}–${Math.round(band.high)}. Not a fit or success score.`);
       if(coverage.citations?.length)lines.push(`  - Sample coverage: ${coverage.records} records, ${coverage.datedRecords} dated — ${cites(coverage.citations)}.`);
-      lines.push(`  - Capital deployed: ${capitalDeployed?.map(m=>`${m.value.currency} ${number(m.value.amount)}${m.basis?` (${m.basis})`:""} — ${cites(m.citations)}`).join("; ")??"unknown"}.`);
-      lines.push(`  - Observed awards: ${awardCount?`${awardCount.value} · ${awardCount.basis??"in sample"} — ${cites(awardCount.citations)}`:"unknown"}.`);
+      lines.push(`  - Capital deployed: ${capitalDeployed?.map(m=>`${mdText(m.value.currency)} ${number(m.value.amount)}${m.basis?` (${mdText(m.basis)})`:""} — ${cites(m.citations)}`).join("; ")??"unknown"}.`);
+      lines.push(`  - Observed awards: ${awardCount?`${awardCount.value} · ${mdText(awardCount.basis??"in sample")} — ${cites(awardCount.citations)}`:"unknown"}.`);
       lines.push(`  - Investments: ${investmentCount?`${investmentCount.value} in sample — ${cites(investmentCount.citations)}`:"unknown"}.`);
-      lines.push(`  - Portfolio outcomes: ${outcomes?.map(m=>`${m.value} — ${cites(m.citations)}`).join("; ")??"unknown"}.`);
+      lines.push(`  - Portfolio outcomes: ${outcomes?.map(m=>`${mdText(m.value)} — ${cites(m.citations)}`).join("; ")??"unknown"}.`);
       const recencyLabel=recency?.basis==="version-first-fetched"?"Evidence version first fetched":
         recency?.basis==="source-as-of"?"Latest published evidence date":"Latest recorded evidence fetch";
-      lines.push(`  - ${recencyLabel}: ${recency?`${recency.value} — ${cites(recency.citations)}`:"unknown"}.`);
-      for(const m of commitments??[])lines.push(`  - ${m.basis} (not disbursed capital): ${m.value.currency} ${number(m.value.amount)} — ${cites(m.citations)}.`);
+      lines.push(`  - ${recencyLabel}: ${recency?`${mdText(recency.value)} — ${cites(recency.citations)}`:"unknown"}.`);
+      for(const m of commitments??[])lines.push(`  - ${mdText(m.basis)} (not disbursed capital): ${mdText(m.value.currency)} ${number(m.value.amount)} — ${cites(m.citations)}.`);
     }
     if (route.matches.length) lines.push("");
     for (const range of route.ranges) lines.push(`- Published range: ${rangeLabel(range)}`);
@@ -301,7 +317,7 @@ export function renderReportMarkdown(report: FundingReport): string {
     currencies.length
       ? `Highest published amount per currency (not additive): ${currencies
           .sort(([a], [b]) => a.localeCompare(b))
-          .map(([currency, high]) => `${currency} ${number(high)}`)
+          .map(([currency, high]) => `${mdText(currency)} ${number(high)}`)
           .join(", ")}.`
       : "No matched source published an amount; the ranges above state why.",
     "",
@@ -310,7 +326,7 @@ export function renderReportMarkdown(report: FundingReport): string {
     `Sources consulted: ${report.coverage.sourcesConsulted.map(mdText).join(", ")}.`,
     `Data stale: ${report.coverage.stale ? "yes" : "no"}.`,
     ...(report.coverage.warnings.length
-      ? ["Warnings:", ...report.coverage.warnings.map((warning) => `- ${warning}`)]
+      ? ["Warnings:", ...report.coverage.warnings.map((warning) => `- ${mdText(warning)}`)]
       : ["No source warnings reported."]),
     "",
     "## Citations",
@@ -318,8 +334,8 @@ export function renderReportMarkdown(report: FundingReport): string {
     ...(report.citations.length
       ? report.citations.map(
           (citation) =>
-            `- [${mdLabel(citation.title)}](${citation.url}): ${mdText(citation.source)}${
-              citation.observedAt ? `, observed ${citation.observedAt}` : ""
+            `- ${mdLink(citation.title, citation.url)}: ${mdText(citation.source)}${
+              citation.observedAt ? `, observed ${mdText(citation.observedAt)}` : ""
             }`,
         )
       : ["No citation passed the HTTPS check."]),
