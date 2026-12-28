@@ -6,6 +6,7 @@ export const securityHeaders = [
  { key: "X-Content-Type-Options", value: "nosniff" },
  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=(), browsing-topics=()" },
+ { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
 ];
 
 // HTML document routes only — skip /api so JSON handlers keep their own headers.
@@ -17,7 +18,7 @@ export const htmlSecurityHeaders = [
 ];
 
 export const apiSecurityHeaders = [
- { source: "/api/(.*)", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }] },
+ { source: "/api/(.*)", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }, { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" }] },
 ];
 
 // RFC 8288 link to the markdown representation of the public landing page.
@@ -31,6 +32,7 @@ export const homepageLinkHeaders = [
 const config: NextConfig = {
  // In development, keep Next's badge off the account controls at the bottom left.
  devIndicators: { position: "bottom-right" },
+ poweredByHeader: false,
  headers() {
   return [...homepageLinkHeaders, ...htmlSecurityHeaders, ...apiSecurityHeaders];
  },

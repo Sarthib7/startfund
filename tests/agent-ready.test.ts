@@ -105,7 +105,10 @@ test("HTML routes configure standard security headers without a static CSP",asyn
 test("API routes configure nosniff without HTML security headers",()=>{
  assert.ok("apiSecurityHeaders" in nextConfig);
  assert.deepEqual(nextConfig.apiSecurityHeaders,[
-  {source:"/api/(.*)",headers:[{key:"X-Content-Type-Options",value:"nosniff"}]},
+  {source:"/api/(.*)",headers:[
+   {key:"X-Content-Type-Options",value:"nosniff"},
+   {key:"Strict-Transport-Security",value:"max-age=63072000; includeSubDomains; preload"},
+  ]},
  ]);
 });
 
