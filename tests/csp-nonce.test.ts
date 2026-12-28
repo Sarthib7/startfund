@@ -53,6 +53,16 @@ test("static Next headers never emit a Content-Security-Policy",async()=>{
  for(const key of ["X-Frame-Options","X-Content-Type-Options","Referrer-Policy","Permissions-Policy"]){
   assert.ok(nextConfig.securityHeaders.some(header=>header.key===key),`${key} must remain`);
  }
+ assert.equal(
+  nextConfig.securityHeaders.find(header=>header.key==="Strict-Transport-Security")?.value,
+  "max-age=63072000; includeSubDomains; preload",
+  "Strict-Transport-Security must be present with the exact HSTS value"
+ );
+ assert.ok(
+  nextConfig.apiSecurityHeaders.some(rule=>rule.headers.some(header=>header.key==="Strict-Transport-Security"&&header.value==="max-age=63072000; includeSubDomains; preload")),
+  "apiSecurityHeaders must include HSTS"
+ );
+ assert.equal(nextConfig.default.poweredByHeader,false,"X-Powered-By must be disabled");
 });
 
 test("proxy emits one nonce CSP per HTML request and forwards the nonce to rendering",async()=>{
