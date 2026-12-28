@@ -60,3 +60,34 @@ test("only authorized approval publishes an opportunity and invalidates its scan
   else process.env.RADAR_ADMIN_TOKEN=previous;
  }
 });
+
+test("the suggestion schema rejects markdown and whitespace URLs and accepts catalog-style URLs",async t=>{
+ let now=Date.UTC(2026,10,27,9);
+ t.mock.method(Date,"now",()=>now);
+ const rejected=[
+  {url:"[Climate hardware grant](https://example.org/community)",email:"markdown@example.com"},
+  {url:"https://example.org/community \"Climate hardware grant\"",email:"markdown-title@example.com"},
+  {url:"<https://example.org/community>",email:"angle-brackets@example.com"},
+  {url:" https://example.org/community",email:"leading-space@example.com"},
+  {url:"https://example.org/community ",email:"trailing-space@example.com"},
+  {url:"https://example.org/comm unity",email:"inner-space@example.com"},
+  {url:"https://example.org/x)[click](javascript:alert(1)",email:"paren-paren@example.com"},
+  {url:"https://example.org/<img src=x onerror=alert(1)>",email:"angle-html@example.com"},
+ ];
+ for(const {url,email} of rejected){
+  now+=86_400_000;
+  assert.equal((await submit({...input,url,email})).status,400,url);
+ }
+ const accepted=[
+  {url:"https://www.energy.gov/eere/grants/climate-hardware",email:"catalog-path@example.com"},
+  {url:"https://apply.example.org/funding/2026/climate-hardware-clean-energy-grant?ref=radar",email:"catalog-query@example.com"},
+  {url:"https://example.org/grants/climate-hardware-clean-energy/",email:"catalog-trailing-slash@example.com"},
+  {url:"https://www.nsf.gov/funding/pgm_summ.jsp?pims_id=505000",email:"catalog-underscore@example.com"},
+ ];
+ for(const {url,email} of accepted){
+  now+=86_400_000;
+  assert.equal((await submit({...input,url,email})).status,202,url);
+ }
+ const pending=(await pendingSuggestions()).map(row=>row.url).sort();
+ assert.deepEqual(pending,accepted.map(row=>row.url).sort());
+});

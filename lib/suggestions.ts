@@ -7,10 +7,15 @@ export const communitySource="Community-submitted · reviewed";
 export const suggestionSchema=z.object({
  type:z.enum(["Accelerator","VC","Grant","Other"]),
  name:z.string().trim().min(1).max(120),
- url:z.string().max(500).pipe(z.url({protocol:/^https$/,hostname:z.regexes.domain})).refine(value=>{
-  const url=new URL(value);
-  return !url.username&&!url.password;
- },"Use an official HTTPS URL without credentials."),
+  url:z.string().max(500).refine(value=>{
+  if(/[\s\u0000-\u001f\u007f()<>\[\]\\"'`]/.test(value))return false;
+  try{
+   const url=new URL(value);
+   return url.protocol==="https:"&&!url.username&&!url.password;
+  }catch{
+   return false;
+  }
+ },"Use a plain HTTPS URL without credentials, spaces, control characters or markdown characters.").pipe(z.url({protocol:/^https$/,hostname:z.regexes.domain})),
  region:z.enum(["Global","US","EU","DE","UK"]),
  deadline:z.union([z.iso.date(),z.literal("")]),
  amount:z.number().positive().max(1_000_000_000_000).nullable(),
