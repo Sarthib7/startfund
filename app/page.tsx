@@ -14,6 +14,8 @@ import { curatedProgramRows } from "../lib/programs";
 import { planCards } from "../lib/plan-cards";
 import { LandingShortlist, landingExample } from "./landing-shortlist";
 import { PlanCards } from "./pricing/plan-cards";
+import { LegalLinks } from "./legal-links";
+import "./legal.css";
 
 const preview = {
  title: "Startfund — Give your agent a funding radar.",
@@ -196,7 +198,7 @@ export default function Landing() {
   </main>
   <footer className="landing-footer">
    <a className="brand" href="#"><BrandMark/>Startfund</a>
-   <Link href="/catalog">Explore catalog</Link><a href="#pricing">Pricing</a><Link href="/login?next=%2Fapp">Create account</Link>
+   <Link href="/catalog">Explore catalog</Link><a href="#pricing">Pricing</a><Link href="/login?next=%2Fapp">Create account</Link><LegalLinks/>
   </footer>
  </div>;
 }
