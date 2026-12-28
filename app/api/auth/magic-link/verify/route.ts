@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { encodeXML } from "entities";
 import { accountAuth,accountCallback,clearProfileCookie,readAccount,validAccountOrigin } from "../../../../../lib/accounts";
+import { withMagicLinkVerifyLimit } from "../../../../../lib/usage";
 
 export const runtime="nodejs";
 
@@ -38,19 +39,21 @@ export async function GET(request:Request){
 export async function POST(request:Request){
  if(!validAccountOrigin(request,{requireOrigin:true})||!request.headers.get("content-type")?.startsWith("application/x-www-form-urlencoded"))
   return new Response("Invalid request.",{status:403,headers});
- const form=await request.formData().catch(()=>null);
- const token=form?.get("token");
- if(typeof token!=="string"||!token||token.length>256)return invalidLink();
- const instance=await accountAuth();
- if(!instance)return new Response("Email sign-in is unavailable.",{status:503,headers});
- const verified=await instance.api.magicLinkVerify({headers:request.headers,query:{token,errorCallbackURL:"/login"},asResponse:true});
- if(!verified.ok)return invalidLink();
- const response=redirect(accountCallback(form?.get("next")));
- for(const cookie of verified.headers.getSetCookie())response.headers.append("Set-Cookie",cookie);
- if(/(?:^|;\s*)startfund-profile=/.test(request.headers.get("cookie")??"")){
-  const previous=await readAccount(request.headers);
-  const {user}=await verified.json();
-  if(previous?.id!==user.id)response.headers.append("Set-Cookie",clearProfileCookie);
- }
- return response;
+ return withMagicLinkVerifyLimit(request,async()=>{
+  const form=await request.formData().catch(()=>null);
+  const token=form?.get("token");
+  if(typeof token!=="string"||!token||token.length>256)return invalidLink();
+  const instance=await accountAuth();
+  if(!instance)return new Response("Email sign-in is unavailable.",{status:503,headers});
+  const verified=await instance.api.magicLinkVerify({headers:request.headers,query:{token,errorCallbackURL:"/login"},asResponse:true});
+  if(!verified.ok)return invalidLink();
+  const response=redirect(accountCallback(form?.get("next")));
+  for(const cookie of verified.headers.getSetCookie())response.headers.append("Set-Cookie",cookie);
+  if(/(?:^|;\s*)startfund-profile=/.test(request.headers.get("cookie")??"")){
+   const previous=await readAccount(request.headers);
+   const {user}=await verified.json();
+   if(previous?.id!==user.id)response.headers.append("Set-Cookie",clearProfileCookie);
+  }
+  return response;
+ });
 }

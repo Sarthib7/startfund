@@ -193,7 +193,8 @@ export function billingHandlers(liveConfig:Config|null=billingConfig(),liveStrip
     }
     const account=await billingAccount(mode,id);
     if(!account)return json({error:"No billing account found."},404);
-    if(action==="confirm"){
+    if(action==="confirm")return await withUsage(request,"billing","billing_confirm",async identity=>{
+     if(identity.accountId!==id)return invalid();
      if(typeof input?.sessionId!=="string"||!/^cs_(test|live)_[a-zA-Z0-9]+$/.test(input.sessionId)||
       !input.sessionId.startsWith(`cs_${mode}_`))return invalid();
      const session=await stripe.checkout.sessions.retrieve(input.sessionId);
@@ -202,14 +203,18 @@ export function billingHandlers(liveConfig:Config|null=billingConfig(),liveStrip
       !customer||(await billingOwner(mode,customer))?.accountId!==id||session.mode!=="subscription"||session.status!=="complete"||
       !session.subscription||(session.payment_status!=="paid"&&session.payment_status!=="no_payment_required"))return invalid();
      return json({ok:true});
-    }
-    if(action==="claim"){
+    });
+    if(action==="claim")return await withUsage(request,"billing","billing_claim",async identity=>{
+     if(identity.accountId!==id)return invalid();
      if(account.plan==="Free")return json({error:"A paid plan is not active yet."},409);
      const rotate=input?.rotate===true;
      const key=await claimProKey(mode,id,rotate);
      return key?json({key}):json({error:rotate?"Couldn’t replace your Pro API key. Check your billing status and try again.":"A Pro API key has already been issued."},409);
-    }
-    return await portalCore(stripe,config,account,input?.plan,siteOrigin(request));
+    });
+    return await withUsage(request,"billing","billing_portal",async identity=>{
+     if(identity.accountId!==id)return invalid();
+     return await portalCore(stripe,config,account,input?.plan,siteOrigin(request));
+    });
    }catch(err){
     logBillingError("billing_browser_error",err);
     return trouble(billingTrouble(err),action);
