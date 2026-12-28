@@ -16,7 +16,7 @@ export function normalizeText(value:string){
 }
 // Crude but enough: the page text we check against is never shown, only compared.
 export function textOf(html:string){
- return normalizeText(html.replace(/<script[\s\S]*?<\/script\s*>/gi," ").replace(/<style[\s\S]*?<\/style\s*>/gi," ").replace(/<[^>]+>/g," "));
+ return normalizeText(html.replace(/<script[\s\S]*?<\/script[^>]*>/gi," ").replace(/<style[\s\S]*?<\/style[^>]*>/gi," ").replace(/<[^>]+>/g," "));
 }
 export function quoteFound(html:string,quote:string){
  return textOf(html).includes(normalizeText(quote));

@@ -73,11 +73,18 @@ test("normalizeText decodes entities in a single pass and never decodes twice", 
   assert.equal(normalizeText("&amp;amp;"), "&amp;");
 });
 
-test("textOf drops script and style bodies even when the closing tag carries whitespace", () => {
-  const html = "<p>Up to $25,000 in credits</p><script>var markup = \"<p>fake</p>\";</script ><style>p { color: red }</style\n><p>Apply by 2027</p>";
+test("textOf drops script and style bodies even when the closing tag carries whitespace or junk", () => {
+  const html = "<p>Up to $25,000 in credits</p>"
+    + "<script>var markup = \"<p>fake</p>\";</script >"
+    + "<script>var more = \"<p>leak</p>\";</script \n junk=\"1\">"
+    + "<style>p { color: red }</style\n>"
+    + "<style>.hidden { display: none }</style  data-x = \"y\">"
+    + "<p>Apply by 2027</p>";
   const text = textOf(html);
   assert.equal(text.includes("fake"), false, "a script body never leaks into the read text");
+  assert.equal(text.includes("leak"), false, "a script body before a junk-filled closing tag never leaks into the read text");
   assert.equal(text.includes("color: red"), false, "a style body never leaks into the read text");
+  assert.equal(text.includes("display: none"), false, "a style body before a junk-filled closing tag never leaks into the read text");
   assert.equal(text.includes("up to $25,000 in credits"), true);
   assert.equal(text.includes("apply by 2027"), true);
 });
