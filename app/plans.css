@@ -30,3 +30,31 @@
  .plans .plans-action+ul{margin-top:18px}
  .plans .plans-action:not(:empty)+ul{margin-top:0}
 }
+
+/* Subscription success celebration on /pricing/success. */
+.ws dialog.celebration-dialog{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:16px;border:0;background:transparent;color:var(--ink);overflow:visible;overscroll-behavior:contain}
+.ws dialog.celebration-dialog[open]{display:grid;place-items:center}
+.ws dialog.celebration-dialog::backdrop{background:#04181199}
+.ws dialog.celebration-dialog[open]::backdrop{animation:celebration-fade .25s ease-out both}
+.ws .celebration-confetti{position:fixed;inset:0;z-index:1;width:100vw;height:100dvh;pointer-events:none}
+.ws .celebration-card{position:relative;z-index:2;width:min(440px,100%);max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain;padding:34px 32px 30px;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink);text-align:center;box-shadow:0 24px 70px #04181145;animation:celebration-pop .34s cubic-bezier(.22,1,.36,1) both}
+.ws .celebration-card h2{margin:8px 0 0;font:normal clamp(28px,5vw,36px)/1.08 var(--serif);letter-spacing:-.035em;text-wrap:balance}
+.ws .celebration-kicker{margin:14px 0 0;color:var(--accent);font:600 12px/1.4 var(--font-mono),monospace;letter-spacing:.08em;text-transform:uppercase}
+.ws .celebration-copy{margin:12px auto 0;max-width:32ch;color:var(--muted);font-size:16px;line-height:1.55;text-wrap:pretty}
+.ws .celebration-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:24px}
+.ws .celebration-actions :is(a,button){min-width:140px}
+.ws .celebration-mark{display:grid;place-items:center;width:56px;height:56px;margin:0 auto;border:1px solid var(--line);border-radius:50%;background:var(--accent-soft);color:var(--accent-strong)}
+.ws .celebration-close{position:absolute;top:10px;right:10px;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;color:var(--muted)}
+.ws .celebration-close:hover{background:var(--surface-soft);color:var(--ink)}
+@keyframes celebration-pop{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes celebration-fade{from{opacity:0}to{opacity:1}}
+@media(max-width:520px){
+ .ws dialog.celebration-dialog{padding:12px}
+ .ws .celebration-card{padding:30px 20px 22px;border-radius:16px}
+ .ws .celebration-actions{flex-direction:column}
+ .ws .celebration-actions :is(a,button){width:100%}
+}
+@media(prefers-reduced-motion:reduce){
+ .ws dialog.celebration-dialog[open]::backdrop,.ws .celebration-card{animation:none}
+ .ws .celebration-confetti{display:none}
+}
