@@ -229,11 +229,11 @@ Design discussions and implementation notes:
 
 ## Contributing
 
-Fork the repository and branch from `main`. Keep each pull request to one feature or fix. Run `npm test`, `npx tsc --noEmit` and `npm run build` before review. For documentation, use short sentences and date any measurements.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide. In short: fork the repository, branch from `main`, keep each pull request to one feature or fix, and run `npm test`, `npx tsc --noEmit` and `npm run build` before review.
 
 ## Security
 
-See [#130](https://github.com/Sarthib7/startfund/issues/130) for pending hardening work. Report security concerns to the maintainers through `submit_feedback`. Do not post secrets, tokens or customer data in reports or public issues.
+See [SECURITY.md](SECURITY.md) for how to report a vulnerability. Do not post secrets, tokens or customer data in reports or public issues.
 
 ## License
 
