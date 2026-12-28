@@ -13,7 +13,7 @@ test("escapes every inserted value",()=>{
   note:"& note",
   footer:`<a href="https://startfund.test/u">Unsubscribe</a>`,
  });
- assert.doesNotMatch(html,/<script>/);
+ assert.doesNotMatch(html, /<\s*script\b/i);
  assert.doesNotMatch(html,/<img onerror/);
  assert.match(html,/&lt;img onerror=alert\(1\)&gt;/);
  assert.match(html,/Hi &lt;b&gt;there&lt;\/b&gt; &amp; welcome/);
@@ -25,6 +25,16 @@ test("escapes every inserted value",()=>{
  assert.match(html,/<a href="https:\/\/startfund\.test\/u">Unsubscribe<\/a>/);
  assert.ok(text.includes("Hi <b>there</b> & welcome"));
  assert.ok(!text.includes("<script>"));
+});
+
+test("plain text keeps an escaped entity escaped instead of decoding it",()=>{
+ const {text}=emailTemplate({
+  preheader:"p",
+  title:"Entities",
+  bodyHtml:"<p>&amp;lt; literal</p>",
+ });
+ assert.ok(text.includes("&lt; literal"),"&amp;lt; stays &lt; in plain text");
+ assert.ok(!text.includes("< literal"),"&amp;lt; must never decode down to <");
 });
 
 test("only allows https links, except on localhost",()=>{

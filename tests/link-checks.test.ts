@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { db } from "../lib/database";
 import { applyProbe, deadLinkSet, linkTargets, markReported, quoteFound, runLinkChecks, withoutDeadLinks } from "../lib/link-checks";
+import { normalizeText, textOf } from "../lib/quote-match";
 
 const day = "2027-01-10T00:00:00.000Z", nextDay = "2027-01-11T00:00:00.000Z";
 
@@ -64,6 +65,28 @@ test("quoteFound normalises whitespace, curly quotes, dashes and case", () => {
   const html = "<p>You’ll get   up&nbsp;to&nbsp;$10,000&#8212;no strings attached.</p>";
   assert.equal(quoteFound(html, "you'll get up to $10,000-no strings attached"), true);
   assert.equal(quoteFound(html, "something else entirely"), false);
+});
+
+test("normalizeText decodes entities in a single pass and never decodes twice", () => {
+  assert.equal(normalizeText("Up to $25,000 in credits &amp; more"), "up to $25,000 in credits & more");
+  assert.equal(normalizeText("&amp;lt;script&amp;gt;"), "&lt;script&gt;", "already-escaped markup stays literal instead of being decoded a second time");
+  assert.equal(normalizeText("&amp;amp;"), "&amp;");
+});
+
+test("textOf drops script and style bodies even when the closing tag carries whitespace or junk", () => {
+  const html = "<p>Up to $25,000 in credits</p>"
+    + "<script>var markup = \"<p>fake</p>\";</script >"
+    + "<script>var more = \"<p>leak</p>\";</script \n junk=\"1\">"
+    + "<style>p { color: red }</style\n>"
+    + "<style>.hidden { display: none }</style  data-x = \"y\">"
+    + "<p>Apply by 2027</p>";
+  const text = textOf(html);
+  assert.equal(text.includes("fake"), false, "a script body never leaks into the read text");
+  assert.equal(text.includes("leak"), false, "a script body before a junk-filled closing tag never leaks into the read text");
+  assert.equal(text.includes("color: red"), false, "a style body never leaks into the read text");
+  assert.equal(text.includes("display: none"), false, "a style body before a junk-filled closing tag never leaks into the read text");
+  assert.equal(text.includes("up to $25,000 in credits"), true);
+  assert.equal(text.includes("apply by 2027"), true);
 });
 
 test("runLinkChecks: batches reported links first, then oldest/never-checked, respects limit", async () => {

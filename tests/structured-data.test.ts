@@ -118,6 +118,8 @@ test("broken JSON-LD is skipped and the ladder continues to OpenGraph",()=>{
 test("JSON-LD wrapped in an HTML comment or CDATA is still read",()=>{
  const commented=script('<!--{"@context":"https://schema.org","@type":"Grant","name":"Commented grant","endDate":"2027-04-01"}-->');
  assert.equal(structuredCandidate(commented,at)?.title,"Commented grant");
+ const bangTerminated=script('<!--{"@context":"https://schema.org","@type":"Grant","name":"Bang-terminated grant","endDate":"2027-04-01"}--!>');
+ assert.equal(structuredCandidate(bangTerminated,at)?.title,"Bang-terminated grant");
  const cdata=script('<![CDATA[{"@context":"https://schema.org","@type":"Grant","name":"CDATA grant","endDate":"2027-04-01"}]]>');
  assert.equal(structuredCandidate(cdata,at)?.title,"CDATA grant");
 });

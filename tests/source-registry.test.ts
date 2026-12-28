@@ -92,6 +92,6 @@ test("the verified expansion source is present as data",()=>{
 });
 
 test("MassChallenge blocks our crawler, so it is not crawled but stays in the directory with its official link",()=>{
- assert.ok(discoverySources.every(source=>!new URL(source.url).hostname.endsWith("masschallenge.org")));
+ assert.ok(discoverySources.every((source) => { const hostname = new URL(source.url).hostname; return hostname !== "masschallenge.org" && !hostname.endsWith(".masschallenge.org"); }));
  assert.equal(funderSeeds.find(funder=>funder.id==="masschallenge")?.url,"https://masschallenge.org/");
 });
