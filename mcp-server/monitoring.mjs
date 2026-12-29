@@ -22,9 +22,9 @@ export function captureException(error,tags={}){
  const err=error instanceof Error?error:new Error(String(error));
  console.error(err.message);
  const dsn=process.env.SENTRY_DSN?.trim();
- if(!dsn)return;
+ if(!dsn)return Promise.resolve();
  const parsed=parseDsn(dsn);
- if(!parsed)return;
+ if(!parsed)return Promise.resolve();
  const event={
   event_id:crypto.randomUUID().replace(/-/g,""),
   timestamp:Date.now()/1000,
@@ -37,7 +37,7 @@ export function captureException(error,tags={}){
   tags,
  };
  const auth=`Sentry sentry_version=7, sentry_client=startfund-mcp/1.0, sentry_key=${parsed.publicKey}`;
- void fetch(parsed.store,{
+ return fetch(parsed.store,{
   method:"POST",
   headers:{"content-type":"application/json","x-sentry-auth":auth},
   body:JSON.stringify(event),
@@ -49,9 +49,12 @@ export function captureException(error,tags={}){
 
 export function installProcessHandlers(){
  process.on("uncaughtException",error=>{
-  captureException(error,{area:"mcp_uncaught"});
+  console.error(error instanceof Error&&error.stack?error.stack:String(error));
+  captureException(error,{area:"mcp_uncaught"}).finally(()=>process.exit(1));
  });
  process.on("unhandledRejection",reason=>{
-  captureException(reason instanceof Error?reason:new Error(String(reason)),{area:"mcp_unhandled_rejection"});
+  const err=reason instanceof Error?reason:new Error(String(reason));
+  console.error(err.stack||err.message);
+  captureException(err,{area:"mcp_unhandled_rejection"}).finally(()=>process.exit(1));
  });
 }

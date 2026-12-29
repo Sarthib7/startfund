@@ -24,6 +24,18 @@ function trouble(kind:BillingTrouble,action:string){
 const notSold=(plan:PaidPlan)=>json({error:`${plan} isn’t available on this site yet. Nothing was charged.`},503);
 const stripeId=(object:string|{id:string}|null|undefined)=>typeof object==="string"?object:object?.id;
 const canCheckout=(status:string)=>status==="canceled"||status==="incomplete_expired";
+// A scanner hammering the webhook with bad signatures must not flood the error
+// tracker: warn on every rejection, but capture at most one report per minute.
+const invalidSignatureWindowMs=60_000;
+let lastInvalidSignatureAt=0;
+async function reportInvalidSignature(message:string){
+ console.warn(message);
+ const now=Date.now();
+ if(now-lastInvalidSignatureAt<invalidSignatureWindowMs)return;
+ lastInvalidSignatureAt=now;
+ const {captureMessage}=await import("./monitoring");
+ captureMessage(message,{tags:{area:"billing_webhook"}});
+}
 // Short, stable digest of every value an idempotency key must track: a retry with the
 // same inputs gets the same key, but changing any of them (plan, origin, the signed-up
 // email) must get a fresh one, or Stripe refuses it as a replay with different parameters (#284).
@@ -251,8 +263,7 @@ export function billingHandlers(liveConfig:Config|null=billingConfig(),liveStrip
    if(!liveConfig)return trouble("setup","webhook");
    const signature=request.headers.get("stripe-signature");
    if(!signature){
-    const {captureMessage}=await import("./monitoring");
-    captureMessage("Stripe webhook missing signature",{tags:{area:"billing_webhook"}});
+    await reportInvalidSignature("Stripe webhook missing signature");
     return json({error:"Invalid Stripe signature."},400);
    }
    // A deployment running live keys still accepts a developer's test-mode events,
@@ -264,8 +275,7 @@ export function billingHandlers(liveConfig:Config|null=billingConfig(),liveStrip
     try{event=Stripe.webhooks.constructEvent(raw,signature,candidate.webhookSecret);config=candidate;break;}catch{/* try the next secret */}
    }
    if(!event||!config){
-    const {captureMessage}=await import("./monitoring");
-    captureMessage("Stripe webhook signature rejected",{tags:{area:"billing_webhook"}});
+    await reportInvalidSignature("Stripe webhook signature rejected");
     return json({error:"Invalid Stripe signature."},400);
    }
    const stripe=config===liveConfig?liveStripe!:stripeFor(config);
