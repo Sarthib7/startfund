@@ -14,7 +14,7 @@ import {importAwardBatch} from "./funding-deployments";
 import {runFundFilings} from "./fund-filings";
 import {runPublishedFigures} from "./funder-facts";
 import {rebuildFunderMoney} from "./funder-money";
-import {runFundingBriefs} from "./briefs";
+import {briefGroupStatus,runFundingBriefs} from "./briefs";
 import {collectSources,noteSource,safeReason,sourceEntries,sourceReason,sourceRuns,trackSource} from "./run-details";
 import {runLinkChecks} from "./link-checks";
 import {recordRun,type PipelineGroup,type SourceIssue} from "./pipeline-runs";
@@ -221,7 +221,7 @@ async function storedChanges(groups:PromiseSettledResult<TimedGroup>[]){
  return new Map([...none,...rows.map((row):[string,{new:number;changed:number}]=>[String(row.run_id),{new:Number(row.added),changed:Number(row.changed)}])]);
 }
 export async function runFullPipeline(deps:PipelineDeps={}){
- const groups=[deps.crawl??runScheduledCrawlers,deps.funderScan??runFunderScan,deps.discoveryScan??runDiscoveryScan,deps.briefs??(()=>trackSource("Summaries",()=>runFundingBriefs(),result=>result.skipped?"skipped":"ok")),deps.awards??(()=>trackSource("USAspending",()=>importAwardBatch())),deps.links??(()=>trackSource("Link checks",()=>runLinkChecks()))];
+ const groups=[deps.crawl??runScheduledCrawlers,deps.funderScan??runFunderScan,deps.discoveryScan??runDiscoveryScan,deps.briefs??(()=>trackSource("Summaries",()=>runFundingBriefs(),briefGroupStatus)),deps.awards??(()=>trackSource("USAspending",()=>importAwardBatch())),deps.links??(()=>trackSource("Link checks",()=>runLinkChecks()))];
  const now=deps.now??Date.now,limitMs=deps.groupLimitMs??groupLimitMs,record=deps.record??recordRun;
  const startedAt=now();
  const settled=await Promise.allSettled(groups.map((work,index)=>timedGroup(groupNames[index],work,now,limitMs)));

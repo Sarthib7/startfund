@@ -5,7 +5,7 @@ process.env.RADAR_DB_LOCAL="1";
 process.env.RADAR_DB_PATH=":memory:";
 
 import {db} from "../lib/database";
-import {generateBrief,runFundingBriefs,selectBriefTargets,shapeBriefs,type BriefGenerate,type BriefRow} from "../lib/briefs";
+import {briefGroupStatus,generateBrief,runFundingBriefs,selectBriefTargets,shapeBriefs,type BriefGenerate,type BriefRow} from "../lib/briefs";
 import {type Opportunity} from "../lib/domain";
 import {NextRequest} from "next/server";
 
@@ -64,6 +64,25 @@ test("runFundingBriefs is graceful (skipped, no throw) when the model is not con
  const store=await db();
  const count=await store.all("SELECT count(*) AS n FROM funding_briefs");
  assert.equal(Number(count[0]?.n),0,"nothing written when unconfigured");
+});
+
+test("runFundingBriefs reports the failed count and error when every target fails",async()=>{
+ await reset(); modelOn();
+ await seed([opp("e-1","srcE","2099-01-01"),opp("e-2","srcE","2099-02-01")]);
+ const failing:BriefGenerate=async()=>{throw new Error("provider exploded");};
+ const r=await runFundingBriefs({generate:failing});
+ assert.equal(r.briefed,0,"no target is briefed when generation throws");
+ assert.equal(r.failed,2,"every attempted target is counted as failed");
+ assert.match(String(r.error),/provider exploded/);
+ const store=await db();
+ const count=await store.all("SELECT count(*) AS n FROM funding_briefs");
+ assert.equal(Number(count[0]?.n),0,"nothing is written when every target fails");
+});
+
+test("briefGroupStatus maps failed to warning, skipped to skipped, and clean to ok",()=>{
+ assert.equal(briefGroupStatus({failed:1}),"warning","a failed group is surfaced as a warning");
+ assert.equal(briefGroupStatus({skipped:"model not configured"}),"skipped","a skipped group stays skipped");
+ assert.equal(briefGroupStatus({}),"ok","a clean group is ok");
 });
 
 test("generateBrief escapes mixed-case listing delimiters in untrusted fields",async()=>{
