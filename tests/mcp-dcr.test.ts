@@ -99,6 +99,7 @@ test("both flags enable unauthenticated registration and pin the default scopes"
  assert.equal(options.allowUnauthenticatedClientRegistration,true);
  assert.equal(options.clientRegistrationDefaultApplicationType,"infer");
  assert.deepEqual(options.clientRegistrationDefaultScopes,["mcp:tools","offline_access"]);
+ assert.deepEqual(options.rateLimit,{register:{window:300,max:5}});
 });
 
 test("the resource, login page and consent page are identical in every flag state",()=>{

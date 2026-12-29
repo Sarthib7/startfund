@@ -54,5 +54,8 @@ export function mcpPluginOptions(env:Record<string,string|undefined>):McpOptions
   ...(flag(env,"MCP_ALLOW_UNAUTHENTICATED_DCR")?{allowUnauthenticatedClientRegistration:true}:{}),
   clientRegistrationDefaultApplicationType:"infer",
   clientRegistrationDefaultScopes:[...MCP_DCR_SCOPES],
+  // Tighter than the provider default (5/60s): slows mass phishing client minting.
+  // App-level redirect/name policy still applies in app/api/auth/[...all]/route.ts.
+  rateLimit:{register:{window:300,max:5}},
  };
 }

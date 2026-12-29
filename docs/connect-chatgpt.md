@@ -98,6 +98,8 @@ VERIFIED by `tests/mcp-dcr.test.ts:134-158`, which asserts those exact statuses 
 
 Do not run the `201` probe against production unless you want a real client row. With both flags set, any unauthenticated caller can create one. See the next section.
 
+Additional app-level guards (see #329): registration rejects `client_name` values that impersonate Startfund, and `https` `redirect_uris` must use an allowlisted host (built-in MCP connector hosts plus `MCP_DCR_REDIRECT_HOST_ALLOWLIST`). Loopback `http` and private-use schemes stay allowed. The consent screen labels dynamically registered clients as **Unverified app** and never presents a spoofed Startfund name as trusted branding. Prefer CIMD when the client supports it.
+
 ## Why it is off by default
 
 - CIMD is the identity mechanism that current MCP clients use. The official Better Auth docs say MCP deprecates DCR, so Better Auth never enables it implicitly. The installed package README says the same: "Dynamic Client Registration is disabled unless explicitly enabled" (`node_modules/@better-auth/mcp/README.md:11`). Docs: <https://better-auth.com/docs/plugins/mcp#optional-dcr-fallback>.
