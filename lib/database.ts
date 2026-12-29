@@ -126,6 +126,8 @@ const columnAdditions:[table:string,column:string,type:string][]=[
 ];
 async function ensureColumns(store:Database){
  for(const [table,column,type] of columnAdditions){
+  const exists=await store.all("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",table);
+  if(!exists.length)continue;
   const present=await store.all("SELECT 1 FROM pragma_table_info(?) WHERE name=?",table,column);
   if(!present.length)await store.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
  }
@@ -136,7 +138,6 @@ async function open():Promise<Database>{
   if(!url||!authToken||!["libsql:","https:"].includes(URL.parse(url)?.protocol??""))
    throw new Error("Set TURSO_DATABASE_URL (libsql:// or https://) and TURSO_AUTH_TOKEN for durable deployment storage.");
   const client=createClient({url,authToken,fetch:(input:RequestInfo|URL,init?:RequestInit)=>fetch(input,{...init,signal:AbortSignal.timeout(8000)})});
-  await client.batch(schema,"write");
   const remoteStore:Database={
    remote:true,
    async all(sql,...args){return (await client.execute({sql,args})).rows;},
@@ -144,6 +145,7 @@ async function open():Promise<Database>{
    async batch(statements){await client.batch(statements,"write");},
   };
   await ensureColumns(remoteStore);
+  await client.batch(schema,"write");
   return remoteStore;
  }
  const configured=localDatabasePath(process.env.RADAR_DB_PATH);
@@ -162,7 +164,6 @@ async function open():Promise<Database>{
  // works in its old mode too, everything below waits its turn, and a later start makes the switch.
  try{db.exec("PRAGMA journal_mode=WAL");}catch(error){if((error as {errcode?:number}).errcode!==5)throw error;}
  secureFiles();
- db.exec(schema.join(";"));
  const localStore:Database={
   remote:false,
   connection:db,
@@ -177,6 +178,7 @@ async function open():Promise<Database>{
   },
  };
  await ensureColumns(localStore);
+ db.exec(schema.join(";"));
  secureFiles();
  return localStore;
 }
