@@ -127,8 +127,7 @@ let pruning:{day:number;task:Promise<void>}|undefined;
 function pruneUsage(day:number,store:Awaited<ReturnType<typeof db>>){
  if(pruning&&pruning.day>=day)return pruning.task;
  const task=(async()=>{
-  // Anonymous visitor metering rows (and other usage meters) are dropped after 90 days.
-  const cutoff=day-90*dayMs;
+  const cutoff=day-35*dayMs;
   const [legacy]=await store.all("SELECT name FROM sqlite_schema WHERE type='table' AND name='usage_events'");
   await store.batch([
    ...["usage_daily","usage_network","usage_totals","usage_limit_hits"].map(table=>({sql:`DELETE FROM ${table} WHERE day<?`,args:[cutoff]})),

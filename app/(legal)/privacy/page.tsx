@@ -102,7 +102,7 @@ export default function PrivacyPolicy(){
       <tr><td>Support communications</td><td>[24] months after the request is closed</td></tr>
       <tr><td>Invoices, payment and accounting records</td><td>8 years from the end of the year in which the record was created, or longer where applicable law requires it.</td></tr>
       <tr><td>Records of consent and withdrawal</td><td>[3] years after the end of the year in which the contract ended, or longer if needed for legal claims</td></tr>
-      <tr><td>Anonymous visitor usage records</td><td>90 days</td></tr>
+      <tr><td>Anonymous visitor usage records</td><td>35 days</td></tr>
      </tbody>
     </table>
    </div>
