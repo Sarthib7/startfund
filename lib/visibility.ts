@@ -19,7 +19,7 @@ function tallyMoney(money:Money[],lead?:string):Money[]{
 
 function potentialCompanyName(summary:string){
  return summary.match(/^(.+?) could apply for up to /)?.[1]
-  ?? summary.match(/^\d+ places? fit (.+?), but none/)?.[1]
+  ?? summary.match(/^\d+ places? fits? (.+?), but none/)?.[1]
   ?? summary.match(/^We found no published amount that (.+) could apply/)?.[1]
   ?? "Your company";
 }
@@ -36,12 +36,17 @@ export function visiblePotential(potential:Potential,shown:{id:string;programId?
   if(trackLocked)lockedCash.push(...items.filter(item=>!visible.includes(item)));
   return {items:visible,locked:items.length-visible.length};
  };
- const lead=potential.main?.currency;
- const parts=potential.parts.map(part=>{
+ const originalLead=potential.main?.currency;
+ const keptParts=potential.parts.map(part=>{
   const {items,locked}=keep(part.items,true);
-  const totals=tallyMoney(items.filter(item=>item.counted>0).map(item=>({currency:item.currency,total:item.counted})),lead);
-  return {...part,items,locked,total:lead?totals.find(money=>money.currency===lead)?.total??0:0,others:lead?totals.filter(money=>money.currency!==lead):totals};
+  const totals=tallyMoney(items.filter(item=>item.counted>0).map(item=>({currency:item.currency,total:item.counted})),originalLead);
+  return {part,items,locked,totals};
  });
+ // The original lead can be a locked currency, so pick a lead the visible cash
+ // actually uses instead of nulling every headline that expects it.
+ const visibleCash=tallyMoney(keptParts.flatMap(({totals})=>totals),originalLead);
+ const lead=visibleCash.some(money=>money.currency===originalLead)?originalLead:visibleCash[0]?.currency;
+ const parts=keptParts.map(({part,items,locked,totals})=>({...part,items,locked,total:lead?totals.find(money=>money.currency===lead)?.total??0:0,others:lead?totals.filter(money=>money.currency!==lead):totals}));
  const creditKeep=keep(potential.credits.items,true);
  const creditLead=potential.credits.totals[0]?.currency??lead;
  const credits={...potential.credits,...creditKeep,totals:tallyMoney(creditKeep.items.filter(item=>item.counted>0).map(item=>({currency:item.currency,total:item.counted})),creditLead)};

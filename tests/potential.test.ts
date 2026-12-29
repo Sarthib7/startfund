@@ -6,7 +6,7 @@ import type {Offer} from "../lib/offers";
 import {curatedProgramRows} from "../lib/programs";
 import {grantLimits,potential,type Money} from "../lib/potential";
 import {figureOffer,isOffer,publishedFigures} from "../lib/published-figures";
-import {visibleRadar} from "../lib/visibility";
+import {visiblePotential,visibleRadar} from "../lib/visibility";
 
 const now=Date.parse("2026-12-01T12:00:00Z");
 const company=(data:Record<string,unknown>={}):Profile=>profileSchema.parse({name:"Example Ltd",description:"Climate software for energy use",sector:"Climate software",stage:"Pre-seed",
@@ -266,4 +266,26 @@ test("for an idea-stage US company with real offers, the headline total is exact
  const partItems=result.parts.flatMap(part=>part.items);
  for(const money of [result.main,...result.others].filter((m):m is Money=>m!==null))assert.equal(money.total,sum(partItems,money.currency));
  for(const money of result.credits.totals)assert.equal(money.total,sum(result.credits.items,money.currency));
+});
+
+test("singular visiblePotential keeps the company name",()=>{
+ const result=work(company(),[listing("silent")]);
+ const visible=visiblePotential(result,[])!;
+ assert.equal(visible.main,null);
+ assert.equal(visible.unpublished,1);
+ assert.equal(visible.summary,"1 place fits Example Ltd, but none publishes an amount we can count.");
+});
+
+test("multi-currency visiblePotential keeps the USD headline when the EUR lead is locked",()=>{
+ const p=company({companyCountry:"DE"});
+ const listings=[listing("euro",{region:"DE",offers:[offer({currency:"EUR",high:50_000})]}),
+  listing("dollar",{region:"Global",offers:[offer({high:80_000})]})];
+ const matches=rank(listings,p,now).sort((a,b)=>Number(b.id==="dollar")-Number(a.id==="dollar")) as Match[];
+ const full=potential({profile:p,matches,funders:[],offers:new Map(),now});
+ assert.deepEqual(full.main,{currency:"EUR",total:50_000});
+ assert.deepEqual(full.others,[{currency:"USD",total:80_000}]);
+ const visible=visiblePotential(full,[{id:"dollar"}])!;
+ assert.deepEqual(visible.main,{currency:"USD",total:80_000});
+ assert.match(visible.summary,/\$80,000 from grants/);
+ assert.deepEqual(visible.lockedContribution,[{currency:"EUR",total:50_000}]);
 });
