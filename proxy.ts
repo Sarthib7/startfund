@@ -18,11 +18,12 @@ const oauthWellKnown=(path:string)=>path.startsWith("/.well-known/oauth-authoriz
 const publicPaths=new Set(["/SKILL.md","/SKILLS.md","/openapi-v1.yaml","/api/x402/report","/api/health","/api/billing/status","/api/client-errors"]);
 // Public HTML pages that must render without a beta session, and still receive
 // a CSP nonce from this proxy. Includes the legal pages (terms, privacy, and
-// refund policy) so they stay readable to anyone. Launch marketing pages
+// refund policy) so they stay readable to anyone, along with the EU consumer
+// checkout consent, cancel and withdrawal pages. Launch marketing pages
 // (/pricing, /catalog and funder detail under /catalog/) are public so
 // visitors can see value before signing up. /pricing/success stays gated: it
 // confirms a paid checkout. Account data, APIs, reports and admin stay private.
-const publicPages=new Set(["/login","/admin/sign-in","/admin/access","/terms","/privacy","/refund-policy","/pricing","/catalog"]);
+const publicPages=new Set(["/login","/admin/sign-in","/admin/access","/terms","/privacy","/refund-policy","/impressum","/cancel","/cancel/keep","/withdraw","/checkout/confirm","/pricing","/catalog"]);
 const publicPage=(path:string)=>publicPages.has(path)||path.startsWith("/catalog/");
 const nonHtmlPaths=new Set(["/mcp","/mcp/","/agent-markdown","/SKILL.md","/SKILLS.md","/openapi-v1.yaml"]);
 function isHtmlPath(path:string){

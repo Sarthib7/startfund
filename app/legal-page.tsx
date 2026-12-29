@@ -18,7 +18,7 @@ export function LegalPage({title,summary,children}:{title:string;summary:string;
 export function LegalContact(){
  return <section className="legal-contact" aria-labelledby="legal-contact-title">
   <h2 id="legal-contact-title">Contact</h2>
-  <p>Startfund is operated by Ironvale Technologies LLC, also shown as Ironvale LLC in public and payment contexts.</p>
+  <p>Startfund is operated by Ironvale Technologies LLC.</p>
   <p>30 N Gould Street, Sheridan, WY 82801, USA</p>
   <p>Email: <a href="mailto:hello@ironvale.llc">hello@ironvale.llc</a></p>
  </section>;

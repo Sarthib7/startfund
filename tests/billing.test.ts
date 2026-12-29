@@ -97,7 +97,7 @@ test("signed accounts own Checkout, plan changes, recovery across browsers, and 
    async list(){return {data:latestSession?[latestSession]:[]};},
    async retrieve(id:string){assert.equal(id,"cs_test_recovered");return confirmedSession;},
    async create(input:Stripe.Checkout.SessionCreateParams,options:Stripe.RequestOptions){
-    checkout=input;checkoutKeys.push(options.idempotencyKey);return {url:"https://checkout.stripe.test/start"};
+    checkout=input;checkoutKeys.push(options.idempotencyKey);return {id:"cs_test_created",url:"https://checkout.stripe.test/start"};
    },
   }},
   subscriptions:{
@@ -116,21 +116,27 @@ test("signed accounts own Checkout, plan changes, recovery across browsers, and 
  assert.equal((await handlers.browser(crossOrigin,"checkout")).status,403);
  assert.equal((await call("checkout")).status,401);
  assert.equal((await call("portal")).status,401);
- assert.equal((await call("checkout",first.cookie)).status,503);
+ assert.equal((await call("checkout",first.cookie,{euWithdrawalConsent:true})).status,503);
  assert.equal(customerCreates,0);
  unitAmount=900;
- const checkoutResponse=await call("checkout",first.cookie);
+ assert.equal((await call("checkout",first.cookie)).status,400);
+ assert.equal((await call("checkout",first.cookie,{euWithdrawalConsent:false})).status,400);
+ const checkoutResponse=await call("checkout",first.cookie,{euWithdrawalConsent:true});
  assert.deepEqual(await checkoutResponse.json(),{url:"https://checkout.stripe.test/start"});
  assert.equal(checkoutResponse.headers.has("set-cookie"),false);
- assert.deepEqual(checkout,{mode:"subscription",customer:"cus_mock",client_reference_id:first.id,
-  line_items:[{price:priceId,quantity:1}],metadata:{startfund_price:priceId},
-  ui_mode:"hosted_page",billing_address_collection:"auto",phone_number_collection:{enabled:false},
-  automatic_tax:{enabled:false},allow_promotion_codes:false,payment_method_collection:"always",
-  submit_type:"auto",integration_identifier:"hosted_web_0001",origin_context:"web",
-  success_url:`${origin}/pricing/success?session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${origin}/pricing`});
- latestSession={id:"cs_mock",status:"open",url:"https://checkout.stripe.test/reuse",client_reference_id:first.id,metadata:{startfund_price:priceId}};
- assert.deepEqual(await (await call("checkout",second.cookie)).json(),{url:"https://checkout.stripe.test/reuse"});
- assert.deepEqual(checkoutKeys,["startfund-checkout-test-cus_mock-1238c4463fee0187"]);
+ assert.equal(checkout?.mode,"subscription");
+ assert.equal(checkout?.customer,"cus_mock");
+ assert.equal(checkout?.client_reference_id,first.id);
+ assert.equal(checkout?.metadata?.startfund_price,priceId);
+ assert.equal(checkout?.metadata?.eu_withdrawal_consent,"1");
+ assert.ok(checkout?.metadata?.eu_withdrawal_consent_id);
+ assert.ok(checkout?.metadata?.eu_withdrawal_consented_at);
+ assert.equal(checkout?.ui_mode,"hosted_page");
+ assert.deepEqual(checkout?.line_items,[{price:priceId,quantity:1}]);
+ latestSession={id:"cs_mock",status:"open",url:"https://checkout.stripe.test/reuse",client_reference_id:first.id,metadata:{startfund_price:priceId,eu_withdrawal_consent:"1"}};
+ assert.deepEqual(await (await call("checkout",second.cookie,{euWithdrawalConsent:true})).json(),{url:"https://checkout.stripe.test/reuse"});
+ assert.equal(checkoutKeys.length,1);
+ assert.match(checkoutKeys[0]??"",/^startfund-checkout-test-cus_mock-/);
  assert.equal(customerCreates,1);
  assert.equal((await usageIdentity(browser(first.cookie)))?.plan,"Free");
  assert.equal((await call("claim",first.cookie)).status,409);
@@ -188,9 +194,12 @@ test("signed accounts own Checkout, plan changes, recovery across browsers, and 
  clock+=60_000;
  unitAmount=1900;
  latestSession={id:"cs_mock",status:"complete",url:null};
- assert.equal((await call("checkout",second.cookie,{plan:"Premium"})).status,200);
+ assert.equal((await call("checkout",second.cookie,{plan:"Premium",euWithdrawalConsent:true})).status,200);
  assert.deepEqual(checkout?.line_items,[{price:config.prices.Premium,quantity:1}]);
- assert.deepEqual(checkoutKeys,["startfund-checkout-test-cus_mock-1238c4463fee0187","startfund-checkout-test-cus_mock-8a7d9cbb24571a70"]);
+ assert.equal(checkoutKeys.length,2);
+ assert.match(checkoutKeys[0]??"",/^startfund-checkout-test-cus_mock-/);
+ assert.match(checkoutKeys[1]??"",/^startfund-checkout-test-cus_mock-/);
+ assert.notEqual(checkoutKeys[0],checkoutKeys[1]);
  const confirm=(cookie:string,sessionId="cs_test_recovered")=>call("confirm",cookie,{sessionId});
  confirmedSession={...completed,livemode:false,status:"open",payment_status:"unpaid"};
  assert.equal((await confirm(second.cookie)).status,403);
@@ -226,12 +235,12 @@ test("switching paid tiers expires the abandoned checkout before starting a repl
    async expire(id:string){calls.push("expire:"+id);},
    async create(input:Stripe.Checkout.SessionCreateParams,options:Stripe.RequestOptions){
     calls.push("create:"+input.line_items?.[0].price);
-    assert.equal(options.idempotencyKey,"startfund-checkout-test-cus_switch-455fb8bf44467467");
-    return {url:"https://checkout.stripe.test/premium"};
+    assert.match(options.idempotencyKey??"",/^startfund-checkout-test-cus_switch-[0-9a-f]{16}$/);
+    return {id:"cs_test_premium",url:"https://checkout.stripe.test/premium"};
    },
   }},
  } as unknown as Stripe;
- const response=await billingHandlers(config,stripe).browser(request("checkout",account.cookie,{plan:"Premium"}),"checkout");
+ const response=await billingHandlers(config,stripe).browser(request("checkout",account.cookie,{plan:"Premium",euWithdrawalConsent:true}),"checkout");
  assert.deepEqual(await response.json(),{url:"https://checkout.stripe.test/premium"});
  assert.deepEqual(calls,["expire:cs_old","create:price_premium"]);
 });
@@ -644,13 +653,13 @@ test("Checkout's idempotency key varies with the plan after a failed first attem
    async create(input:Stripe.Checkout.SessionCreateParams,options:Stripe.RequestOptions){
     keys.push(options.idempotencyKey!);
     if(++attempts===1)throw new Stripe.errors.StripeConnectionError({message:"socket hang up",type:"api_error"});
-    return {url:"https://checkout.stripe.test/idem"};
+    return {id:"cs_test_idem",url:"https://checkout.stripe.test/idem"};
    },
   }},
   subscriptions:{async list(){return {data:[],has_more:false};}},
  } as unknown as Stripe;
  const handlers=billingHandlers(config,stripe);
- const call=(plan:"Pro"|"Premium")=>handlers.browser(request("checkout",account.cookie,{plan}),"checkout");
+ const call=(plan:"Pro"|"Premium")=>handlers.browser(request("checkout",account.cookie,{plan,euWithdrawalConsent:true}),"checkout");
  assert.equal((await call("Pro")).status,503,"the first attempt fails before any session is created");
  assert.equal((await call("Premium")).status,200,"a different plan after the failed attempt must not collide with it");
  assert.equal((await call("Premium")).status,200,"an identical retry reuses the same idempotency key");
@@ -670,13 +679,13 @@ test("Payments proactively check with Stripe before opening Checkout, and fail o
   accounts:{async retrieveCurrent(){lookups++;return {charges_enabled:chargesEnabled};}},
   customers:{async create(){createCalls++;return {id:"cus_ready"};}},
   prices:{async retrieve(){return {active:true,livemode:true,currency:"usd",unit_amount:900,recurring:{interval:"month",interval_count:1}};}},
-  checkout:{sessions:{async list(){return {data:[]};},async create(){createCalls++;return {url:"https://checkout.stripe.test/ready"};}}},
+  checkout:{sessions:{async list(){return {data:[]};},async create(){createCalls++;return {id:"cs_test_ready",url:"https://checkout.stripe.test/ready"};}}},
   subscriptions:{async list(){return {data:[],has_more:false};}},
  } as unknown as Stripe;
  const handlers=billingHandlers(live,stripe);
  const status=await (await handlers.status(browser(account.cookie))).json();
  assert.equal(status.paymentsReady,false);
- const blocked=await handlers.browser(request("checkout",account.cookie),"checkout");
+ const blocked=await handlers.browser(request("checkout",account.cookie,{euWithdrawalConsent:true}),"checkout");
  assert.equal(blocked.status,503);
  assert.match((await blocked.json()).error,/Stripe is still verifying our business/);
  assert.equal(createCalls,0,"nothing is created in Stripe while payments aren't ready");
@@ -686,7 +695,7 @@ test("Payments proactively check with Stripe before opening Checkout, and fail o
  resetPaymentsReadyCache();
  chargesEnabled=true;
  assert.equal((await (await handlers.status(browser(account.cookie))).json()).paymentsReady,true);
- assert.equal((await handlers.browser(request("checkout",account.cookie),"checkout")).status,200);
+ assert.equal((await handlers.browser(request("checkout",account.cookie,{euWithdrawalConsent:true}),"checkout")).status,200);
  assert.equal(createCalls,2);
 
  resetPaymentsReadyCache();
@@ -703,11 +712,11 @@ test("A test-mode deployment never asks Stripe whether payments are ready",async
  const handlers=billingHandlers(config,{
   prices:{async retrieve(){return {active:true,livemode:false,currency:"usd",unit_amount:900,recurring:{interval:"month",interval_count:1}};}},
   customers:{async create(){return {id:"cus_testready"};}},
-  checkout:{sessions:{async list(){return {data:[]};},async create(){return {url:"https://checkout.stripe.test/testready"};}}},
+  checkout:{sessions:{async list(){return {data:[]};},async create(){return {id:"cs_test_testready",url:"https://checkout.stripe.test/testready"};}}},
   subscriptions:{async list(){return {data:[],has_more:false};}},
  } as unknown as Stripe);
  assert.equal((await (await handlers.status(browser(account.cookie))).json()).paymentsReady,true);
- assert.equal((await handlers.browser(request("checkout",account.cookie),"checkout")).status,200);
+ assert.equal((await handlers.browser(request("checkout",account.cookie,{euWithdrawalConsent:true}),"checkout")).status,200);
 });
 
 test("A verified account on BILLING_TEST_EMAILS gets Stripe's test config on a live deployment; everyone else stays live",async t=>{

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import {useEffect,useRef,useState,type FormEvent} from "react";
+import {euWithdrawalConsentText} from "../../lib/billing-consent-text";
 import {paidPrices,type PaidPlan,type Plan} from "../../lib/plans";
 import {registerSubscribeTool,webmcpAvailable,type SubscribeState} from "./webmcp";
 import {billingFallback,requestBilling} from "./billing-request";
@@ -31,6 +32,7 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
  const [waiting,setWaiting]=useState(success);
  const [attempt,setAttempt]=useState(0);
  const [confirm,setConfirm]=useState<{plan:PaidPlan;resolve:(ok:boolean)=>void}|null>(null);
+ const [euConsent,setEuConsent]=useState(false);
  const confirmRef=useRef<{resolve:(ok:boolean)=>void}|null>(null);
  const statusRef=useRef<SubscribeState|undefined>(undefined);
  const [celebrating,setCelebrating]=useState<PaidPlan|null>(null);
@@ -119,11 +121,12 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
    requestConfirm:plan=>{
     const {promise,resolve}=Promise.withResolvers<boolean>();
     confirmRef.current={resolve};
+    setEuConsent(false);
     setConfirm({plan,resolve});
     return promise;
    },
    startCheckout:async plan=>{
-    const data=await act("checkout",{plan},false);
+    const data=await act("checkout",{plan,euWithdrawalConsent:true},false);
     if(data.error)return data;
     if(data.url){window.location.assign(data.url);return {url:data.url};}
     return {error:billingFallback};
@@ -134,6 +137,7 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
    confirmRef.current?.resolve(false);
    confirmRef.current=null;
    setConfirm(null);
+   setEuConsent(false);
   };
  },[]);
 
@@ -146,9 +150,22 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
   setBusy(false);
   return data;
  }
+ function askCheckout(plan:PaidPlan){
+  const {promise,resolve}=Promise.withResolvers<boolean>();
+  confirmRef.current={resolve};
+  setEuConsent(false);
+  setConfirm({plan,resolve});
+  return promise;
+ }
  async function open(action:"checkout"|"portal",plan:Plan){
   setOpening(plan);
-  await act(action,action==="portal"&&plan===active?{}:{plan});
+  if(action==="checkout"&&(plan==="Pro"||plan==="Premium")){
+   const ok=await askCheckout(plan);
+   if(!ok){setOpening(undefined);return;}
+   await act("checkout",{plan,euWithdrawalConsent:true});
+  }else{
+   await act(action,action==="portal"&&plan===active?{}:{plan});
+  }
   setOpening(undefined);
  }
  function restorePro(event:FormEvent<HTMLFormElement>){
@@ -195,11 +212,14 @@ export function BillingControls({success=false,cards,current}:{success?:boolean;
    </form>}
   </>}</div>}
   {confirm&&<div className="panel" role="dialog" aria-label="Confirm subscription" style={{maxWidth:"34rem",margin:"1.5rem auto",textAlign:"center"}}>
-   <p>Subscribe to {confirm.plan} for ${paidPrices[confirm.plan]} per month? Payment happens on Stripe’s hosted checkout page.</p>
-   <p className="ws-billing-consent">Subscriptions renew monthly until canceled. By subscribing, you agree to the <Link href="/terms">Terms of Service</Link> and <Link href="/refund-policy">Refund Policy</Link>.</p>
+   <p>Subscribe to {confirm.plan} for ${paidPrices[confirm.plan]} USD per month, including VAT where applicable? The subscription renews monthly until you cancel. Payment happens on Stripe’s hosted checkout page. By subscribing, you agree to the <Link href="/terms">Terms of Service</Link> and <Link href="/refund-policy">Refund Policy</Link>.</p>
+   <label className="ws-billing-consent-check">
+    <input type="checkbox" checked={euConsent} onChange={e=>setEuConsent(e.target.checked)}/>
+    <span>{euWithdrawalConsentText}</span>
+   </label>
    <div className="action-strip">
-    <button className="primary" onClick={()=>{confirm.resolve(true);confirmRef.current=null;setConfirm(null);}}>Confirm {confirm.plan}</button>
-    <button className="secondary" onClick={()=>{confirm.resolve(false);confirmRef.current=null;setConfirm(null);}}>Cancel</button>
+    <button className="primary" disabled={!euConsent} onClick={()=>{confirm.resolve(true);confirmRef.current=null;setConfirm(null);setEuConsent(false);}}>Subscribe and pay</button>
+    <button className="secondary" onClick={()=>{confirm.resolve(false);confirmRef.current=null;setConfirm(null);setEuConsent(false);}}>Cancel</button>
    </div>
   </div>}
   {celebrating&&<Celebration plan={celebrating} onClose={()=>setCelebrating(null)}/>}

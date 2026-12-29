@@ -65,15 +65,15 @@ function fakeStripe(options:{rejectCreate?:boolean}={}){
 }
 
 let callerIp=0;
-const checkoutRequest=(token:string|undefined,body:unknown={},headers:Record<string,string>={})=>
+const checkoutRequest=(token:string|undefined,body:Record<string,unknown>={},headers:Record<string,string>={})=>
  new Request("https://startfund.test/api/account/checkout",{method:"POST",
   headers:{"content-type":"application/json","x-vercel-forwarded-for":`203.0.113.${(callerIp+=1)}`,
    ...(token?{authorization:`Bearer ${token}`}:{}),...headers},
-  body:JSON.stringify(body)});
+  body:JSON.stringify({euWithdrawalConsent:true,...body})});
 
 test("create_checkout dispatch posts the args to /api/account/checkout with the caller's bearer",async()=>{
  const calls:Array<{href:string;method:string;authorization:string|null;contentType:string|null;body:unknown}>=[];
- const reply=await respond({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"create_checkout",arguments:{plan:"Premium"}}},{
+ const reply=await respond({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"create_checkout",arguments:{plan:"Premium",euWithdrawalConsent:true}}},{
   url:"https://startfund.test",apiKey:"caller-token",
   fetchImpl:async(input:RequestInfo|URL,init?:RequestInit)=>{
    const headers=new Headers(init?.headers);
@@ -85,7 +85,7 @@ test("create_checkout dispatch posts the args to /api/account/checkout with the 
  assert.equal(reply.result?.isError,undefined);
  assert.deepEqual(JSON.parse(reply.result?.content?.[0]?.text??"null"),{url:"https://checkout.stripe.com/pay/cs_test_x"});
  assert.deepEqual(calls,[{href:"https://startfund.test/api/account/checkout",method:"POST",
-  authorization:"Bearer caller-token",contentType:"application/json",body:{plan:"Premium"}}]);
+  authorization:"Bearer caller-token",contentType:"application/json",body:{plan:"Premium",euWithdrawalConsent:true}}]);
  assert.deepEqual(publicSpecs.slice(-2).map((tool:{name:string})=>tool.name),["create_checkout","get_billing_status"],"the billing tools must stay appended at the end of publicSpecs in contract order");
 });
 

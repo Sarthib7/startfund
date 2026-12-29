@@ -3,6 +3,11 @@ import Stripe from "stripe";
 import {readAccount,validAccountOrigin} from "./accounts";
 import {alertBillingTeam} from "./billing-alerts";
 import {
+ acceptedEuWithdrawalConsent,attachConsentCheckoutSession,
+ latestConsentForAccount,recordEuWithdrawalConsent,sendCancellationConfirmedEmail,sendSubscriptionContractEmail,
+} from "./billing-consent";
+import {issueCancelToken,consumeCancelToken,sendCancelLinkEmail} from "./billing-cancel";
+import {
  billingAccount,billingConfig,billingConfigFor,billingEventSeen,billingOwner,billingTestConfig,
  claimProKey,hasBillingSubscription,recordBillingEvent,rememberBillingCustomer,restorableTestCustomer,restoreTestSubscription,
  billingDisputeAlreadyApplied,
@@ -16,7 +21,7 @@ import {legacyOwnerVisitor,withUsage} from "./usage";
 
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{"Cache-Control":"no-store"}});
 const invalid=()=>json({error:"Invalid billing request."},403);
-const opensStripe=(action:string)=>action==="checkout"||action==="portal";
+const opensStripe=(action:string)=>action==="checkout"||action==="portal"||action==="cancel";
 function trouble(kind:BillingTrouble,action:string){
  const {error,status}=billingTroubleReply(kind,opensStripe(action));
  return json({error},status);
@@ -41,7 +46,7 @@ async function reportInvalidSignature(message:string){
 // email) must get a fresh one, or Stripe refuses it as a replay with different parameters (#284).
 const idemHash=(...parts:string[])=>createHash("sha256").update(parts.join("\u0000")).digest("hex").slice(0,16);
 type Config=NonNullable<ReturnType<typeof billingConfig>>;
-type BrowserAction="checkout"|"confirm"|"portal"|"restore"|"claim";
+type BrowserAction="checkout"|"confirm"|"portal"|"restore"|"claim"|"cancel"|"cancel-request";
 
 // Browsers and resolvers keep every *.localhost name on this machine.
 const loopback=(host:string)=>["localhost","127.0.0.1","[::1]"].includes(host)||host.endsWith(".localhost");
@@ -73,14 +78,21 @@ function checkoutUrl({url}:{url:string|null}){
  return json({url});
 }
 
-async function checkoutCore(stripe:Stripe,config:Config,input:{plan?:unknown}|null,id:string,email:string,originOf:()=>string){
+async function checkoutCore(
+ stripe:Stripe,config:Config,input:{plan?:unknown;euWithdrawalConsent?:unknown}|null,
+ id:string,email:string,originOf:()=>string,request?:Request,
+){
  if(!(await paymentsReady(config,stripe)))throw new PaymentsNotReadyError();
  const {mode,prices}=config;
  const tier:PaidPlan=(input?.plan as PaidPlan)??"Pro";
  if(tier!=="Pro"&&tier!=="Premium")return invalid();
  const priceId=prices[tier];
  if(!priceId)return notSold(tier);
+ // Resolve origin before consent so agent deployments with no public origin still fail closed (503).
  const origin=originOf();
+ // Saul B2: express request for immediate performance (§ 356(4) BGB) must be recorded before Checkout.
+ if(!acceptedEuWithdrawalConsent(input?.euWithdrawalConsent))
+  return json({error:"Confirm the EU withdrawal acknowledgement before checkout."},400);
  const account=await billingAccount(mode,id);
  if(account&&account.plan!=="Free")return json({error:"You already have a paid plan. Use Manage billing."},409);
  const price=await stripe.prices.retrieve(priceId);
@@ -96,17 +108,30 @@ async function checkoutCore(stripe:Stripe,config:Config,input:{plan?:unknown}|nu
   return json({error:"You already have a subscription. Use Manage billing."},409);
  if(latest?.status==="open"){
   if(latest.client_reference_id!==id)return json({error:"Finish the other checkout before starting a new one."},409);
-  if(latest.metadata?.startfund_price===priceId)return checkoutUrl(latest);
+  if(latest.metadata?.startfund_price===priceId&&latest.metadata?.eu_withdrawal_consent==="1")return checkoutUrl(latest);
   await stripe.checkout.sessions.expire(latest.id);
  }
+ const consent=await recordEuWithdrawalConsent({
+  stripeMode:mode,accountId:id,plan:tier,
+  ip:request?.headers.get("x-forwarded-for")?.split(",")[0]?.trim()??null,
+  userAgent:request?.headers.get("user-agent")??null,
+ });
  const session=await stripe.checkout.sessions.create({
   mode:"subscription",customer,client_reference_id:id,line_items:[{price:priceId,quantity:1}],
   ui_mode:"hosted_page",billing_address_collection:"auto",phone_number_collection:{enabled:false},
   automatic_tax:{enabled:false},allow_promotion_codes:false,payment_method_collection:"always",
   submit_type:"auto",integration_identifier:"hosted_web_0001",origin_context:"web",
-  metadata:{startfund_price:priceId},
+  // EU withdrawal consent is collected on-site before this session (Saul S1). Stripe Dashboard
+  // terms_of_service URL is not assumed configured, so consent_collection is omitted here.
+  metadata:{
+   startfund_price:priceId,
+   eu_withdrawal_consent:"1",
+   eu_withdrawal_consent_id:consent.id,
+   eu_withdrawal_consented_at:consent.consentedAt,
+  },
   success_url:`${origin}/pricing/success?session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${origin}/pricing`,
  },{idempotencyKey:`startfund-checkout-${mode}-${customer}-${idemHash(latest?.id??"first",priceId,origin)}`});
+ if(session.id)await attachConsentCheckoutSession(mode,consent.id,session.id);
  if((await billingAccount(mode,id))?.customer!==customer){
   await stripe.checkout.sessions.expire(session.id);
   return json({error:"Your billing account changed. Try again."},409);
@@ -114,6 +139,40 @@ async function checkoutCore(stripe:Stripe,config:Config,input:{plan?:unknown}|nu
  const {analyticsDistinctId,trackSafe}=await import("./analytics");
  trackSafe("checkout_started",analyticsDistinctId(id),{plan:tier,mode});
  return checkoutUrl(session);
+}
+
+async function activePaidSubscription(stripe:Stripe,customer:string){
+ const listed=await stripe.subscriptions.list({customer,status:"all",limit:100});
+ return listed.data.find(s=>s.status==="active"||s.status==="trialing"||s.status==="past_due")??null;
+}
+
+function subscriptionPeriodEnd(sub:Stripe.Subscription){
+ const top=(sub as Stripe.Subscription&{current_period_end?:number}).current_period_end;
+ if(typeof top==="number")return top;
+ const item=sub.items?.data?.[0] as {current_period_end?:number}|undefined;
+ return typeof item?.current_period_end==="number"?item.current_period_end:null;
+}
+
+async function cancelSubscriptionCore(stripe:Stripe,config:Config,accountId:string,email:string,origin:string){
+ const account=await billingAccount(config.mode,accountId);
+ if(!account||account.plan==="Free"||!account.customer)
+  return json({error:"No paid subscription found for this account."},404);
+ const subscription=await activePaidSubscription(stripe,account.customer);
+ if(!subscription)return json({error:"No active subscription found to cancel."},404);
+ const periodEnd=subscriptionPeriodEnd(subscription);
+ if(subscription.cancel_at_period_end)
+  return json({ok:true,alreadyCanceling:true,plan:account.plan,endsAt:periodEnd?new Date(periodEnd*1000).toISOString():null});
+ const updated=await stripe.subscriptions.update(subscription.id,{cancel_at_period_end:true});
+ const endsUnix=subscriptionPeriodEnd(updated);
+ const endsAt=endsUnix?new Date(endsUnix*1000).toISOString():null;
+ await sendCancellationConfirmedEmail({
+  email,plan:account.plan,endsAt,eventId:`cancel-${subscription.id}-${endsUnix??"now"}`,
+ });
+ return json({
+  ok:true,plan:account.plan,endsAt,
+  message:`Cancellation confirmed. Access continues until ${endsAt??"the end of the paid period"}.`,
+  returnUrl:`${origin}/cancel?done=1`,
+ });
 }
 
 // Opens Stripe's portal: on the confirmation of one plan change when a plan is given, otherwise on its home page.
@@ -173,16 +232,50 @@ export function billingHandlers(liveConfig:Config|null=billingConfig(),liveStrip
    if(request.headers.get("authorization")||!validAccountOrigin(request)||
     !request.headers.get("content-type")?.startsWith("application/json"))return invalid();
    try{
+    const input=await request.json().catch(()=>null);
+    // Saul B8 / § 312k: cancel request and token confirm must work without a login session.
+    if(action==="cancel-request"){
+     const email=typeof input?.email==="string"?input.email.trim().toLowerCase():"";
+     if(!email||!email.includes("@")||email.length>254)return invalid();
+     const [row]=await (await db()).all("SELECT id,email FROM auth_user WHERE lower(email)=?",email);
+     if(row){
+      const accountId=String(row.id);
+      const {config:resolved}=await resolve(accountId);
+      if(resolved){
+       const account=await billingAccount(resolved.mode,accountId);
+       if(account&&account.plan!=="Free"){
+        const issued=await issueCancelToken({stripeMode:resolved.mode,accountId,email:String(row.email)});
+        if(issued)await sendCancelLinkEmail({email:String(row.email),token:issued.token});
+       }
+      }
+     }
+     return json({ok:true});
+    }
+    if(action==="cancel"&&typeof input?.token==="string"&&input.token){
+     const claimed=await consumeCancelToken(input.token);
+     if(!claimed)return json({error:"This cancellation link is invalid or expired."},401);
+     const {config:resolved,stripe:resolvedStripe}=await resolve(claimed.accountId);
+     if(!resolved||!resolvedStripe)return trouble("setup","cancel");
+     return cancelSubscriptionCore(resolvedStripe,resolved,claimed.accountId,claimed.email,siteOrigin(request));
+    }
     const user=await readAccount(request.headers);
     if(!user)return json({error:"Sign in to manage billing."},401);
     const {id}=user;
     const {config,stripe}=await resolve(id);
     if(!config||!stripe)return trouble("setup",action);
     const {mode,prices}=config;
-    const input=await request.json().catch(()=>null);
-    if(action==="checkout")return await withUsage(request,"checkout","billing_checkout",async identity=>{
+    if(action==="checkout"){
+     // Reject missing EU consent before metering so failed acknowledgements do not burn the burst limit.
+     if(!acceptedEuWithdrawalConsent(input?.euWithdrawalConsent))
+      return json({error:"Confirm the EU withdrawal acknowledgement before checkout."},400);
+     return await withUsage(request,"checkout","billing_checkout",async identity=>{
+      if(identity.accountId!==id)return invalid();
+      return checkoutCore(stripe,config,input,id,user.email,()=>siteOrigin(request),request);
+     });
+    }
+    if(action==="cancel")return await withUsage(request,"billing","billing_cancel",async identity=>{
      if(identity.accountId!==id)return invalid();
-     return checkoutCore(stripe,config,input,id,user.email,()=>siteOrigin(request));
+     return cancelSubscriptionCore(stripe,config,id,user.email,siteOrigin(request));
     });
     if(action==="restore"){
      if(mode!=="test")return json({error:"This subscription can’t be restored."},401);
@@ -244,12 +337,12 @@ export function billingHandlers(liveConfig:Config|null=billingConfig(),liveStrip
      if(identity.actor.startsWith("visitor:"))return json({error:"Sign in to start checkout."},401);
      if(!identity.accountId)return json({error:"This endpoint requires a signed-in account."},403);
      if(Number(request.headers.get("content-length")??"0")>65536)return json({error:"Checkout request too large."},413);
-     const input=await request.json().catch(()=>null) as {plan?:unknown}|null;
+     const input=await request.json().catch(()=>null) as {plan?:unknown;euWithdrawalConsent?:unknown}|null;
      const email=await accountEmail(identity.accountId);
      if(!email)throw new Error("missing auth_user row for "+identity.accountId);
      const {config,stripe}=await resolve(identity.accountId);
      if(!config||!stripe)return trouble("setup","checkout");
-     return checkoutCore(stripe,config,input,identity.accountId,email,()=>agentSiteOrigin());
+     return checkoutCore(stripe,config,input,identity.accountId,email,()=>agentSiteOrigin(),request);
     });
    }catch(err){
     logBillingError("billing_agent_error",err);
@@ -359,6 +452,15 @@ export function billingHandlers(liveConfig:Config|null=billingConfig(),liveStrip
       trackSafe("subscription_canceled",id,{mode,status:current.status});
      if(event.type==="invoice.payment_failed")
       trackSafe("payment_failed",id,{mode,status:current.status});
+    }
+    // Cancellation confirmation emails are sent from cancelSubscriptionCore (Saul B8).
+    // Contract confirmation email is durable-medium notice for § 356(5) Nr. 2 BGB (Saul B2).
+    if(event.type==="checkout.session.completed"&&tier&&owner.accountId){
+     const email=await accountEmail(owner.accountId);
+     const consent=await latestConsentForAccount(mode,owner.accountId);
+     if(email&&consent)await sendSubscriptionContractEmail({
+      email,plan:tier,consentedAt:consent.consentedAt,consentText:consent.consentText,eventId:event.id,
+     });
     }
     return json({ok:true});
    }catch(error){
