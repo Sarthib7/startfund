@@ -229,6 +229,14 @@ test("published discovery puts the MCP endpoint and the guide on the app origin"
  assert.ok(ai.entries.some((entry: { url: string }) => entry.url === discovery.guideUrl), "the AI catalog must list the root skill");
 });
 
+test("proxy redirects /docs to the public skill guide without a login gate", async () => {
+ for (const path of ["/docs", "/docs/", "/docs/mcp"]) {
+  const response = await proxy(new NextRequest(`${discovery.origin}${path}`));
+  assert.equal(response.status, 308, path);
+  assert.equal(new URL(response.headers.get("location")!, discovery.origin).pathname, "/SKILL.md", path);
+ }
+});
+
 test("proxy lets /mcp, the subdomain /v1, and both skill paths through and still gates /app", async () => {
  for (const path of ["/mcp", "/SKILL.md", "/SKILLS.md"]) {
   const response = await proxy(new NextRequest(`${discovery.origin}${path}`));
