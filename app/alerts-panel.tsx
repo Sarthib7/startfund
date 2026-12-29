@@ -38,7 +38,7 @@ export function AlertsPanel({preview,several}:{preview:string|null;several:boole
   <section className="panel" aria-label="Email settings">
    {!state&&!failed&&<p role="status">Checking your plan…</p>}
    {!state&&failed&&<><p role="alert">We couldn’t load your alert settings.</p><button type="button" className="secondary" onClick={()=>void refresh()}>Try again</button></>}
-   {state?.eligible===false&&<><h2>Let new funding come to you</h2><p>With Premium you get a weekly email with new matches for all your products, plus alerts for the topics and countries you choose.</p><Link className="primary" href="/pricing">See Premium</Link></>}
+   {state?.eligible===false&&<><h2>Email delivery (Premium)</h2><p>Email digests and funding alerts need Premium. On Free you still see what’s new here in the app.</p><Link className="primary" href="/pricing">See Premium</Link></>}
    {state?.pending&&<div className="action-strip"><span>Check your inbox to confirm your subscription.</span><button type="button" className="secondary" disabled={busy} onClick={()=>void cancel()}>Cancel request</button></div>}
    {state?.eligible&&state.preferences&&<DeliveryPreferences key={JSON.stringify(state.preferences)} initial={state.preferences}/>}
    {error&&<p className="error" role="alert">{error}</p>}
