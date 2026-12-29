@@ -77,7 +77,51 @@ test("charge.dispute.created flags the customer and logs without issuing a refun
  }
 });
 
-test("past_due keeps the plan during the grace window, then drops to Free",async()=>{
+test("duplicate and out-of-order dispute events neither double-log nor reopen a dispute",async()=>{
+ const user=await account("dispute-dup@example.test");
+ await rememberBillingCustomer("test",user.id,"cus_dup");
+ const retrieved:string[]=[];
+ const stripe={
+  webhooks:signer,
+  charges:{async retrieve(id:string){retrieved.push(id);return {id,livemode:false,customer:"cus_dup"};}},
+ };
+ const handlers=billingHandlers(config,stripe as never);
+ delete process.env.RESEND_API_KEY;
+ delete process.env.RADAR_EMAIL_FROM;
+ const logged:unknown[][]=[];
+ const info=console.info;
+ console.info=(...args:unknown[])=>{logged.push(args);};
+ try{
+  const openedAt=Math.floor(Date.now()/1000);
+  const openedDispute={id:"dp_dup",object:"dispute",charge:"ch_dup",amount:999,currency:"usd",status:"needs_response",reason:"fraudulent",is_charge_refundable:true};
+  assert.equal((await handlers.webhook(signedEvent("evt_dp_dup_open","charge.dispute.created",openedAt,openedDispute))).status,200);
+  assert.equal(await billingDisputeOpen("test","cus_dup"),true);
+  assert.deepEqual(retrieved,["ch_dup"]);
+  const logsAfterOpen=logged.length;
+
+  // Redelivery of the same event is a no-op.
+  assert.equal((await handlers.webhook(signedEvent("evt_dp_dup_open","charge.dispute.created",openedAt,openedDispute))).status,200);
+  assert.equal(await billingDisputeOpen("test","cus_dup"),true);
+  assert.deepEqual(retrieved,["ch_dup"],"a duplicate dispute event must not re-fetch the charge");
+  assert.equal(logged.length,logsAfterOpen,"a duplicate dispute event must not log again");
+
+  assert.equal((await handlers.webhook(signedEvent("evt_dp_dup_close","charge.dispute.closed",openedAt+10,{
+   id:"dp_dup",object:"dispute",charge:"ch_dup",amount:999,currency:"usd",status:"won",reason:"fraudulent",
+   is_charge_refundable:false,
+  }))).status,200);
+  assert.equal(await billingDisputeOpen("test","cus_dup"),false);
+  const logsAfterClose=logged.length;
+
+  // A stale created event arriving after the close must not reopen the dispute.
+  assert.equal((await handlers.webhook(signedEvent("evt_dp_dup_stale","charge.dispute.created",openedAt-10,openedDispute))).status,200);
+  assert.equal(await billingDisputeOpen("test","cus_dup"),false,"an out-of-order created event must not reopen the dispute");
+  assert.equal(logged.length,logsAfterClose,"an out-of-order created event must not log an opening again");
+ }finally{
+  console.info=info;
+ }
+});
+
+test("past_due keeps the plan during the grace window anchored on past_due_since, then drops to Free",async()=>{
  const user=await account("grace@example.test");
  await rememberBillingCustomer("test",user.id,"cus_grace");
  const now=Math.floor(Date.now()/1000);
@@ -87,11 +131,18 @@ test("past_due keeps the plan during the grace window, then drops to Free",async
  await recordBillingEvent("test","evt_grace_past",now,"cus_grace","sub_grace","past_due","Pro");
  assert.equal((await billingAccount("test",user.id))?.plan,"Pro","still entitled inside the grace window");
 
+ // A second past_due event reuses the original past_due_since anchor instead of re-anchoring it.
+ await recordBillingEvent("test","evt_grace_past_again",now+30,"cus_grace","sub_grace","past_due","Pro");
+ assert.equal((await billingAccount("test",user.id))?.plan,"Pro","a repeated past_due event stays inside the same grace window");
+
  await (await db()).run(
-  "UPDATE billing_subscriptions_v2 SET event_created=? WHERE stripe_mode='test' AND id='sub_grace'",
+  "UPDATE billing_subscriptions_v2 SET past_due_since=? WHERE stripe_mode='test' AND id='sub_grace'",
   now-PAST_DUE_GRACE_SECONDS-60,
  );
  assert.equal((await billingAccount("test",user.id))?.plan,"Free");
+
+ await recordBillingEvent("test","evt_grace_past_late",now+60,"cus_grace","sub_grace","past_due","Pro");
+ assert.equal((await billingAccount("test",user.id))?.plan,"Free","a repeated past_due event does not extend the grace window");
 });
 
 test("alertBillingTeam posts through Resend when configured and never refunds",async()=>{
