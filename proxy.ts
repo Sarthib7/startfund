@@ -13,7 +13,7 @@ const oauthWellKnown=(path:string)=>path.startsWith("/.well-known/oauth-authoriz
 // below, not through publicPaths. The skill documents are meant to be readable
 // by any agent, so the beta session must not cover these paths.
 // /api/x402/report gates on the x402 PAYMENT-SIGNATURE header instead of a session: a paying agent sends no Authorization header and no beta cookie, so the exact path is allowlisted to keep session auth from shadowing the payment.
-const publicPaths=new Set(["/SKILL.md","/SKILLS.md","/openapi-v1.yaml","/api/x402/report"]);
+const publicPaths=new Set(["/SKILL.md","/SKILLS.md","/openapi-v1.yaml","/api/x402/report","/api/health"]);
 // Public HTML pages that must render without a beta session, and still receive
 // a CSP nonce from this proxy. Includes the legal pages (terms, privacy, and
 // refund policy) so they stay readable to anyone.
