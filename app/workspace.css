@@ -60,7 +60,13 @@ body:has(.ws dialog[open]){overflow:hidden}
 .ws .ws-nav a{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:9px;color:var(--muted);font-size:15px;font-weight:500;text-decoration:none}
 .ws .ws-nav a:hover{background:var(--surface-soft);color:var(--ink)}
 .ws .ws-nav a[aria-current]{background:var(--accent-soft);color:var(--accent-strong);font-weight:600}
-.ws-account{margin-top:auto;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:center;gap:4px}
+.ws-account{margin-top:auto;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.ws-feedback{width:100%}
+.ws-feedback-compact{width:auto}
+.ws-feedback > button{width:100%}
+.ws-feedback-compact > button{width:auto;min-height:36px;padding:0 10px;font-size:13px}
+.ws-feedback-panel{margin-top:8px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft)}
+.ws-feedback-note{margin:8px 0;color:var(--muted);font-size:13px;line-height:1.4}
 .ws .ws-profile{flex:1;min-width:0;min-height:52px;display:flex;align-items:center;gap:10px;padding:0 8px;border-radius:9px;color:var(--ink);text-decoration:none}
 .ws .ws-profile:hover{background:var(--surface-soft)}
 .ws .ws-profile[aria-current]{background:var(--accent-soft)}

@@ -49,7 +49,7 @@ export function LoginForm({next,inviteOnly,initialEmail=""}:{next:string;inviteO
   }catch(error){setError(error instanceof Error?error.message:"Unable to send a sign-in link.");}
   finally{setBusy(false);}
  }
- if(sent)return <LoginSuccess/>;
+ if(sent)return <><LoginSuccess/><LoginHelp/></>;
  const showCode=inviteOnly||codeOpen;
  return <>
   <form className="login-form setup" onSubmit={submit}>
@@ -61,5 +61,10 @@ export function LoginForm({next,inviteOnly,initialEmail=""}:{next:string;inviteO
    <p role="alert">{error}</p>
   </form>
   {inviteOnly&&<p className="auth-alt">No invite yet? Enter your email above and we add you to the list.</p>}
+  <LoginHelp/>
  </>;
+}
+
+function LoginHelp(){
+ return <p className="auth-alt login-help">Sign-in link missing? Check spam, wait a few minutes, then request again. Still stuck? Email <a href="mailto:hello@ironvale.llc">hello@ironvale.llc</a> from the address you used above.</p>;
 }
