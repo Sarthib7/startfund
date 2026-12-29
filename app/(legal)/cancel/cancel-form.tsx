@@ -14,6 +14,7 @@ export function CancelForm(){
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [received,setReceived]=useState(false);
+ const [receivedAt,setReceivedAt]=useState("");
 
  async function submit(event:FormEvent){
   event.preventDefault();
@@ -32,6 +33,7 @@ export function CancelForm(){
     setError(data.error||"Could not send the cancellation request. Try again or contact hello@ironvale.llc.");
     return;
    }
+   setReceivedAt(new Date().toLocaleString());
    setReceived(true);
   }catch{
    setError("Could not send the cancellation request. Try again or contact hello@ironvale.llc.");
@@ -44,6 +46,8 @@ export function CancelForm(){
   return <section className="legal-cancel-result" aria-live="polite">
    <h2>Kündigung eingegangen / Cancellation received</h2>
    <p>We received your cancellation request. A confirmation email has been sent to the address you provided. If your details cannot be matched automatically, the request is held for internal review and remains effective from the time we received it.</p>
+   <p>Eingegangen am / Received on: {receivedAt}</p>
+   <button className="primary" type="button" onClick={()=>window.print()}>Drucken / speichern / Print / save</button>
   </section>;
  }
 
@@ -77,10 +81,10 @@ export function CancelForm(){
   <fieldset>
    <legend>Kündigungszeitpunkt / Cancellation date</legend>
    <label><input type="radio" name="when" checked={when==="earliest"} onChange={()=>setWhen("earliest")}/> Zum nächstmöglichen Zeitpunkt / At the earliest possible date</label>
-   <label><input type="radio" name="when" checked={when==="date"} onChange={()=>setWhen("date")}/> Zum [DATE] / On [DATE]</label>
+   <label><input type="radio" name="when" checked={when==="date"} onChange={()=>setWhen("date")}/> Zum gewünschten Datum / On chosen date</label>
    {when==="date"&&<input type="date" value={date} onChange={e=>setDate(e.target.value)} required={when==="date"}/>}
   </fieldset>
-  <button className="primary" type="submit" disabled={busy}>Jetzt kündigen / Cancel now</button>
+  <button className="primary" type="submit" disabled={busy}>Jetzt kündigen</button>
   {error&&<p className="error" role="alert">{error}</p>}
  </form>;
 }

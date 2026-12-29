@@ -15,8 +15,7 @@ export default function PrivacyPolicy(){
    30 N Gould St, Ste 100, Sheridan, WY 82801, United States<br/>
    Email: <a href="mailto:hello@ironvale.llc">hello@ironvale.llc</a></p>
    <p><strong>EU representative (Art. 27 GDPR)</strong></p>
-   <p>Our representative in the European Union under Art. 27 GDPR is: [EU REPRESENTATIVE: NAME AND ADDRESS, TO BE APPOINTED]. You can contact our representative on all issues related to the processing of your personal data.</p>
-   <p>[UK representative under Art. 27 UK GDPR, if appointed: NAME AND ADDRESS]</p>
+   <p>We have not appointed a separate EU representative; contact us at <a href="mailto:hello@ironvale.llc">hello@ironvale.llc</a> for data-protection matters.</p>
   </section>
   <section>
    <h2>2. Personal Data We Collect</h2>
@@ -73,12 +72,12 @@ export default function PrivacyPolicy(){
      <caption>Recipients and processors</caption>
      <thead><tr><th scope="col">Provider</th><th scope="col">Purpose</th><th scope="col">Location of processing</th></tr></thead>
      <tbody>
-      <tr><td>Stripe</td><td>Payments, subscriptions, billing</td><td>[COUNTRY/REGION, TO BE CONFIRMED]</td></tr>
-      <tr><td>Vercel</td><td>Hosting the StartFund app</td><td>[COUNTRY/REGION, TO BE CONFIRMED]</td></tr>
-      <tr><td>Railway</td><td>Hosting the MCP upstream, where used</td><td>[COUNTRY/REGION, TO BE CONFIRMED]</td></tr>
-      <tr><td>Turso</td><td>Storing accounts, profiles, usage and reports</td><td>[COUNTRY/REGION, TO BE CONFIRMED]</td></tr>
-      <tr><td>Resend</td><td>Sign-in links, alerts, digests, service emails</td><td>[COUNTRY/REGION, TO BE CONFIRMED]</td></tr>
-      <tr><td>[AI MODEL PROVIDER(S) USED IN PRODUCTION]</td><td>AI-assisted analyses and profile drafts you request</td><td>[COUNTRY/REGION]</td></tr>
+      <tr><td>Stripe</td><td>Payments, subscriptions, billing</td><td>United States; EEA via Stripe Payments Europe Ltd, Ireland</td></tr>
+      <tr><td>Vercel</td><td>Hosting the StartFund app</td><td>United States</td></tr>
+      <tr><td>Railway</td><td>Hosting the MCP upstream, where used</td><td>United States</td></tr>
+      <tr><td>Turso</td><td>Storing accounts, profiles, usage and reports</td><td>United States</td></tr>
+      <tr><td>Resend</td><td>Sign-in links, alerts, digests, service emails</td><td>United States</td></tr>
+      <tr><td>Anthropic</td><td>AI-assisted analyses and profile drafts you request</td><td>United States</td></tr>
      </tbody>
     </table>
    </div>
@@ -96,12 +95,12 @@ export default function PrivacyPolicy(){
      <caption>Retention periods</caption>
      <thead><tr><th scope="col">Data</th><th scope="col">Retention</th></tr></thead>
      <tbody>
-      <tr><td>Account, profile, saved matches, reports and shared report snapshots</td><td>While your account is active. After you delete content or close your account, deleted within [30] days, except as below</td></tr>
-      <tr><td>Backups</td><td>Overwritten within [30] days</td></tr>
-      <tr><td>Server and security logs</td><td>[30] days</td></tr>
-      <tr><td>Support communications</td><td>[24] months after the request is closed</td></tr>
+      <tr><td>Account, profile, saved matches, reports and shared report snapshots</td><td>While your account is active. After you delete content or close your account, deleted within 30 days, except as below</td></tr>
+      <tr><td>Backups</td><td>Overwritten within 30 days</td></tr>
+      <tr><td>Server and security logs</td><td>30 days</td></tr>
+      <tr><td>Support communications</td><td>24 months after the request is closed</td></tr>
       <tr><td>Invoices, payment and accounting records</td><td>8 years from the end of the year in which the record was created, or longer where applicable law requires it.</td></tr>
-      <tr><td>Records of consent and withdrawal</td><td>[3] years after the end of the year in which the contract ended, or longer if needed for legal claims</td></tr>
+      <tr><td>Records of consent and withdrawal</td><td>3 years after the end of the year in which the contract ended, or longer if needed for legal claims</td></tr>
       <tr><td>Anonymous visitor usage records</td><td>35 days</td></tr>
      </tbody>
     </table>
@@ -114,7 +113,7 @@ export default function PrivacyPolicy(){
   <section>
    <h2>8. Your Rights</h2>
    <p>Depending on your location, you may have rights regarding your personal data, including the right to access your personal data, correct inaccurate data, delete data, export or receive a copy of data in a portable format, object to or restrict certain processing, and withdraw consent where processing is based on consent.</p>
-   <p>You also have the right to object at any time, on grounds relating to your particular situation, to processing based on legitimate interests (Art. 21 GDPR), and the right to lodge a complaint with a data protection supervisory authority, in particular in the EU member state where you live, work, or where the alleged infringement took place (Art. 77 GDPR). For Berlin, this is the Berlin Commissioner for Data Protection and Freedom of Information [confirm competent authority]. We respond to requests within one month (Art. 12(3) GDPR).</p>
+   <p>You also have the right to object at any time, on grounds relating to your particular situation, to processing based on legitimate interests (Art. 21 GDPR), and the right to lodge a complaint with a data protection supervisory authority, in particular in the EU member state where you live, work, or where the alleged infringement took place (Art. 77 GDPR). We respond to requests within one month (Art. 12(3) GDPR).</p>
    <p>To exercise these rights, contact us at <a href="mailto:hello@ironvale.llc">hello@ironvale.llc</a>. We may need to verify your identity before acting on a request. We will respond as required by applicable law, and some rights may be limited by law or by the rights of others.</p>
   </section>
   <section>

@@ -181,14 +181,19 @@ export async function sendCancelReceiptEmail(input:{
  receivedAt:string;
  requestId:string;
  keepSubscriptionUrl?:string|null;
+ endsAt?:string|null;
 }){
  const origin=siteOrigin();
  const paragraphs=[
   `Hello ${input.name},`,
   `We received your cancellation request for your StartFund subscription on ${input.receivedAt}.`,
   "A copy of this confirmation is kept for our records. If the account details cannot be matched automatically, the request is held for internal review and remains effective from the time we received it.",
-  "You keep access through the end of any paid period once cancellation is processed.",
  ];
+ if(input.endsAt){
+  paragraphs.push(`Your subscription ends on ${input.endsAt}. You keep access until then.`);
+ }else{
+  paragraphs.push("Your cancellation is effective from the time we received it, and you keep access through the end of any paid period.");
+ }
  if(input.keepSubscriptionUrl){
   paragraphs.push(`If you did not ask for this, you can keep your subscription here: ${input.keepSubscriptionUrl}`);
  }

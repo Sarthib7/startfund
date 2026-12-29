@@ -97,7 +97,7 @@ async function checkoutCore(
  if(!priceId)return notSold(tier);
  // Resolve origin before consent so agent deployments with no public origin still fail closed (503).
  const origin=originOf();
- // Saul B2: express request for immediate performance (§ 356(4) BGB) must be recorded before Checkout.
+ // Saul B2: express request for immediate performance (§ 356(5) Nr. 2 BGB) must be recorded before Checkout.
  if(!acceptedEuWithdrawalConsent(input?.euWithdrawalConsent))
   return json({error:"Confirm the EU withdrawal acknowledgement before checkout."},400);
  const account=await billingAccount(mode,id);
@@ -127,8 +127,9 @@ async function checkoutCore(
   mode:"subscription",customer,client_reference_id:id,line_items:[{price:priceId,quantity:1}],
   ui_mode:"hosted_page",billing_address_collection:"auto",phone_number_collection:{enabled:false},
   automatic_tax:{enabled:false},allow_promotion_codes:false,payment_method_collection:"always",
-  submit_type:"auto",integration_identifier:"hosted_web_0001",origin_context:"web",
-  // EU withdrawal consent is collected on-site before this session (Saul S1). Stripe Dashboard
+  submit_type:"pay",integration_identifier:"hosted_web_0001",origin_context:"web",
+ custom_text:{submit:{message:`Subscribe to StartFund ${tier} for $${paidPrices[tier]} USD per month. The subscription renews monthly until you cancel. You can withdraw within 14 days using the "Vertrag widerrufen" link in the website footer.`}},
+  // EU withdrawal consent is collected on-site before this session. Stripe Dashboard
   // terms_of_service URL is not assumed configured, so consent_collection is omitted here.
   metadata:{
    startfund_price:priceId,
@@ -162,7 +163,7 @@ function subscriptionPeriodEnd(sub:Stripe.Subscription){
 
 type CancelMatchResult=
  |{matched:false}
- |{matched:true;scheduled:false;alreadyCancelling:true;subscriptionId:string}
+ |{matched:true;scheduled:false;alreadyCancelling:true;subscriptionId:string;endsAt:string|null}
  |{matched:true;scheduled:true;alreadyCancelling:false;subscriptionId:string;endsAt:string|null};
 
 async function cancelMatchedSubscription(stripe:Stripe,config:Config,accountId:string):Promise<CancelMatchResult>{
@@ -171,7 +172,11 @@ async function cancelMatchedSubscription(stripe:Stripe,config:Config,accountId:s
  const subscription=await activePaidSubscription(stripe,account.customer);
  if(!subscription)return {matched:false};
  if(subscription.cancel_at_period_end){
-  return {matched:true,scheduled:false,alreadyCancelling:true,subscriptionId:subscription.id};
+  const endsUnix=subscriptionPeriodEnd(subscription);
+  return {
+   matched:true,scheduled:false,alreadyCancelling:true,subscriptionId:subscription.id,
+   endsAt:endsUnix?new Date(endsUnix*1000).toISOString():null,
+  };
  }
  const updated=await stripe.subscriptions.update(subscription.id,{cancel_at_period_end:true});
  const endsUnix=subscriptionPeriodEnd(updated);
@@ -205,6 +210,7 @@ async function publicCancelRequest(
  let status:"received"|"review"="review";
  let keepSubscriptionUrl:string|null=null;
  let scheduledSubscriptionId:string|null=null;
+ let cancellationEndsAt:string|null=null;
  let resolvedMode:"test"|"live"|null=null;
  // Ordinary + earliest + matching email (and plan if given) → cancel at period end. Name is collected, not matched.
  const canAutoCancel=cancelType==="ordinary"&&when==="earliest";
@@ -220,6 +226,7 @@ async function publicCancelRequest(
      const result=await cancelMatchedSubscription(stripe,config,accountId);
      if(result.matched){
       status="received";
+      cancellationEndsAt=result.endsAt;
       if(result.scheduled)scheduledSubscriptionId=result.subscriptionId;
      }
     }catch(err){logBillingError("billing_cancel_match_error",err);status="review";}
@@ -251,6 +258,7 @@ async function publicCancelRequest(
  try{
   await sendCancelReceiptEmail({
    email,name,receivedAt:recorded.receivedAt,requestId:recorded.id,keepSubscriptionUrl,
+   endsAt:cancellationEndsAt,
   });
  }catch(err){
   logBillingError("billing_cancel_receipt_error",err);

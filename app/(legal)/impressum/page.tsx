@@ -15,10 +15,14 @@ export default function Impressum(){
    <p>30 N Gould St, Ste 100<br/>
    Sheridan, WY 82801<br/>
    United States</p>
+   <p>Mailing address: 30 N Gould St, Ste R<br/>
+   Sheridan, WY 82801<br/>
+   United States</p>
+   <p>Principal office: Nagpur, Maharashtra, India</p>
   </section>
   <section>
    <h2>Vertreten durch / Represented by</h2>
-   <p>[REPRESENTATIVE — TO BE DECIDED BY SARTHI]</p>
+   <p>Pratibha Borkar, sole member</p>
   </section>
   <section>
    <h2>Kontakt / Contact</h2>

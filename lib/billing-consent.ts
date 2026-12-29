@@ -116,7 +116,7 @@ export async function sendSubscriptionContractEmail(input:{
  const origin=siteOrigin();
  const price=paidPrices[input.plan];
  const cancelUrl=origin?`${origin}/cancel`:`/cancel`;
- // Saul A2/B2 durable-medium confirmation. Withdrawal instructions and model form are also on /refund-policy.
+ // Durable-medium confirmation per § 356(5) Nr. 2 BGB / § 312f BGB. Withdrawal instructions and model form are also on /refund-policy.
  const {html,text}=emailTemplate({
   origin:origin??undefined,
   preheader:`Your StartFund ${input.plan} subscription: confirmation and withdrawal information.`,
@@ -156,7 +156,7 @@ export async function sendCancellationConfirmedEmail(input:{
     ?`Your paid access continues until ${input.endsAt}. Future renewals are stopped.`
     :"Future renewals are stopped. Access follows the end of your current paid period when Stripe reports it.",
   ],
-  button:origin?{label:"Open Startfund",url:origin}:undefined,
+  button:origin?{label:"Verträge hier kündigen",url:origin}:undefined,
   note:"If you did not request this cancellation, contact hello@ironvale.llc.",
  });
  await sendResend(

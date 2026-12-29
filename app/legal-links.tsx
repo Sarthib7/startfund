@@ -8,8 +8,8 @@ export const legalPages=[
  {href:"/privacy",label:"Privacy Policy"},
  {href:"/refund-policy",label:"Refund Policy"},
  {href:"/impressum",label:"Impressum"},
- {href:"/cancel",label:"Verträge hier kündigen / Cancel contracts here"},
- {href:"/withdraw",label:"Vertrag widerrufen / Withdraw from contract"},
+ {href:"/cancel",label:"Verträge hier kündigen"},
+ {href:"/withdraw",label:"Vertrag widerrufen"},
 ] as const;
 
 export function LegalLinks({className}:{className?:string}){

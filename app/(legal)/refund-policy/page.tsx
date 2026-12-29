@@ -15,7 +15,7 @@ export default function RefundPolicy(){
   </section>
   <section>
    <h2>2. Canceling Your Subscription</h2>
-   <p>You can cancel your subscription at any time through Manage billing in Startfund, the Stripe Customer Portal, or the <Link href="/cancel">“Cancel contracts here” / “Verträge hier kündigen”</Link> button. Cancellation stops future renewals, and you keep access to your paid plan through the end of the paid period.</p>
+   <p>You can cancel your subscription at any time through Manage billing in Startfund, the Stripe Customer Portal, or the <Link href="/cancel">“Verträge hier kündigen”</Link> button. Cancellation stops future renewals, and you keep access to your paid plan through the end of the paid period.</p>
   </section>
   <section>
    <h2>3. Right of withdrawal for consumers (EU/EEA and UK)</h2>
@@ -24,7 +24,7 @@ export default function RefundPolicy(){
    <p><em>Right of withdrawal</em></p>
    <p>You have the right to withdraw from this contract within 14 days without giving any reason.</p>
    <p>The withdrawal period expires 14 days after the day the contract was concluded.</p>
-   <p>To exercise the right of withdrawal, you must inform us, Ironvale Technologies LLC, 30 N Gould St, Ste R, Sheridan, WY 82801, USA, email: hello@ironvale.llc, of your decision to withdraw from this contract by an unequivocal statement (for example a letter sent by post or an email). You may use the attached model withdrawal form, but it is not obligatory. You can also withdraw online using the &quot;Withdraw from contract&quot; / &quot;Vertrag widerrufen&quot; function at <Link href="/withdraw">https://startfund.ironvale.llc/withdraw</Link>.</p>
+   <p>To exercise the right of withdrawal, you must inform us, Ironvale Technologies LLC, 30 N Gould St, Ste 100, Sheridan, WY 82801, USA, email: hello@ironvale.llc, of your decision to withdraw from this contract by an unequivocal statement (for example a letter sent by post or an email). You may use the attached model withdrawal form, but it is not obligatory. You can also withdraw online using the “Withdraw from contract” / “Vertrag widerrufen” function at <Link href="/withdraw">https://startfund.ironvale.llc/withdraw</Link>.</p>
    <p>To meet the withdrawal deadline, it is sufficient for you to send your communication concerning your exercise of the right of withdrawal before the withdrawal period has expired.</p>
    <p><em>Effects of withdrawal</em></p>
    <p>If you withdraw from this contract, we shall reimburse all payments received from you, without undue delay and in any event not later than 14 days from the day on which we are informed about your decision to withdraw from this contract. We will carry out such reimbursement using the same means of payment as you used for the initial transaction, unless expressly agreed otherwise with you; in any event, you will not incur any fees as a result of such reimbursement.</p>
@@ -33,7 +33,7 @@ export default function RefundPolicy(){
    <p>Your right of withdrawal expires before the end of the 14 days if we have fully provided the service, and only if you expressly requested that we begin before the end of the withdrawal period and acknowledged that you lose your right of withdrawal once the contract has been fully performed, and we sent you confirmation of this on a durable medium (for example email).</p>
    <h3>Model withdrawal form</h3>
    <p>(complete and return this form only if you wish to withdraw from the contract)</p>
-   <p>To: Ironvale Technologies LLC, 30 N Gould St, Ste R, Sheridan, WY 82801, USA, email: hello@ironvale.llc</p>
+   <p>To: Ironvale Technologies LLC, 30 N Gould St, Ste 100, Sheridan, WY 82801, USA, email: hello@ironvale.llc</p>
    <p>I/We (*) hereby withdraw from the contract concluded by me/us (*) for the provision of the following service: [StartFund plan, Pro / Premium]</p>
    <p>Ordered on (*) / account email: _______________</p>
    <p>Name of consumer(s): _______________</p>
@@ -44,7 +44,7 @@ export default function RefundPolicy(){
   </section>
   <section>
    <h2>4. Cancellation and unused time</h2>
-   <p>You can cancel your subscription at any time, including through the &quot;Cancel contracts here&quot; / &quot;Verträge hier kündigen&quot; button. Cancellation stops future renewals, and you keep access until the end of the paid period. Apart from your statutory rights, including the right of withdrawal above, we do not refund unused time or partial billing periods.</p>
+   <p>You can cancel your subscription at any time, including through the “Verträge hier kündigen” button. Cancellation stops future renewals, and you keep access until the end of the paid period. Apart from your statutory rights, including the right of withdrawal above, we do not refund unused time or partial billing periods.</p>
   </section>
   <section>
    <h2>5. Other refunds</h2>

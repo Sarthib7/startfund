@@ -56,7 +56,7 @@ export function WithdrawForm(){
    <p><strong>Email for receipt:</strong> {email}</p>
    <div className="action-strip" style={{display:"flex",gap:12,flexWrap:"wrap"}}>
     <button className="primary" type="button" disabled={busy} onClick={()=>void confirmWithdraw()}>
-     Widerruf bestätigen / Confirm withdrawal
+     Widerruf bestätigen
     </button>
     <button className="secondary" type="button" disabled={busy} onClick={()=>setStep("form")}
      style={{minHeight:44,padding:"0 18px",border:"1px solid var(--line)",borderRadius:8,background:"transparent",color:"var(--ink)",cursor:"pointer"}}>

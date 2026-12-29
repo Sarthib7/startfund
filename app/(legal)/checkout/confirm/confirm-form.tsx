@@ -38,6 +38,7 @@ export function CheckoutConfirmForm({token,plan}:{token:string;plan:PaidPlan}){
    <input type="checkbox" checked={euConsent} onChange={e=>setEuConsent(e.target.checked)}/>
    <span>{euWithdrawalConsentText}</span>
   </label>
+  <p>You have a 14-day right of withdrawal. You can <Link href="/withdraw">Vertrag widerrufen / Withdraw from contract</Link> within 14 days of subscribing.</p>
   <button className="primary" type="button" disabled={!euConsent||busy} onClick={()=>void continueToStripe()}>
    {busy?"Opening Stripe…":"Subscribe and pay"}
   </button>
