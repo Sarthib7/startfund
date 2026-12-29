@@ -318,7 +318,8 @@ test("checkout-consent creates Stripe checkout only after personal EU acknowledg
  assert.deepEqual(await ok.json(),{url:"https://checkout.stripe.test/consent"});
  assert.equal(created.length,1);
  assert.equal(created[0].submit_type,"pay");
- const submitMessage=created[0].custom_text?.submit?.message??"";
+ const submitText=created[0].custom_text?.submit;
+ const submitMessage=typeof submitText==="string"?submitText:submitText?.message??"";
  assert.match(submitMessage,/monthly/i);
  assert.match(submitMessage,/renew/i);
  assert.match(submitMessage,/withdraw/i);
