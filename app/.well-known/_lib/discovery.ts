@@ -2,6 +2,11 @@
 // network, so a value change shows up as a failing assertion, not a green run.
 export const origin = "https://startfund.app";
 
+// The public REST API lives on its own host; /v1 is the base path for every
+// published endpoint.
+export const apiOrigin = "https://api.startfund.app";
+export const apiBaseUrl = `${apiOrigin}/v1`;
+
 // The public agent-facing entrypoint, served by the gateway in app/mcp/route.ts.
 // It is also the OAuth audience. proxy.ts also serves /v1 on mcp.startfund.app.
 export const mcpEndpoint = "https://startfund.app/mcp";

@@ -248,6 +248,9 @@ test("proxy lets /mcp, the subdomain /v1, and both skill paths through and still
  assert.equal(v1.headers.get("x-middleware-rewrite"), "https://mcp.startfund.app/mcp", "the subdomain /v1 serves the gateway without naming mcp twice");
  const v1AppHost = await proxy(new NextRequest("https://startfund.app/v1", { method: "POST" }));
  assert.equal(v1AppHost.status, 307, "/v1 on the app host is not rewritten; it stays default-denied behind the beta login redirect");
+ const v1Search = await proxy(new NextRequest("https://api.startfund.app/v1/search", { method: "POST" }));
+ assert.equal(v1Search.headers.get("x-middleware-rewrite"), "https://api.startfund.app/api/v1/search", "the api subdomain /v1 maps onto the app's /api/v1 routes");
+ assert.equal(v1Search.headers.get("location"), null, "the api subdomain is not behind the beta login redirect");
  const app = await proxy(new NextRequest(`${discovery.origin}/app`));
  assert.equal(app.status, 307);
  const login = new URL(app.headers.get("location")!);
@@ -309,4 +312,15 @@ test("proxy challenges unauthenticated v1 API callers with Bearer", async () => 
  const other = await proxy(new NextRequest(`${discovery.origin}/api/radar`));
  assert.equal(other.status, 401);
  assert.equal(other.headers.get("www-authenticate"), null);
+});
+
+test("api.startfund.app/v1/search is rewritten for POST and is not login gated", async () => {
+ const response = await proxy(new NextRequest("https://api.startfund.app/v1/search", { method: "POST" }));
+ assert.equal(response.status, 200);
+ assert.equal(response.headers.get("x-middleware-rewrite"), "https://api.startfund.app/api/v1/search");
+ assert.equal(response.headers.get("location"), null, "the api subdomain /v1 must not redirect to the login page");
+
+ const appHost = await proxy(new NextRequest("https://startfund.app/v1/search", { method: "POST" }));
+ assert.equal(appHost.status, 307, "/v1/search on the app host stays behind the beta login redirect");
+ assert.equal(new URL(appHost.headers.get("location")!).pathname, "/login");
 });

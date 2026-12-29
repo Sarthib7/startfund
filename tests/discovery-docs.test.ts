@@ -172,6 +172,8 @@ test("the AI catalog manifest lists the MCP server and the guide with ARD identi
 });
 
 test("the OAuth discovery documents still reach the auth handler after the well-known split", async () => {
+ assert.equal(discovery.apiOrigin, "https://api.startfund.app");
+ assert.equal(discovery.apiBaseUrl, "https://api.startfund.app/v1");
  const authorization = await proxy(
   new NextRequest(`${discovery.origin}/.well-known/oauth-authorization-server/api/auth`),
  );
