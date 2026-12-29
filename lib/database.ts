@@ -146,6 +146,7 @@ async function open():Promise<Database>{
   };
   await ensureColumns(remoteStore);
   await client.batch(schema,"write");
+  await ensureColumns(remoteStore);
   return remoteStore;
  }
  const configured=localDatabasePath(process.env.RADAR_DB_PATH);
@@ -179,6 +180,7 @@ async function open():Promise<Database>{
  };
  await ensureColumns(localStore);
  db.exec(schema.join(";"));
+ await ensureColumns(localStore);
  secureFiles();
  return localStore;
 }
