@@ -50,8 +50,8 @@ const deliverySpec={name:"update_delivery_preferences",description:"Set newslett
   regions:{type:"array",items:{enum:["US","DE","UK","EU","Other"]},maxItems:5},
  },required:["weeklyDigest","alertFrequency","topics","regions"],additionalProperties:false
 }};
-const createCheckoutSpec={name:"create_checkout",description:"Create a Stripe-hosted checkout URL (default Pro). Charges nothing; user pays in the browser. Needs account OAuth. Pass euWithdrawalConsent true only after the user requested immediate start and acknowledged EU withdrawal early expiry (§ 356(4) BGB). Do not retry if paid, open, or payments disabled.",inputSchema:{
- type:"object",properties:{plan:{type:"string",enum:["Pro","Premium"]},euWithdrawalConsent:{type:"boolean",const:true}},required:["euWithdrawalConsent"],additionalProperties:false
+const createCheckoutSpec={name:"create_checkout",description:"Return a StartFund hosted checkout URL (default Pro). The buyer must open it, tick the EU withdrawal box personally, then pay on Stripe. Agent consent is not enough. Needs account OAuth. Do not retry if paid or payments disabled.",inputSchema:{
+ type:"object",properties:{plan:{type:"string",enum:["Pro","Premium"]}},additionalProperties:false
 }};
 const getBillingStatusSpec={name:"get_billing_status",description:"Read the signed-in account's plan, subscription state, plan prices, whether a Pro API key was issued and whether Premium is offered. Use it before create_checkout. Requires the account's OAuth access token; operator API keys are not account identities. Read-only; it charges nothing.",inputSchema:{
  type:"object",properties:{},additionalProperties:false

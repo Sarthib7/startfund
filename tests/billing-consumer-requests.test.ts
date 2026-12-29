@@ -1,0 +1,176 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import Stripe from "stripe";
+import {POST as verifyLink} from "../app/api/auth/magic-link/verify/route";
+import {issueAccountLink,readAccount,takeCapturedAccountLink} from "../lib/accounts";
+import {billingHandlers} from "../lib/billing";
+import {
+ issueCheckoutConsentToken,verifyCheckoutConsentToken,
+} from "../lib/billing-consumer-requests";
+import {billingAccount,recordBillingEvent,rememberBillingCustomer} from "../lib/billing-state";
+import {db} from "../lib/database";
+
+const origin="https://startfund.example";
+const config={secretKey:"sk_test_mock",mode:"test",webhookSecret:"whsec_mock",prices:{Pro:"price_pro",Premium:"price_premium"}} as const;
+process.env.RADAR_DB_PATH=":memory:";
+process.env.BETTER_AUTH_URL=origin;
+process.env.BETTER_AUTH_SECRET="test-only-better-auth-secret-with-32-bytes";
+process.env.REGISTRATION_MODE="open";
+process.env.RADAR_PUBLIC_ORIGIN=origin;
+process.env.STRIPE_SECRET_KEY=config.secretKey;
+process.env.STRIPE_WEBHOOK_SECRET=config.webhookSecret;
+process.env.STRIPE_PRICE_ID=config.prices.Pro;
+process.env.STRIPE_PREMIUM_PRICE_ID=config.prices.Premium;
+
+const request=(action:string,body:object={},extra:Record<string,string>={})=>new Request(`${origin}/api/billing/${action}`,{
+ method:"POST",
+ headers:{"Content-Type":"application/json",Origin:origin,...extra},
+ body:JSON.stringify(body),
+});
+
+async function session(email:string){
+ assert.equal(await issueAccountLink({email},new Headers()),"accepted");
+ const link=takeCapturedAccountLink(email);
+ assert.ok(link);
+ const response=await verifyLink(new Request(origin+"/api/auth/magic-link/verify",{
+  method:"POST",headers:{origin},body:new URLSearchParams({token:new URL(link).searchParams.get("token")!}),
+ }));
+ const cookie=response.headers.getSetCookie().find(x=>x.includes("startfund-account.session_token="))?.split(";")[0];
+ assert.ok(cookie);
+ const user=await readAccount(new Request(origin,{headers:{Cookie:cookie}}).headers);
+ assert.ok(user);
+ return {cookie,id:user.id,email};
+}
+
+test("public cancel records a request, emails a receipt, and never returns plan or end date",async()=>{
+ const user=await session("cancel-match@example.test");
+ await rememberBillingCustomer("test",user.id,"cus_cancel_match");
+ await recordBillingEvent("test","evt_cancel_match",Date.now(),"cus_cancel_match","sub_cancel_match","active","Pro");
+ const account=await billingAccount("test",user.id);
+ assert.equal(account?.plan,"Pro");
+
+ let updated=false;
+ const stripe={
+  subscriptions:{
+   list:async()=>({data:[{id:"sub_cancel_match",status:"active",cancel_at_period_end:false,
+    items:{data:[{current_period_end:Math.floor(Date.now()/1000)+86400}]}}],has_more:false}),
+   update:async(id:string,params:Stripe.SubscriptionUpdateParams)=>{
+    updated=true;
+    assert.equal(id,"sub_cancel_match");
+    assert.equal(params.cancel_at_period_end,true);
+    return {id,status:"active",cancel_at_period_end:true,current_period_end:Math.floor(Date.now()/1000)+86400,
+     items:{data:[{current_period_end:Math.floor(Date.now()/1000)+86400}]}};
+   },
+  },
+ } as unknown as Stripe;
+
+ const response=await billingHandlers(config,stripe).browser(request("cancel",{
+  name:"Ada Lovelace",email:user.email,plan:"Pro",cancelType:"ordinary",when:"earliest",
+ }),"cancel");
+ assert.equal(response.status,200);
+ const body=await response.json();
+ assert.deepEqual(body,{ok:true,received:true});
+ assert.equal("plan" in body,false);
+ assert.equal("endsAt" in body,false);
+ assert.equal(updated,true);
+
+ const [row]=await (await db()).all(
+  "SELECT kind,status,matched_account_id,email,name FROM billing_consumer_requests WHERE email=?",
+  user.email,
+ );
+ assert.equal(row?.kind,"cancel");
+ assert.equal(row?.status,"received");
+ assert.equal(row?.matched_account_id,user.id);
+ assert.equal(row?.name,"Ada Lovelace");
+});
+
+test("unmatched cancel is held for review and still acknowledges receipt without plan details",async()=>{
+ const stripe={} as Stripe;
+ const response=await billingHandlers(config,stripe).browser(request("cancel",{
+  name:"Unknown Person",email:"nobody-cancel@example.test",
+ }),"cancel");
+ assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{ok:true,received:true});
+ const [row]=await (await db()).all(
+  "SELECT status,matched_account_id FROM billing_consumer_requests WHERE email=?",
+  "nobody-cancel@example.test",
+ );
+ assert.equal(row?.status,"review");
+ assert.equal(row?.matched_account_id,null);
+});
+
+test("withdraw records a flagged request without creating a refund",async()=>{
+ const response=await billingHandlers().browser(request("withdraw",{
+  name:"Grace Hopper",email:"withdraw@example.test",details:"Pro plan, invoice inv_123",
+ }),"withdraw");
+ assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{ok:true,received:true});
+ const [row]=await (await db()).all(
+  "SELECT kind,status,details FROM billing_consumer_requests WHERE email=?",
+  "withdraw@example.test",
+ );
+ assert.equal(row?.kind,"withdraw");
+ assert.equal(row?.status,"flagged");
+ assert.match(String(row?.details),/inv_123/);
+});
+
+test("consumer request rate limit returns 429 after a burst without blocking a normal customer",async()=>{
+ const handlers=billingHandlers();
+ const ipHeaders={"x-forwarded-for":"203.0.113.77"};
+ for(let i=0;i<12;i++){
+  const ok=await handlers.browser(request("withdraw",{
+   name:`Person ${i}`,email:`rate${i}@example.test`,details:"contract details",
+  },ipHeaders),"withdraw");
+  assert.equal(ok.status,200,`request ${i} should succeed`);
+ }
+ const blocked=await handlers.browser(request("withdraw",{
+  name:"Over Limit",email:"over@example.test",details:"contract details",
+ },ipHeaders),"withdraw");
+ assert.equal(blocked.status,429);
+});
+
+test("checkout consent tokens encode plan and reject tampering",()=>{
+ const issued=issueCheckoutConsentToken({accountId:"acct_1",plan:"Premium"});
+ assert.ok(issued);
+ const verified=verifyCheckoutConsentToken(issued.token);
+ assert.deepEqual(verified,{accountId:"acct_1",plan:"Premium",expires:verified!.expires});
+ assert.equal(verifyCheckoutConsentToken(issued.token.slice(0,-1)+"x"),null);
+ assert.equal(verifyCheckoutConsentToken(""),null);
+});
+
+test("checkout-consent creates Stripe checkout only after personal EU acknowledgement",async()=>{
+ const user=await session("consent-page@example.test");
+ const issued=issueCheckoutConsentToken({accountId:user.id,plan:"Pro"});
+ assert.ok(issued);
+
+ const created:Stripe.Checkout.SessionCreateParams[]=[];
+ const stripe={
+  prices:{retrieve:async(id:string)=>({id,livemode:false,active:true,currency:"usd",
+   unit_amount:900,recurring:{interval:"month",interval_count:1}})},
+  customers:{create:async()=>({id:"cus_consent_page"})},
+  checkout:{sessions:{
+   list:async()=>({data:[]}),
+   create:async(params:Stripe.Checkout.SessionCreateParams)=>{
+    created.push(params);
+    return {id:"cs_test_consent",url:"https://checkout.stripe.test/consent"};
+   },
+   expire:async()=>{},
+  }},
+  subscriptions:{list:async()=>({data:[],has_more:false})},
+ } as unknown as Stripe;
+
+ const missing=await billingHandlers(config,stripe).browser(request("checkout-consent",{
+  token:issued.token,euWithdrawalConsent:false,
+ }),"checkout-consent");
+ assert.equal(missing.status,400);
+ assert.equal(created.length,0);
+
+ const ok=await billingHandlers(config,stripe).browser(request("checkout-consent",{
+  token:issued.token,euWithdrawalConsent:true,
+ }),"checkout-consent");
+ assert.equal(ok.status,200);
+ assert.deepEqual(await ok.json(),{url:"https://checkout.stripe.test/consent"});
+ assert.equal(created.length,1);
+ assert.equal(created[0].submit_type,"auto");
+ assert.equal(created[0].metadata?.eu_withdrawal_consent,"1");
+});

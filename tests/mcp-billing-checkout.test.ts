@@ -69,64 +69,64 @@ const checkoutRequest=(token:string|undefined,body:Record<string,unknown>={},hea
  new Request("https://startfund.test/api/account/checkout",{method:"POST",
   headers:{"content-type":"application/json","x-vercel-forwarded-for":`203.0.113.${(callerIp+=1)}`,
    ...(token?{authorization:`Bearer ${token}`}:{}),...headers},
-  body:JSON.stringify({euWithdrawalConsent:true,...body})});
+  body:JSON.stringify(body)});
 
 test("create_checkout dispatch posts the args to /api/account/checkout with the caller's bearer",async()=>{
  const calls:Array<{href:string;method:string;authorization:string|null;contentType:string|null;body:unknown}>=[];
- const reply=await respond({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"create_checkout",arguments:{plan:"Premium",euWithdrawalConsent:true}}},{
+ const reply=await respond({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"create_checkout",arguments:{plan:"Premium"}}},{
   url:"https://startfund.test",apiKey:"caller-token",
   fetchImpl:async(input:RequestInfo|URL,init?:RequestInit)=>{
    const headers=new Headers(init?.headers);
    calls.push({href:String(input),method:init?.method??"GET",authorization:headers.get("authorization"),
     contentType:headers.get("content-type"),body:init?.body?JSON.parse(String(init.body)):undefined});
-   return Response.json({url:"https://checkout.stripe.com/pay/cs_test_x"});
+   return Response.json({url:"https://startfund.test/checkout/confirm?token=abc"});
   },
  }) as RpcReply;
  assert.equal(reply.result?.isError,undefined);
- assert.deepEqual(JSON.parse(reply.result?.content?.[0]?.text??"null"),{url:"https://checkout.stripe.com/pay/cs_test_x"});
+ assert.deepEqual(JSON.parse(reply.result?.content?.[0]?.text??"null"),{url:"https://startfund.test/checkout/confirm?token=abc"});
  assert.deepEqual(calls,[{href:"https://startfund.test/api/account/checkout",method:"POST",
-  authorization:"Bearer caller-token",contentType:"application/json",body:{plan:"Premium",euWithdrawalConsent:true}}]);
+  authorization:"Bearer caller-token",contentType:"application/json",body:{plan:"Premium"}}]);
  assert.deepEqual(publicSpecs.slice(-2).map((tool:{name:string})=>tool.name),["create_checkout","get_billing_status"],"the billing tools must stay appended at the end of publicSpecs in contract order");
+ assert.equal("euWithdrawalConsent" in (publicSpecs.find((t:{name:string})=>t.name==="create_checkout")?.inputSchema?.properties??{}),false);
 });
 
-test("agent checkout returns a Stripe-hosted URL for the account's plan without charging",async()=>{
+test("agent checkout returns a hosted consent URL and does not create Stripe checkout yet",async()=>{
  const config=billingConfig();
  assert.ok(config);
  const token=await seedAccount("user_agent_checkout","agent@example.test");
  const {stripe,created,customers}=fakeStripe();
  const response=await billingHandlers(config,stripe).agent(checkoutRequest(token));
  assert.equal(response.status,200);
- assert.deepEqual(await response.json(),{url:"https://checkout.stripe.com/pay/cs_test_x"});
- assert.equal(created.length,1,"sessions.create is the only charge-bearing call and it creates no charge by itself");
- assert.equal(created[0].params.mode,"subscription");
- assert.equal(created[0].params.client_reference_id,"user_agent_checkout");
- assert.deepEqual(created[0].params.line_items,[{price:"price_agent_pro",quantity:1}]);
- assert.equal(created[0].params.success_url,"https://startfund.test/pricing/success?session_id={CHECKOUT_SESSION_ID}");
- assert.equal(created[0].params.cancel_url,"https://startfund.test/pricing");
- assert.deepEqual(customers,[{email:"agent@example.test",metadata:{startfund_account:"user_agent_checkout"}}],
-  "the customer email comes from the account row, never from tool args");
+ const body=await response.json() as {url:string};
+ assert.match(body.url,/^https:\/\/startfund\.test\/checkout\/confirm\?token=/);
+ assert.equal(created.length,0,"Stripe Checkout is created only after the buyer ticks consent on the hosted page");
+ assert.equal(customers.length,0);
 });
 
-test("agent checkout honors the plan argument and prices it from config",async()=>{
+test("agent checkout honors the plan argument in the consent token",async()=>{
  const config=billingConfig();
  assert.ok(config);
  const token=await seedAccount("user_agent_premium","premium@example.test");
  const {stripe,created}=fakeStripe();
  const response=await billingHandlers(config,stripe).agent(checkoutRequest(token,{plan:"Premium"}));
  assert.equal(response.status,200);
- assert.deepEqual(created[0].params.line_items,[{price:"price_agent_premium",quantity:1}]);
+ const body=await response.json() as {url:string};
+ const consentToken=new URL(body.url).searchParams.get("token");
+ assert.ok(consentToken);
+ assert.match(consentToken,/^user_agent_premium\.Premium\./);
+ assert.equal(created.length,0);
 });
 
-test("a hostile Origin header cannot steer the checkout return URLs",async()=>{
+test("a hostile Origin header cannot steer the hosted consent URL",async()=>{
  const config=billingConfig();
  assert.ok(config);
  const token=await seedAccount("user_agent_origin","origin@example.test");
- const {stripe,created}=fakeStripe();
+ const {stripe}=fakeStripe();
  const response=await billingHandlers(config,stripe).agent(checkoutRequest(token,{},{origin:"https://evil.example"}));
  assert.equal(response.status,200);
- assert.equal(created[0].params.success_url?.startsWith("https://startfund.test/"),true);
- assert.equal(created[0].params.cancel_url,"https://startfund.test/pricing");
- assert.equal(JSON.stringify(created[0].params).includes("evil.example"),false);
+ const body=await response.json() as {url:string};
+ assert.equal(body.url.startsWith("https://startfund.test/checkout/confirm"),true);
+ assert.equal(body.url.includes("evil.example"),false);
 });
 
 test("agent checkout fails closed instead of trusting the request URL when no origin is configured",async()=>{
@@ -165,19 +165,6 @@ test("agent checkout rejects anonymous callers and non-account credentials",asyn
   assert.equal(response.status,403);
   assert.match((await response.json()).error,/signed-in account/);
  }finally{delete process.env.RADAR_API_KEYS;}
-});
-
-test("a payments-disabled Stripe rejection becomes a structured 503 without raw Stripe text",async()=>{
- const config=billingConfig();
- assert.ok(config);
- const token=await seedAccount("user_agent_disabled","disabled@example.test");
- const {stripe,created}=fakeStripe({rejectCreate:true});
- const response=await billingHandlers(config,stripe).agent(checkoutRequest(token));
- assert.equal(response.status,503);
- const body=JSON.stringify(await response.json());
- assert.equal(body.includes("No valid payment method types"),false,"raw Stripe text must stay server-side");
- assert.match(body,/do not retry/i);
- assert.equal(created.length,0);
 });
 
 test("an account with an active paid subscription gets 409 before any Stripe call",async()=>{

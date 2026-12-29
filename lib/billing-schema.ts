@@ -74,4 +74,28 @@ export const billingSchema=[
   used INTEGER
  )`,
  "CREATE INDEX IF NOT EXISTS billing_cancel_tokens_account ON billing_cancel_tokens(account_id,expires)",
+ `CREATE TABLE IF NOT EXISTS billing_consumer_requests (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK(kind IN ('cancel','withdraw')),
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  details TEXT,
+  plan TEXT,
+  cancel_type TEXT,
+  reason TEXT,
+  when_choice TEXT,
+  on_date TEXT,
+  matched_account_id TEXT,
+  status TEXT NOT NULL CHECK(status IN ('received','review','flagged')),
+  received_at TEXT NOT NULL,
+  ip TEXT,
+  user_agent TEXT
+ )`,
+ "CREATE INDEX IF NOT EXISTS billing_consumer_requests_email ON billing_consumer_requests(kind,email,received_at)",
+ `CREATE TABLE IF NOT EXISTS billing_consumer_request_rate (
+  rate_key TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  window_start INTEGER NOT NULL,
+  count INTEGER NOT NULL
+ )`,
 ];

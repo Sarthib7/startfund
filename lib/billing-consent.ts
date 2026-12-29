@@ -126,7 +126,7 @@ export async function sendSubscriptionContractEmail(input:{
    "Attached / below are our Terms of Service and Refund Policy, including the withdrawal instructions and model withdrawal form (also at /terms and /refund-policy).",
    `Your confirmation: At checkout on ${input.consentedAt} you expressly requested that we start providing the paid service immediately, before the end of the 14-day withdrawal period, and acknowledged that you lose your right of withdrawal once the service has been fully performed. If you withdraw before full performance, you owe a proportionate amount for the service provided up to your withdrawal.`,
    `Exact acknowledgement recorded: "${input.consentText}"`,
-   "Please read the full withdrawal instructions and model withdrawal form in the Refund Policy. Ironvale Technologies LLC, [POSTAL ADDRESS FOR NOTICES], hello@ironvale.llc",
+   "Please read the full withdrawal instructions and model withdrawal form in the Refund Policy. Ironvale Technologies LLC, 30 N Gould St, Ste R, Sheridan, WY 82801, USA, hello@ironvale.llc",
   ],
   button:{label:"Cancel contracts here",url:cancelUrl},
   note:"Keep this email for your records.",

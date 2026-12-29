@@ -87,7 +87,7 @@ export default function TermsOfService(){
   <section>
    <h2>13. Governing law and disputes</h2>
    <p>13.1 These Terms are governed by the laws of the State of Wyoming, USA, without regard to conflict-of-law rules. The United Nations Convention on Contracts for the International Sale of Goods does not apply.</p>
-   <p>13.2 <strong>Business customers:</strong> the state and federal courts located in [COUNTY], Wyoming, USA, have exclusive jurisdiction over disputes arising out of or relating to these Terms or StartFund.</p>
+   <p>13.2 <strong>Business customers:</strong> the state courts located in Sheridan County, Wyoming, and the United States District Court for the District of Wyoming have exclusive jurisdiction over disputes arising out of or relating to these Terms or StartFund.</p>
    <p>13.3 <strong>Consumers:</strong> if you are a consumer, the choice of Wyoming law does not deprive you of the protection of the mandatory provisions of the law of the country where you have your habitual residence. As a consumer, you may bring proceedings against us either in Wyoming or in the courts of the place where you live, and proceedings against you may only be brought in the courts of the place where you live.</p>
    <p>13.4 Please contact us first at <a href="mailto:hello@ironvale.llc">hello@ironvale.llc</a> so we can try to resolve any concern.</p>
    <p>13.5 <strong>Consumer dispute resolution:</strong> The European Commission&apos;s online dispute resolution platform was discontinued on 20 July 2025. We are neither willing nor obliged to take part in dispute resolution proceedings before a consumer arbitration board.</p>

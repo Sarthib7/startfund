@@ -12,7 +12,7 @@ export default function PrivacyPolicy(){
    <h2>1. Controller and contact</h2>
    <p>The controller responsible for the processing of personal data described in this policy is:</p>
    <p>Ironvale Technologies LLC, a limited liability company organised under the laws of the State of Wyoming, USA<br/>
-   [REGISTERED ADDRESS], [CITY, STATE, ZIP], United States<br/>
+   30 N Gould St, Ste 100, Sheridan, WY 82801, United States<br/>
    Email: <a href="mailto:hello@ironvale.llc">hello@ironvale.llc</a></p>
    <p><strong>EU representative (Art. 27 GDPR)</strong></p>
    <p>Our representative in the European Union under Art. 27 GDPR is: [EU REPRESENTATIVE: NAME AND ADDRESS, TO BE APPOINTED]. You can contact our representative on all issues related to the processing of your personal data.</p>
@@ -82,7 +82,7 @@ export default function PrivacyPolicy(){
      </tbody>
     </table>
    </div>
-   <p>Anyone who has the link to a report you publish with the share function can view that report. Shared report pages are excluded from search engines in our robots.txt, but they are not access-controlled. You can delete a shared report [HOW TO DELETE, TO BE CONFIRMED].</p>
+   <p>Anyone who has the link to a report you publish with the share function can view that report. Shared report pages are excluded from search engines in our robots.txt, but they are not access-controlled. You can have a shared report deleted by emailing <a href="mailto:hello@ironvale.llc">hello@ironvale.llc</a> with the link.</p>
    <p>We may also disclose personal data when required by law or legal process, to protect the rights, safety, or security of Startfund, our users, or others, or in connection with a merger, acquisition, financing, or sale of all or part of our business. Startfund may link to third-party websites and programs that we do not control; their own privacy policies apply to your use of those services.</p>
   </section>
   <section>

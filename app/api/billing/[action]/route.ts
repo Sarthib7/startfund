@@ -11,7 +11,7 @@ export async function GET(request:Request,{params}:Context){
 export async function POST(request:Request,{params}:Context){
  const {action}=await params;
  if(action==="webhook")return billingHandlers().webhook(request);
- if(action==="checkout"||action==="confirm"||action==="portal"||action==="restore"||action==="claim"||action==="cancel"||action==="cancel-request")
+ if(action==="checkout"||action==="checkout-consent"||action==="confirm"||action==="portal"||action==="restore"||action==="claim"||action==="cancel"||action==="withdraw")
   return billingHandlers().browser(request,action);
  return new Response(null,{status:404});
 }

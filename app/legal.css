@@ -81,7 +81,7 @@ body:has(.legal-shell){background:light-dark(#faf9f1,#0e1d19)}
 .legal-cancel-form fieldset{border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:8px}
 .legal-cancel-form legend{padding:0 6px;color:var(--ink);font-weight:600}
 .legal-cancel-form label{display:grid;gap:6px;color:var(--muted);font-size:15px}
-.legal-cancel-form input[type="email"],.legal-cancel-form input[type="text"],.legal-cancel-form input[type="date"],.legal-cancel-form input:not([type]),.legal-cancel-form textarea{
+.legal-cancel-form input[type="email"],.legal-cancel-form input[type="text"],.legal-cancel-form input[type="date"],.legal-cancel-form input:not([type]),.legal-cancel-form textarea,.legal-cancel-form select{
  width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit
 }
 .legal-cancel-form button.primary,.legal-cancel-result .primary{

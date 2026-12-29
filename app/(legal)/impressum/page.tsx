@@ -12,8 +12,8 @@ export default function Impressum(){
    <h2>Angaben gemäß § 5 DDG / Information pursuant to § 5 DDG</h2>
    <p><strong>Ironvale Technologies LLC</strong><br/>
    Limited Liability Company (Wyoming, USA)</p>
-   <p>[REGISTERED ADDRESS]<br/>
-   [CITY, STATE ZIP]<br/>
+   <p>30 N Gould St, Ste 100<br/>
+   Sheridan, WY 82801<br/>
    United States</p>
   </section>
   <section>
@@ -22,17 +22,12 @@ export default function Impressum(){
   </section>
   <section>
    <h2>Kontakt / Contact</h2>
-   <p>Email: <a href="mailto:hello@ironvale.llc">hello@ironvale.llc</a><br/>
-   [CONTACT FORM URL, IF ANY]</p>
+   <p>Email: <a href="mailto:hello@ironvale.llc">hello@ironvale.llc</a></p>
   </section>
   <section>
    <h2>Registereintrag / Register entry</h2>
    <p>Registered with the Wyoming Secretary of State<br/>
-   Filing number: [WYOMING FILING NUMBER]</p>
-  </section>
-  <section>
-   <h2>Umsatzsteuer-Identifikationsnummer / VAT ID (§ 27a UStG)</h2>
-   <p>[VAT ID, ONLY IF IRONVALE HAS ONE]</p>
+   Filing number: 2026-002104341</p>
   </section>
   <section>
    <h2>Verbraucherstreitbeilegung / Consumer dispute resolution (§ 36 VSBG)</h2>

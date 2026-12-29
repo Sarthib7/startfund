@@ -124,7 +124,7 @@ Every week, check Startfund for my company.
 | \`submit_feedback\` | The builder agreed to send feedback, a dispute or a bug. Pass \`userConsent: true\` only then. |
 | \`get_account_state\`, \`get_billing_status\` | You need the plan, limits, analysis balance or billing detail. Read-only. |
 | \`update_delivery_preferences\` | You manage email and alert settings for a Premium account. |
-| \`create_checkout\` | The builder wants to upgrade. It returns a Stripe URL; a human completes payment. |
+| \`create_checkout\` | The builder wants to upgrade. It returns a StartFund confirmation URL; the buyer ticks the EU withdrawal box there, then pays on Stripe. |
 
 For a funding question, first ask for four things: the project name, the idea or website, the country and the stage. With a website, draft the profile with \`analyze_company\` and confirm it with the builder. Without a country the amount leaves out every local program. Call \`recommend\`, then \`funding_report\` for the cited report. When the builder picks a match, call \`draft_outreach\` with the same profile and the listing id.
 
