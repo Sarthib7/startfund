@@ -14,7 +14,8 @@ import {companyCountry,directoryMatch,https,listingAmount,programKey,stageExclud
 //  - currencies are never converted or added together
 export type Money={currency:string;total:number};
 export type PotentialItem={id:string;name:string;url:string;quote:string|null;note?:string;low:number|null;high:number|null;currency:string;counted:number;why:string};
-// `count` and the totals always cover every match. `locked` says how many items the current plan leaves out.
+// `count` covers every match. On Free, `total`/`others`/`items` are the visible slice;
+// `locked` is how many items the plan hides, and `lockedContribution` is their amounts.
 export type PotentialPart={id:"grants"|"accelerator"|"investor";total:number;others:Money[];count:number;items:PotentialItem[];locked?:number};
 export type Potential={
  main:Money|null;
@@ -27,6 +28,8 @@ export type Potential={
  needsCountry:boolean;
  needsStage:boolean;
  summary:string;
+ // Amounts from locked items only (no names). Set when Free redacts identities.
+ lockedContribution?:Money[];
 };
 
 // The largest single grant we count at each stage. Above 1M a grant is nearly always for a company that already sells.
@@ -207,8 +210,8 @@ const money=({currency,total}:Money)=>formatMoney(total,currency);
 const list=(words:string[])=>words.length<2?words.join(""):`${words.slice(0,-1).join(", ")} and ${words.at(-1)}`;
 export const moneyList=(all:Money[])=>list(all.map(money));
 
-// One text an agent can say as it is. It names no programs, so it is the same on every plan.
-function summary(name:string,{main,others,note,parts,credits,unpublished,needsCountry,needsStage}:Omit<Potential,"summary">){
+// One text an agent can say as it is. It names no programs, so it is safe on every plan.
+export function potentialSummary(name:string,{main,others,note,parts,credits,unpublished,needsCountry,needsStage}:Omit<Potential,"summary"|"lockedContribution">){
  const labels={grants:"from grants",accelerator:"from one accelerator",investor:"from a first investor"};
  const free=credits.totals.length?`${moneyList(credits.totals)} in free credits`:"";
  const missing=[needsCountry?"country":"",needsStage?"stage":""].filter(Boolean);
@@ -223,3 +226,4 @@ function summary(name:string,{main,others,note,parts,credits,unpublished,needsCo
   missing.length?`Add the company’s ${list(missing)} to check ${missing.length>1?"more programs":needsCountry?"local programs":"programs for that stage"}.`:"",
  ].filter(Boolean).join(" ");
 }
+const summary=potentialSummary;

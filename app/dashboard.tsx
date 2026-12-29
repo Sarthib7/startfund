@@ -135,6 +135,7 @@ export default function Dashboard({product,cancelAdding,initialProfile,initialRa
    <div><h1 ref={heading} tabIndex={-1} className={main?"ws-total":undefined}>{main?<>You could apply for up to <strong>{formatMoney(main.total,main.currency)}</strong></>:
      potential?.needsCountry?`How much could ${profile.name} apply for?`:fitting?`${fitting} ${fitting===1?"place fits":"places fit"} ${profile.name}`:`Funding for ${profile.name}`}</h1>
     {main&&potential&&potential.others.length>0&&<p className="ws-also">and up to {moneyList(potential.others)}, kept separate because we don’t convert currencies</p>}
+    {!!potential?.lockedContribution?.length&&<p className="ws-also">Plus up to {moneyList(potential.lockedContribution)} from locked matches on a paid plan</p>}
     <p className="ws-lead" suppressHydrationWarning>{main&&<strong>{profile.name}{", "}</strong>}{[profile.sector,profile.stage==="Not sure"?null:profile.stage==="Idea"?"Idea stage":profile.stage,place(profile)].filter(Boolean).join(", ")}</p></div>
    <button type="button" className="secondary" onClick={()=>{setError("");setEditing(true);}}>Edit details</button>
   </div>

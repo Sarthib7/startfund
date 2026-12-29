@@ -88,7 +88,7 @@ test("Free plan strips citations and track-record sources belonging to locked ma
   assert.ok(gated.coverage.sourcesConsulted.includes("grants.gov"), "static source dropped");
 });
 
-test("Free plan keeps the whole amount but not the names, links or quotes of locked matches", t => {
+test("Free plan keeps visible amounts only and labels locked contribution without names", t => {
   const oldLimit = process.env.FREE_VISIBLE_OPPORTUNITIES;
   process.env.FREE_VISIBLE_OPPORTUNITIES = "2";
   t.after(() => { if (oldLimit === undefined) delete process.env.FREE_VISIBLE_OPPORTUNITIES; else process.env.FREE_VISIBLE_OPPORTUNITIES = oldLimit; });
@@ -96,12 +96,14 @@ test("Free plan keeps the whole amount but not the names, links or quotes of loc
   const item = (id: string) => ({ id, name: `Match ${id}`, url: `https://example.com/${id}/terms`, quote: `words of ${id}`, low: null, high: 1000, currency: "EUR", counted: 1000, why: "" });
   const none = { count: 0, items: [] };
   const report: FundingReport = { ...fullReport(), potential: {
-    main: { currency: "EUR", total: 3000 }, others: [], unpublished: 0, needsCountry: false, needsStage: false, summary: "Up to €3,000.",
+    main: { currency: "EUR", total: 3000 }, others: [], unpublished: 0, needsCountry: false, needsStage: false, summary: "Acme could apply for up to €3,000: €3,000 from grants.",
     parts: [{ id: "grants", total: 3000, others: [], count: 3, items: ["grants-0", "grants-1", "directory-only"].map(item) }],
     credits: { totals: [], ...none }, notCounted: { count: 1, items: [item("venture-2")] },
   } };
   const gated = visibleReport(report, "Free");
-  assert.deepEqual(gated.potential!.main, { currency: "EUR", total: 3000 });
+  assert.deepEqual(gated.potential!.main, { currency: "EUR", total: 1000 });
+  assert.deepEqual(gated.potential!.lockedContribution, [{ currency: "EUR", total: 2000 }]);
+  assert.match(gated.potential!.summary, /€1,000 from grants/);
   assert.deepEqual(gated.potential!.parts[0].items.map(entry => entry.id), ["grants-0"]);
   assert.equal(gated.potential!.parts[0].count, 3);
   assert.equal(gated.potential!.parts[0].locked, 2);

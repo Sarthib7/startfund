@@ -17,18 +17,24 @@ function Source({item}:{item:PotentialItem}){
 }
 
 export function PotentialBreakdown({potential}:{potential:Potential}){
- const {parts,credits,main}=potential;
- const cell=(label:string,totals:Money[],count:number,items:PotentialItem[])=>{
+ const {parts,credits,main,lockedContribution}=potential;
+ const cell=(label:string,totals:Money[],count:number,items:PotentialItem[],locked=0)=>{
   const [first,...more]=totals;
+  if(!first)return null;
   return <div key={label}><dt>{label}</dt><dd><strong>{formatMoney(first.total,first.currency)}</strong>
-   {more.length>0&&<span>and {moneyList(more)}</span>}{count===1&&items.length?<Source item={items[0]}/>:plural(count,label===labels.investor?"investor":"program")}</dd></div>;
+   {more.length>0&&<span>and {moneyList(more)}</span>}{count===1&&items.length?<Source item={items[0]}/>:plural(items.length||count,label===labels.investor?"investor":"program")}
+   {locked>0&&items.length>0&&<span className="meta"> · {plural(locked,"more locked")}</span>}</dd></div>;
  };
- const shown=parts.filter(part=>part.count);
- if(!shown.length&&!credits.count)return null;
- return <dl className="ws-glance ws-potential">
-  {shown.map(part=>cell(labels[part.id],[...(part.total&&main?[{currency:main.currency,total:part.total}]:[]),...part.others],part.count,part.items))}
-  {credits.count>0&&cell(main?"Plus free credits":"Free credits",credits.totals,credits.count,credits.items)}
- </dl>;
+ // Only glance at parts the plan can name; locked-only parts stay in lockedContribution.
+ const shown=parts.filter(part=>part.items.length>0);
+ if(!shown.length&&!credits.items.length&&!lockedContribution?.length)return null;
+ return <>
+  <dl className="ws-glance ws-potential">
+   {shown.map(part=>cell(labels[part.id],[...(part.total&&main?[{currency:main.currency,total:part.total}]:[]),...part.others],part.count,part.items,part.locked??0))}
+   {credits.items.length>0&&cell(main?"Plus free credits":"Free credits",credits.totals,credits.count,credits.items,credits.locked??0)}
+  </dl>
+  {!!lockedContribution?.length&&<p className="meta">Plus up to {moneyList(lockedContribution)} from locked matches on a paid plan.</p>}
+ </>;
 }
 
 function Items({items}:{items:PotentialItem[]}){
@@ -51,7 +57,7 @@ export function HowWeCount({potential}:{potential:Potential}){
    <li>We never convert currencies or add them together.</li>
   </ul>
   {items.length>0&&<><h2>What’s in it</h2><Items items={items}/></>}
-  {locked>0&&<p>{items.length?`${plural(locked,"more amount is","more amounts are")} included.`:"Your plan shows the totals."} <Link href="/pricing">Paid plans show which programs they come from.</Link></p>}
+  {(locked>0||(potential.lockedContribution?.length??0)>0)&&<p>{potential.lockedContribution?.length?`Plus up to ${moneyList(potential.lockedContribution)} from locked matches.`:`${plural(locked,"more amount is","more amounts are")} on a paid plan.`} <Link href="/pricing">Paid plans show which programs they come from.</Link></p>}
   {few.length>0&&<><h2>What we left out</h2><Items items={few}/>{rest>0&&<p>And {rest} more.</p>}</>}
  </details>;
 }
