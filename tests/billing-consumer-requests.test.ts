@@ -84,7 +84,7 @@ test("public cancel records a request, emails a receipt, and never returns plan 
  assert.equal(row?.name,"Ada Lovelace");
  const [undo]=await (await db()).all(
   "SELECT subscription_id,used FROM billing_cancel_undo_tokens WHERE request_id=?",
-  row?.id,
+  String(row?.id),
  );
  assert.equal(undo?.subscription_id,"sub_cancel_match");
  assert.equal(undo?.used,null);
@@ -130,7 +130,7 @@ test("already-cancelling subscriptions get a receipt without a keep-subscription
  assert.equal(updated,false);
  const [req]=await (await db()).all("SELECT id,status FROM billing_consumer_requests WHERE email=?",user.email);
  assert.equal(req?.status,"received");
- const undos=await (await db()).all("SELECT 1 FROM billing_cancel_undo_tokens WHERE request_id=?",req?.id);
+ const undos=await (await db()).all("SELECT 1 FROM billing_cancel_undo_tokens WHERE request_id=?",String(req?.id));
  assert.equal(undos.length,0);
 });
 
@@ -161,7 +161,7 @@ test("cancel-undo confirms on POST and clears cancel_at_period_end for that subs
   name:"Undo Me",email:user.email,cancelType:"ordinary",when:"earliest",
  }),"cancel")).status,200);
  const [req]=await (await db()).all("SELECT id FROM billing_consumer_requests WHERE email=?",user.email);
- await (await db()).run("DELETE FROM billing_cancel_undo_tokens WHERE request_id=?",req.id);
+ await (await db()).run("DELETE FROM billing_cancel_undo_tokens WHERE request_id=?",String(req.id));
  const {issueCancelUndoToken}=await import("../lib/billing-consumer-requests");
  const issued=await issueCancelUndoToken({
   requestId:String(req.id),accountId:user.id,stripeMode:"test",subscriptionId:"sub_cancel_undo",email:user.email,
