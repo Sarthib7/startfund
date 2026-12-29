@@ -52,4 +52,52 @@ export const billingSchema=[
   JOIN billing_customers_v2 c ON c.stripe_mode='test' AND c.customer=e.customer
   WHERE NOT EXISTS (SELECT 1 FROM billing_events_v2 v WHERE v.stripe_mode='test' AND v.id=e.id)
   ORDER BY e.created`,
+ // EU consumer-law records: withdrawal consent timestamps and public cancel/withdraw requests.
+ `CREATE TABLE IF NOT EXISTS billing_eu_withdrawal_consents (
+  id TEXT PRIMARY KEY,
+  stripe_mode TEXT NOT NULL CHECK(stripe_mode IN ('test','live')),
+  account_id TEXT NOT NULL REFERENCES auth_user(id),
+  plan TEXT NOT NULL CHECK(plan IN ('Pro','Premium')),
+  consented_at TEXT NOT NULL,
+  consent_text TEXT NOT NULL,
+  checkout_session TEXT,
+  ip TEXT,
+  user_agent TEXT
+ )`,
+ "CREATE INDEX IF NOT EXISTS billing_eu_withdrawal_account ON billing_eu_withdrawal_consents(stripe_mode,account_id,consented_at)",
+ `CREATE TABLE IF NOT EXISTS billing_consumer_requests (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK(kind IN ('cancel','withdraw')),
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  details TEXT,
+  plan TEXT,
+  cancel_type TEXT,
+  reason TEXT,
+  when_choice TEXT,
+  on_date TEXT,
+  matched_account_id TEXT,
+  status TEXT NOT NULL CHECK(status IN ('received','review','flagged')),
+  received_at TEXT NOT NULL,
+  ip TEXT,
+  user_agent TEXT
+ )`,
+ "CREATE INDEX IF NOT EXISTS billing_consumer_requests_email ON billing_consumer_requests(kind,email,received_at)",
+ `CREATE TABLE IF NOT EXISTS billing_consumer_request_rate (
+  rate_key TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  window_start INTEGER NOT NULL,
+  count INTEGER NOT NULL
+ )`,
+ `CREATE TABLE IF NOT EXISTS billing_cancel_undo_tokens (
+  token_hash TEXT PRIMARY KEY,
+  request_id TEXT NOT NULL REFERENCES billing_consumer_requests(id),
+  account_id TEXT NOT NULL REFERENCES auth_user(id),
+  stripe_mode TEXT NOT NULL CHECK(stripe_mode IN ('test','live')),
+  subscription_id TEXT NOT NULL,
+  email TEXT NOT NULL,
+  expires INTEGER NOT NULL,
+  used INTEGER
+ )`,
+ "CREATE INDEX IF NOT EXISTS billing_cancel_undo_request ON billing_cancel_undo_tokens(request_id,expires)",
 ];

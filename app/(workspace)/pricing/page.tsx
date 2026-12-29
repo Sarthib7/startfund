@@ -35,7 +35,7 @@ export default async function Pricing(){
   <div className="ws-head"><div><h1>{current!=="Free"?`You’re on ${current}`:found>free?`See all ${found} of your matches`:"Plans"}</h1>
    <p className="ws-lead">{current!=="Free"?"You can switch or cancel any time on Stripe’s billing page.":found>free?`Your last search found ${found}. The Free plan shows the top ${free}, and a paid plan opens the other ${found-free}.`:"Start free. Upgrade when you want to see every match."}</p></div></div>
   {billingConfig()?<BillingControls cards={cards} current={current}/>:<><PlanCards cards={cards} current={current}/><p className="ws-note">Paid plans aren’t available yet. Everything in Free works today.</p></>}
-  <p className="ws-billing-consent">Paid plans are billed monthly in advance through Stripe and renew monthly until canceled. By subscribing, you agree to our <Link href="/terms">Terms of Service</Link> and <Link href="/refund-policy">Refund Policy</Link>.</p>
+  <p className="ws-billing-consent">Paid plans are billed monthly in advance through Stripe and renew monthly until canceled. Before payment you must confirm the EU withdrawal acknowledgement and press &quot;Subscribe and pay&quot;. By subscribing, you agree to our <Link href="/terms">Terms of Service</Link> and <Link href="/refund-policy">Refund Policy</Link>. You can cancel anytime via <Link href="/cancel">Verträge hier kündigen</Link>, and you can withdraw from your contract at any time via <strong><Link href="/withdraw">Vertrag widerrufen / Withdraw from contract</Link></strong>.</p>
   <section className="ws-compare" aria-label="Compare the plans">
    <div className="ws-gains">{(["Pro","Premium"] as const).map(plan=><div key={plan}><h2>{plan==="Pro"?"What Pro gives you":"What Premium adds"}</h2>
     <ul>{benefits[plan].map(({icon,title,text})=><li key={title}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{icons[icon]}</svg>
@@ -45,7 +45,7 @@ export default async function Pricing(){
    </table></section>
   <section className="ws-answers" aria-label="Good to know">
    <div><h3>Does paying improve my fit?</h3><p>No. Fit is worked out the same way on every plan. Paying shows you more of the list.</p></div>
-   <div><h3>How do I pay or cancel?</h3><p>Payment happens on Stripe. After you subscribe, Manage billing on this page and in <Link href="/app/profile">your profile</Link> lets you change your card or cancel.</p></div>
+   <div><h3>How do I pay or cancel?</h3><p>Payment happens on Stripe after you press Subscribe and pay. After you subscribe, Manage billing on this page and in <Link href="/app/profile">your profile</Link> lets you change your card. You can also cancel at <Link href="/cancel">Verträge hier kündigen</Link>, or withdraw from your contract via <strong><Link href="/withdraw">Vertrag widerrufen / Withdraw from contract</Link></strong>.</p></div>
    <div><h3>What is an AI analysis?</h3><p>A short written summary of your matches that says which to look at first. You’ll find it in your <Link href="/app?view=report">report</Link>.</p></div>
   </section>
  </>;

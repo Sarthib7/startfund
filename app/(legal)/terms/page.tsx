@@ -11,7 +11,7 @@ export default function TermsOfService(){
  return <LegalPage title="Terms of Service" summary="These Terms govern access to and use of Startfund, including free features and paid subscriptions.">
   <section>
    <h2>1. Acceptance of These Terms</h2>
-   <p>Startfund is a funding-discovery service operated by Ironvale Technologies LLC (“Ironvale,” “we,” “us,” or “our”), a Wyoming limited liability company located at 30 N Gould Street, Sheridan, WY 82801, USA. In public and payment contexts, Ironvale Technologies LLC uses the name Ironvale LLC.</p>
+   <p>Startfund is a funding-discovery service operated by Ironvale Technologies LLC (“Ironvale,” “we,” “us,” or “our”), a Wyoming limited liability company located at 30 N Gould Street, Sheridan, WY 82801, USA.</p>
    <p>By accessing or using Startfund, creating an account, or purchasing a subscription, you agree to these Terms of Service (“Terms”), our <Link href="/privacy">Privacy Policy</Link>, and our <Link href="/refund-policy">Refund Policy</Link>, which are incorporated into these Terms by reference. If you do not agree, do not use Startfund.</p>
    <p>If you use Startfund on behalf of an organization, you represent that you have authority to bind that organization to these Terms.</p>
   </section>
@@ -28,8 +28,8 @@ export default function TermsOfService(){
   <section>
    <h2>4. Plans, Billing, and Renewal</h2>
    <p>We offer the following paid plans unless a different price is shown at checkout: Pro at $9 per month and Premium at $19 per month, plus any applicable taxes. Paid plans are billed monthly in advance through our payment processor, Stripe.</p>
-   <p>Subscriptions automatically renew each month at the then-current price until you cancel. By subscribing, you authorize recurring monthly charges to your payment method through Stripe. We may change subscription prices and will give notice before a change takes effect; the new price applies to billing periods after that notice. The public and payment name for Startfund is Ironvale LLC, and charges may appear on your bank or card statement as “IRONVALE LLC.”</p>
-   <p>You can cancel at any time using the Manage billing button in Startfund or the Stripe Customer Portal. Cancellation stops future renewals, and you keep access to your paid plan through the end of the paid period. Cancellation does not automatically refund amounts already paid. Refunds are governed by our <Link href="/refund-policy">Refund Policy</Link>.</p>
+   <p>Subscriptions automatically renew each month at the then-current price until you cancel. By subscribing, you authorize recurring monthly charges to your payment method through Stripe. We may change subscription prices only in line with section 14. A new price applies to you only after the notice period, and for consumers only with your express agreement. You can cancel before a new price applies. Charges may appear on your bank or card statement as “IRONVALE LLC.”</p>
+   <p>You can cancel at any time using the Manage billing button in Startfund or the Stripe Customer Portal. You can also cancel through the &quot;Verträge hier kündigen&quot; button in the footer of our website. Cancellation stops future renewals, and you keep access to your paid plan through the end of the paid period. Cancellation does not automatically refund amounts already paid. If you are a consumer, our <Link href="/refund-policy">Refund Policy</Link> also explains your statutory right of withdrawal, and all refunds are governed by it.</p>
    <p>Payments are processed by Stripe. Startfund does not store full card numbers. Your payment details are provided to and handled by Stripe under Stripe’s terms and privacy practices.</p>
   </section>
   <section>
@@ -70,22 +70,35 @@ export default function TermsOfService(){
    <p>You may stop using Startfund at any time and may cancel a paid subscription as described above. We may suspend or terminate your access or a plan if you violate these Terms, if we are required to do so by law, or if continuing to provide Startfund is no longer commercially or technically practicable. Where reasonable, we will try to give notice. Sections that by their nature should survive termination, including billing obligations, disclaimers, limitation of liability, and governing law, will survive.</p>
   </section>
   <section>
-   <h2>11. Disclaimers</h2>
-   <p>Startfund is provided “as is” and “as available,” without warranties of any kind, whether express, implied, or statutory, including warranties of merchantability, fitness for a particular purpose, title, non-infringement, accuracy, and uninterrupted or error-free operation. We do not warrant that Startfund or any funding information will meet your requirements or produce any particular result.</p>
-   <p>Some jurisdictions do not allow certain warranty exclusions, so some of these exclusions may not apply to you.</p>
+   <h2>11. Disclaimers and statutory rights</h2>
+   <p>We provide StartFund with reasonable care and skill. Funding information comes partly from third-party sources and can change; section 7 explains that it is not advice and that we do not guarantee any funding outcome.</p>
+   <p>If you are a consumer, your statutory rights for digital products and services remain unaffected.</p>
+   <p>If you are a business customer, StartFund is provided &quot;as is&quot; and &quot;as available&quot;, and, to the extent permitted by law, we exclude implied warranties of merchantability, fitness for a particular purpose, title and non-infringement. Section 12 applies to our liability.</p>
   </section>
   <section>
-   <h2>12. Limitation of Liability</h2>
-   <p>To the fullest extent permitted by law, Ironvale Technologies LLC and its officers, directors, employees, agents, and service providers will not be liable for any indirect, incidental, special, consequential, or punitive damages, or for lost profits, revenues, data, goodwill, or funding opportunities, arising out of or related to Startfund or these Terms, even if we were advised of the possibility of such damages.</p>
-   <p>To the fullest extent permitted by law, our total aggregate liability for all claims arising out of or related to Startfund or these Terms will not exceed the greater of (a) the amount you paid Ironvale for Startfund in the 12 months before the event giving rise to the claim or (b) USD $100. Some jurisdictions do not allow certain limitations of liability, so some of these limits may not apply to you.</p>
+   <h2>12. Limitation of liability</h2>
+   <p>12.1 We are liable without limitation for damage caused intentionally or by gross negligence, for injury to life, body or health, under the German Product Liability Act (Produkthaftungsgesetz) where it applies, and to the extent of any guarantee we have expressly given.</p>
+   <p>12.2 If we negligently breach an essential contractual duty, meaning a duty whose fulfilment makes the proper performance of the contract possible in the first place and on which you may regularly rely (a cardinal duty), our liability is limited to the damage that is typical for this kind of contract and was foreseeable when the contract was concluded.</p>
+   <p>12.3 In all other cases, our liability for ordinary negligence is excluded.</p>
+   <p>12.4 Where our liability is limited under 12.2 or 12.3, our total liability is also limited to the greater of (a) the amount you paid us for StartFund in the 12 months before the event giving rise to the claim, or (b) USD 100. For business customers, we are in addition not liable for indirect or consequential loss, lost profits, loss of data that you could have avoided by keeping reasonable backups, or for lost funding opportunities, except as stated in 12.1.</p>
+   <p>12.5 The limits in this section also apply to claims against our members, managers, employees, agents and vicarious agents.</p>
+   <p>12.6 Nothing in these Terms limits liability that cannot be limited under mandatory law, including mandatory consumer-protection law.</p>
   </section>
   <section>
-   <h2>13. Governing Law</h2>
-   <p>These Terms and any dispute arising out of or relating to them or Startfund are governed by the laws of the State of Wyoming, USA, without regard to conflict-of-law rules. The state and federal courts located in Wyoming will have exclusive jurisdiction over any such dispute, unless applicable law requires otherwise.</p>
+   <h2>13. Governing law and disputes</h2>
+   <p>13.1 These Terms are governed by the laws of the State of Wyoming, USA, without regard to conflict-of-law rules. The United Nations Convention on Contracts for the International Sale of Goods does not apply.</p>
+   <p>13.2 <strong>Business customers:</strong> the state courts located in Sheridan County, Wyoming, and the United States District Court for the District of Wyoming have exclusive jurisdiction over disputes arising out of or relating to these Terms or StartFund.</p>
+   <p>13.3 <strong>Consumers:</strong> if you are a consumer, the choice of Wyoming law does not deprive you of the protection of the mandatory provisions of the law of the country where you have your habitual residence. As a consumer, you may bring proceedings against us either in Wyoming or in the courts of the place where you live, and proceedings against you may only be brought in the courts of the place where you live.</p>
+   <p>13.4 Please contact us first at <a href="mailto:hello@ironvale.llc">hello@ironvale.llc</a> so we can try to resolve any concern.</p>
+   <p>13.5 <strong>Consumer dispute resolution:</strong> The European Commission&apos;s online dispute resolution platform was discontinued on 20 July 2025. We are neither willing nor obliged to take part in dispute resolution proceedings before a consumer arbitration board.</p>
   </section>
   <section>
    <h2>14. Changes to These Terms</h2>
-   <p>We may update these Terms from time to time. When we do, we will post the revised Terms on this page and update the effective date. If the changes are material, we will provide additional notice where appropriate. Your continued use of Startfund after the updated Terms take effect means you accept the revised Terms. If you do not agree, stop using Startfund and cancel any paid subscription.</p>
+   <p>14.1 We may change these Terms where there is a valid reason, for example changes in the law, court decisions, security requirements, or changes to StartFund, and only if the change is reasonable for you and does not shift the balance of the contract to your disadvantage.</p>
+   <p>14.2 We will tell you about any change by email, and in StartFund, at least 6 weeks before it takes effect. The notice will describe the change and the date it takes effect, and point out your rights under 14.3 and 14.4.</p>
+   <p>14.3 If you do not agree with a change, you can object by email to hello@ironvale.llc before it takes effect. You can also terminate your contract, free of charge, with effect from the date the change would take effect. If you are a paying subscriber, we will refund any prepaid amount for the period after termination.</p>
+   <p>14.4 Changes to prices or to our main obligations, and any other material change to the core of the contract, take effect for you only if you expressly agree to them, for example by clicking &quot;Accept&quot; in StartFund or by email. If you do not agree, your contract continues on the existing terms, or either of us may end it at the end of the current billing period.</p>
+   <p>14.5 Changes required by law, or that only benefit you, may take effect earlier, and we will tell you about them.</p>
   </section>
   <LegalContact/>
  </LegalPage>;

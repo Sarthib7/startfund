@@ -71,6 +71,29 @@ body:has(.legal-shell){background:light-dark(#faf9f1,#0e1d19)}
 .legal-doc a:hover{color:var(--accent-strong)}
 .legal-doc .legal-contact{margin-top:34px;padding:22px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 .legal-contact h2{margin-bottom:10px}
+.legal-doc h3{margin:16px 0 8px;font-size:17px;font-weight:600;color:var(--ink)}
+.legal-table-wrap{overflow-x:auto;margin:12px 0 16px}
+.legal-doc table{width:100%;border-collapse:collapse;font-size:14px}
+.legal-doc caption{caption-side:top;text-align:left;margin-bottom:8px;color:var(--muted);font-size:13px}
+.legal-doc th,.legal-doc td{padding:8px 10px;border:1px solid var(--line);vertical-align:top;text-align:left;color:var(--muted)}
+.legal-doc th{color:var(--ink);background:var(--tint);font-weight:600}
+.legal-cancel-form{display:grid;gap:14px;margin-top:8px}
+.legal-cancel-form fieldset{border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:8px}
+.legal-cancel-form legend{padding:0 6px;color:var(--ink);font-weight:600}
+.legal-cancel-form label{display:grid;gap:6px;color:var(--muted);font-size:15px}
+.legal-cancel-form input[type="email"],.legal-cancel-form input[type="text"],.legal-cancel-form input[type="date"],.legal-cancel-form input:not([type]),.legal-cancel-form textarea,.legal-cancel-form select{
+ width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit
+}
+.legal-cancel-form button.primary,.legal-cancel-result .primary{
+ display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border:0;border-radius:8px;
+ background:var(--accent);color:#fffdf7;font:600 15px/1 var(--font-geist),system-ui,sans-serif;cursor:pointer
+}
+.legal-cancel-form button.primary:disabled{opacity:.55;cursor:not-allowed}
+.legal-cancel-form .error,.legal-cancel-result .error{color:#b42318}
+.legal-cancel-form .muted{color:var(--muted);font-size:14px}
+.legal-cancel-result{margin-top:8px;padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.ws-billing-consent-check{display:flex;gap:10px;align-items:flex-start;text-align:left;max-width:40rem;margin:14px auto;color:var(--muted);font-size:14px;line-height:1.5}
+.ws-billing-consent-check input{margin-top:3px;flex:0 0 auto}
 .legal-footer{width:min(960px,calc(100% - 40px));margin:0 auto;padding:22px 0 32px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;letter-spacing:0;line-height:1.5}
 .legal-footer p{margin:0;color:inherit}
 @media(max-width:600px){

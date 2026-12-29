@@ -9,8 +9,13 @@ export const metadata:Metadata={
 export default function PrivacyPolicy(){
  return <LegalPage title="Privacy Policy" summary="This Privacy Policy explains what personal data Startfund collects, how we use it, and the choices and rights available to you.">
   <section>
-   <h2>1. Scope</h2>
-   <p>This Privacy Policy explains how Ironvale Technologies LLC (“Ironvale,” “we,” “us,” or “our”) collects, uses, and shares personal data when you use Startfund, including our website, app, agent skill, MCP endpoint, and related services. Startfund is a product of Ironvale Technologies LLC, 30 N Gould Street, Sheridan, WY 82801, USA. Our public and payment name is Ironvale LLC. For purposes of applicable data protection law, Ironvale Technologies LLC is responsible for the personal data described in this policy.</p>
+   <h2>1. Controller and contact</h2>
+   <p>The controller responsible for the processing of personal data described in this policy is:</p>
+   <p>Ironvale Technologies LLC, a limited liability company organised under the laws of the State of Wyoming, USA<br/>
+   30 N Gould St, Ste 100, Sheridan, WY 82801, United States<br/>
+   Email: <a href="mailto:hello@ironvale.llc">hello@ironvale.llc</a></p>
+   <p><strong>EU representative (Art. 27 GDPR)</strong></p>
+   <p>We have not appointed a separate EU representative; contact us at <a href="mailto:hello@ironvale.llc">hello@ironvale.llc</a> for data-protection matters.</p>
   </section>
   <section>
    <h2>2. Personal Data We Collect</h2>
@@ -23,6 +28,8 @@ export default function PrivacyPolicy(){
     <li><strong>Billing and customer identifiers.</strong> Stripe customer and subscription identifiers, plan and subscription status, billing and invoice records, and related transaction details handled with Stripe. Stripe processes your payment card details directly; Startfund does not store full card numbers.</li>
     <li><strong>Cookies, session, and security data.</strong> Cookies and similar storage used to keep you signed in, remember preferences such as your theme choice, and protect the service; plus technical data such as IP address, browser and device details, timestamps, and request logs.</li>
    </ul>
+   <h3>Cookies and similar technologies</h3>
+   <p>We and our providers store information on, or read information from, your device only where this is strictly necessary to provide the service you requested, for example to keep you signed in, keep your session secure, and process billing. Under § 25(2) TDDDG, this does not require consent. We also use a cookie to count free usage and apply plan limits. We do not use analytics, advertising or tracking cookies. If we introduce any storage or access that is not strictly necessary, we will ask for your consent first (§ 25(1) TDDDG) and update this policy.</p>
   </section>
   <section>
    <h2>3. How We Use Personal Data</h2>
@@ -37,17 +44,44 @@ export default function PrivacyPolicy(){
     <li>comply with applicable law and legal process.</li>
    </ul>
    <p>When you request an AI-assisted feature, such as a written analysis of your matches, we send the relevant profile or project details and prompt to an AI model provider to generate the output you requested.</p>
+   <h3>Legal bases</h3>
+   <div className="legal-table-wrap">
+    <table>
+     <caption>Purposes and Art. 6(1) GDPR legal bases</caption>
+     <thead><tr><th scope="col">Purpose</th><th scope="col">Data</th><th scope="col">Legal basis (Art. 6(1) GDPR)</th></tr></thead>
+     <tbody>
+      <tr><td>Creating your account, sign-in links, sessions</td><td>Account email and authentication data</td><td>(b) performance of a contract</td></tr>
+      <tr><td>Storing your profile, generating matches, rankings, reports and alerts</td><td>Profile, project details, usage</td><td>(b) contract</td></tr>
+      <tr><td>AI-assisted analyses you request</td><td>Profile, project details, prompts</td><td>(b) contract</td></tr>
+      <tr><td>Subscriptions, payments, invoices</td><td>Billing data</td><td>(b) contract; (c) legal obligation for tax and accounting records</td></tr>
+      <tr><td>Security, fraud and abuse prevention, debugging</td><td>Cookies, technical and log data</td><td>(f) legitimate interest in keeping StartFund secure and working</td></tr>
+      <tr><td>Improving StartFund</td><td>Usage and product activity</td><td>(f) legitimate interest in improving the service</td></tr>
+      <tr><td>Weekly digests and funding alerts</td><td>Email, preferences</td><td>(b) contract, where part of your plan; otherwise (a) consent</td></tr>
+      <tr><td>Support, feedback, disputes</td><td>Support communications</td><td>(b) contract, or (f) legitimate interest in handling requests</td></tr>
+      <tr><td>Publishing a report you choose to share</td><td>Report snapshot</td><td>(b) contract, at your request</td></tr>
+     </tbody>
+    </table>
+   </div>
+   <p>Where we rely on legitimate interests, you can object under Art. 21 GDPR.</p>
   </section>
   <section>
    <h2>4. How We Share Personal Data</h2>
-   <p>We share personal data with service providers that process it on our behalf and that are bound by confidentiality and data protection obligations. These providers include:</p>
-   <ul>
-    <li><strong>Payment processing:</strong> Stripe, to process payments, manage subscriptions, and handle billing;</li>
-    <li><strong>Hosting and infrastructure providers</strong> that host Startfund and its services;</li>
-    <li><strong>Database and storage providers</strong> that store account and product data;</li>
-    <li><strong>Email delivery providers</strong> that send sign-in links, alerts, and service messages; and</li>
-    <li><strong>AI model providers</strong>, where features you request use AI analysis to generate written output.</li>
-   </ul>
+   <p>We use service providers that process personal data on our behalf under data processing agreements (Art. 28 GDPR):</p>
+   <div className="legal-table-wrap">
+    <table>
+     <caption>Recipients and processors</caption>
+     <thead><tr><th scope="col">Provider</th><th scope="col">Purpose</th><th scope="col">Location of processing</th></tr></thead>
+     <tbody>
+      <tr><td>Stripe</td><td>Payments, subscriptions, billing</td><td>United States; EEA via Stripe Payments Europe Ltd, Ireland</td></tr>
+      <tr><td>Vercel</td><td>Hosting the StartFund app</td><td>United States</td></tr>
+      <tr><td>Railway</td><td>Hosting the MCP upstream, where used</td><td>United States</td></tr>
+      <tr><td>Turso</td><td>Storing accounts, profiles, usage and reports</td><td>United States</td></tr>
+      <tr><td>Resend</td><td>Sign-in links, alerts, digests, service emails</td><td>United States</td></tr>
+      <tr><td>Anthropic</td><td>AI-assisted analyses and profile drafts you request</td><td>United States</td></tr>
+     </tbody>
+    </table>
+   </div>
+   <p>Anyone who has the link to a report you publish with the share function can view that report. Shared report pages are excluded from search engines in our robots.txt, but they are not access-controlled. You can have a shared report deleted by emailing <a href="mailto:hello@ironvale.llc">hello@ironvale.llc</a> with the link.</p>
    <p>We may also disclose personal data when required by law or legal process, to protect the rights, safety, or security of Startfund, our users, or others, or in connection with a merger, acquisition, financing, or sale of all or part of our business. Startfund may link to third-party websites and programs that we do not control; their own privacy policies apply to your use of those services.</p>
   </section>
   <section>
@@ -55,8 +89,22 @@ export default function PrivacyPolicy(){
    <p>We do not sell your personal data. We share personal data only as described in this Privacy Policy.</p>
   </section>
   <section>
-   <h2>6. Data Retention</h2>
-   <p>We keep personal data only for as long as necessary to provide Startfund, maintain your account, resolve disputes, enforce our agreements, and meet legal, tax, and accounting obligations. Retention periods vary by data type and context. For example, we keep account and profile data while your account is active, billing records for as long as required by law, support communications for as long as needed to resolve and document requests, and security and request logs for a limited period. When personal data is no longer needed, we delete it or de-identify it.</p>
+   <h2>6. How long we keep information</h2>
+   <div className="legal-table-wrap">
+    <table>
+     <caption>Retention periods</caption>
+     <thead><tr><th scope="col">Data</th><th scope="col">Retention</th></tr></thead>
+     <tbody>
+      <tr><td>Account, profile, saved matches, reports and shared report snapshots</td><td>While your account is active. After you delete content or close your account, deleted within 30 days, except as below</td></tr>
+      <tr><td>Backups</td><td>Overwritten within 30 days</td></tr>
+      <tr><td>Server and security logs</td><td>30 days</td></tr>
+      <tr><td>Support communications</td><td>24 months after the request is closed</td></tr>
+      <tr><td>Invoices, payment and accounting records</td><td>8 years from the end of the year in which the record was created, or longer where applicable law requires it.</td></tr>
+      <tr><td>Records of consent and withdrawal</td><td>3 years after the end of the year in which the contract ended, or longer if needed for legal claims</td></tr>
+      <tr><td>Anonymous visitor usage records</td><td>35 days</td></tr>
+     </tbody>
+    </table>
+   </div>
   </section>
   <section>
    <h2>7. Security</h2>
@@ -64,20 +112,30 @@ export default function PrivacyPolicy(){
   </section>
   <section>
    <h2>8. Your Rights</h2>
-   <p>Depending on your location, you may have rights regarding your personal data, including the right to access your personal data, correct inaccurate data, delete data, export or receive a copy of data in a portable format, object to or restrict certain processing, and withdraw consent where processing is based on consent. You may also have the right to lodge a complaint with your local privacy regulator.</p>
+   <p>Depending on your location, you may have rights regarding your personal data, including the right to access your personal data, correct inaccurate data, delete data, export or receive a copy of data in a portable format, object to or restrict certain processing, and withdraw consent where processing is based on consent.</p>
+   <p>You also have the right to object at any time, on grounds relating to your particular situation, to processing based on legitimate interests (Art. 21 GDPR), and the right to lodge a complaint with a data protection supervisory authority, in particular in the EU member state where you live, work, or where the alleged infringement took place (Art. 77 GDPR). We respond to requests within one month (Art. 12(3) GDPR).</p>
    <p>To exercise these rights, contact us at <a href="mailto:hello@ironvale.llc">hello@ironvale.llc</a>. We may need to verify your identity before acting on a request. We will respond as required by applicable law, and some rights may be limited by law or by the rights of others.</p>
   </section>
   <section>
-   <h2>9. Children</h2>
-   <p>Startfund is not directed to children under 13, and our Terms require users to be at least 18 years old. We do not knowingly collect personal data from children. If you believe a child has provided personal data to Startfund, contact us at <a href="mailto:hello@ironvale.llc">hello@ironvale.llc</a> and we will take appropriate steps to delete it.</p>
+   <h2>9. Minimum age</h2>
+   <p>StartFund is not intended for anyone under 18. We do not knowingly collect personal data from children. If you believe a person under 18 has provided personal data to StartFund, contact us at hello@ironvale.llc and we will delete it.</p>
   </section>
   <section>
-   <h2>10. International Processing</h2>
-   <p>Startfund and our service providers may process and store personal data in the United States and other countries where we or our service providers operate. These countries may have data protection laws that differ from those in your location. Where required by applicable law, we use appropriate safeguards for these transfers.</p>
+   <h2>10. International transfers</h2>
+   <p>We are based in the United States, and some of our providers process personal data in the United States or other countries outside the EU/EEA and UK. Where we transfer personal data from the EU/EEA or UK to a country without an adequacy decision, we rely on:</p>
+   <ul>
+    <li>the EU–US Data Privacy Framework, and the UK Extension to it, where the recipient is certified under it; or otherwise</li>
+    <li>the European Commission&apos;s Standard Contractual Clauses (Implementing Decision (EU) 2021/914), together with the UK International Data Transfer Addendum where UK data is transferred.</li>
+   </ul>
+   <p>You can ask us for a copy of the safeguards by emailing hello@ironvale.llc.</p>
+  </section>
+  <section>
+   <h2>Automated decision-making</h2>
+   <p>StartFund ranks and scores funding opportunities automatically to show you matches. These rankings are suggestions about programmes, not decisions about you, and they have no legal or similarly significant effect on you (Art. 22 GDPR). We do not make decisions about you based solely on automated processing.</p>
   </section>
   <section>
    <h2>11. Changes to This Privacy Policy</h2>
-   <p>We may update this Privacy Policy from time to time. We will post the revised policy on this page and update the effective date. If the changes are material, we will provide additional notice where appropriate. Your continued use of Startfund after the updated policy takes effect means you accept the revised policy.</p>
+   <p>We may update this Privacy Policy when our processing changes. We will post the updated policy with a new &quot;Last updated&quot; date. If a change materially affects how we use your personal data, we will tell you by email or in StartFund before it takes effect. This policy is information about our processing; it is not a contract you accept by using StartFund.</p>
   </section>
   <LegalContact/>
  </LegalPage>;
