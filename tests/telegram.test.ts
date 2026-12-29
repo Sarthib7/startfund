@@ -137,7 +137,7 @@ test("sendTelegram failures return safe errors and never log the token, chat id,
  ]);
  assert.ok(!args.includes(token));
  assert.ok(!args.includes(chatId));
- assert.ok(!args.includes("api.telegram.org"));
+ assert.ok(!/[a-z]+:\/\//i.test(args),"logs must not include a URL");
 });
 
 test("alertNewUser and alertPaidSubscription compose clear messages and skip when unconfigured",async t=>{
@@ -409,7 +409,7 @@ test("alertBillingTeam prefers Telegram when configured and skips Resend",async 
   "• Event: charge.dispute.created",
   "• Account: acct_1",
  ].join("\n"));
- assert.ok(!calls.some(call=>call.url.includes("api.resend.com")));
+ assert.ok(!calls.some(call=>new URL(call.url).hostname==="api.resend.com"));
 });
 
 test("pingTeam prefers Telegram when configured and skips Resend",async t=>{
@@ -430,7 +430,7 @@ test("pingTeam prefers Telegram when configured and skips Resend",async t=>{
   "<b>[Startfund]</b>","🎫 <b>New feedback</b>","<b>Account:</b> <code>acc-tg</code>","<b>Severity:</b> <code>-</code>",
   "<blockquote><b>Message</b>","Search filters reset too early","<b>Review:</b> /admin",
  ]) assert.ok(text.includes(expected),`ping must carry ${expected}`);
- assert.ok(!calls.some(call=>call.url.includes("api.resend.com")));
+ assert.ok(!calls.some(call=>new URL(call.url).hostname==="api.resend.com"));
 });
 
 test("alertStaleScheduledJobs uses Telegram when configured and marks alerted jobs",async t=>{
