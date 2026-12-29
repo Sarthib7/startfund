@@ -136,29 +136,28 @@ test("the index digest still matches the sha256 of the served SKILL.md bytes", a
  assert.equal(skill.url, `${origin}/.well-known/agent-skills/${skill.name}/SKILL.md`);
 });
 
-test("the hero offers MCP setup and agent handoff before the sample results", () => {
+test("the hero leads with the web app and copies the guide URL before the sample results", () => {
  const html = renderToStaticMarkup(createElement(Landing));
  const hero = html.slice(html.indexOf("<h1"), html.indexOf('id="examples"'));
- assert.match(hero, /Install MCP/);
- assert.match(hero, /Copy agent prompt/);
- assert.match(hero, /<dialog[^>]+aria-labelledby=/);
- assert.ok(hero.includes(mcpEndpoint));
- assert.ok(hero.includes(remoteInstallConfig.replaceAll('"', "&quot;")));
- assert.ok(hero.includes(guideUrl), "the prompt must link to the published guide");
- assert.match(hero, /role="status" aria-live="polite"/);
+ assert.match(hero, /Open the web app/, "the hero must invite people into the app");
+ assert.ok(hero.includes('href="/login?next=%2Fapp"'));
+ assert.ok(hero.includes(`<code>${guideUrl}</code>`), "the guide URL must be ready to copy");
+ assert.match(hero, /Works with Claude, ChatGPT, Codex and Cursor/, "the hero must name the MCP clients it works with");
+ assert.doesNotMatch(hero, /Install MCP/, "the hero must not lead with the MCP install block");
+ assert.doesNotMatch(hero, /Copy agent prompt/, "the hero must not offer an agent prompt");
+ assert.doesNotMatch(hero, /<dialog[^>]+aria-labelledby=/);
  assert.doesNotMatch(hero, /STARTFUND_API_KEY|localhost|Request access|Apply for the beta/);
  assert.ok(html.includes('href="/SKILL.md"'));
- assert.ok(html.includes('href="/login?next=%2Fapp"'));
  assert.match(html, /Create account/);
  assert.match(html, /Sample response/);
  assert.ok(html.includes('href="https://nlnet.nl/restack/"'));
 });
 
-test("the landing page leads with the guide and keeps MCP beside it", () => {
+test("the landing page leads with the guide URL before the tool reference", () => {
  const html = renderToStaticMarkup(createElement(Landing));
- const prompt = html.indexOf('aria-label="Copy agent prompt"');
- assert.ok(prompt > 0 && prompt < html.indexOf('aria-haspopup="dialog"'));
- assert.ok(html.includes(`<code>${guideUrl}</code>`), "the guide URL must be ready to copy");
+ const guide = html.indexOf(`<code>${guideUrl}</code>`);
+ assert.ok(guide > 0, "the guide URL must be ready to copy");
+ assert.ok(guide < html.indexOf('id="tools"'), "the guide URL must come before the tool reference");
  const reference = html.slice(html.indexOf('id="tools"'));
  for (const setup of ["MCP", "API key", "REST API", "Weekly routine"]) assert.ok(reference.includes(`<h3>${setup}</h3>`), setup);
  for (const href of ["/SKILL.md", "/app/profile", "/openapi-v1.yaml"]) assert.ok(reference.includes(`href="${href}"`), href);
@@ -169,7 +168,7 @@ test("the office accompanies setup without a chapter gate before examples", () =
  const html = renderToStaticMarkup(createElement(Landing));
  const start = html.indexOf('class="founder-journey"');
  const end = html.indexOf('id="examples"');
- assert.ok(start > html.indexOf("Copy agent prompt") && start < end);
+ assert.ok(start > html.indexOf("Open the web app") && start < end);
  const scene = html.slice(start, html.lastIndexOf("<section", end));
  assert.match(scene, /class="office-world" aria-hidden="true"/);
  assert.doesNotMatch(scene, /<section|<h2|<canvas|<iframe|<button|Journey chapters|Skip to examples|Scroll to grow|Team of /);

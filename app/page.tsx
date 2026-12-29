@@ -8,7 +8,7 @@ import { fundingBrands } from "./funding-brands";
 import { SkillCopy } from "./skill-copy";
 import { AgentAudience } from "./agent-audience";
 import { LandingRadarPreview, type RadarPreviewRow } from "./landing-radar-preview";
-import { guideUrl, mcpEndpoint, origin } from "./.well-known/_lib/discovery";
+import { guideUrl, origin } from "./.well-known/_lib/discovery";
 import { remoteInstallConfig } from "./.well-known/_lib/skill";
 import { curatedProgramRows } from "../lib/programs";
 import { planCards } from "../lib/plan-cards";
@@ -33,7 +33,6 @@ export const metadata = {
  twitter: { ...preview, card: "summary_large_image" },
 } satisfies Metadata;
 
-const agentPrompt = `Read ${guideUrl} and follow it. If Startfund isn’t set up yet, help me choose the right setup. Ask me before changing any settings. Then review my project and confirm my company profile with me. Find funding that fits. Include eligibility rules, amounts, deadlines and official links. List credits separately from cash grants.`;
 const featuredBrands = ["nlnet", "nsf", "yc", "sequoia", "aws", "github"] as const;
 const toolGroups=[
  {title:"Discover & rank",tools:[
@@ -57,7 +56,7 @@ const toolGroups=[
 ] as const;
 
 const steps = [
- ["Connect Startfund", "Copy the prompt and paste it into your AI agent. The agent reads our guide, helps you choose a setup and asks before it changes anything."],
+ ["Connect Startfund", "Open the setup guide or the web app. Your agent reads our guide, helps you choose a setup and asks before it changes anything."],
  ["Describe your project", "Share your website or explain what you’re building. Confirm your location, stage and company details before your agent ranks matches."],
  ["Check the shortlist", "Compare deadlines and eligibility rules against the official sources. Pick a match and ask your agent to draft an introduction."],
 ];
@@ -142,9 +141,8 @@ export default function Landing() {
      </p>
      <h1>Give your agent<br/>a <em>funding radar.</em></h1>
      <p className="landing-sub">Find grants, investors and startup credits that fit your project. Get deadlines, amounts and official links right in your chat.</p>
-     <AgentAudience guide={guideUrl} endpoint={mcpEndpoint} config={remoteInstallConfig} prompt={agentPrompt}/>
-     <p className="landing-web">Not using an AI agent? <Link href="/login?next=%2Fapp">Find funding in your browser</Link></p>
-    </div>
+     <AgentAudience guide={guideUrl}/>
+     </div>
    </section>
    <div className="office-backdrop"><FounderJourney/></div>
    <LandingRadarPreview rows={rows}/>
