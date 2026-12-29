@@ -230,9 +230,9 @@ The nightly pipeline can send operator alerts to Telegram. Add these variables t
 
 On Vercel, add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (and optionally `TELEGRAM_PROJECT_NAME`) under Project Settings → Environment Variables for Production and redeploy, so the nightly cron picks them up.
 
-Alerts fire when a new account completes onboarding, a paid subscription starts, a billing dispute is opened, the team submits a feedback ticket, or a scheduled job has gone stale. The same 03:00 UTC crawl cron sends a daily summary covering the previous UTC day and a weekly summary covering the last completed ISO week. When `TELEGRAM_BOT_TOKEN` or `TELEGRAM_CHAT_ID` is missing, alerts are skipped silently. Telegram messages use HTML formatting (bold headings, code fields, blockquotes, emoji) with link previews disabled.
+Alerts fire when a new account completes onboarding, a paid subscription starts, a billing dispute is opened, the team submits a feedback ticket, or a scheduled job has gone stale. The same 03:00 UTC crawl cron sends every pending daily summary through the previous UTC day and every pending weekly summary through the last completed ISO week, oldest first, so missed or failed runs catch up on the next run. When `TELEGRAM_BOT_TOKEN` or `TELEGRAM_CHAT_ID` is missing, alerts are skipped silently. Telegram messages use HTML formatting (bold headings, code fields, blockquotes, emoji) with link previews disabled.
 
-A standalone Cloudflare Worker in `ops/uptime-monitor` runs every 2 minutes and alerts Telegram on down/recovery, so monitoring keeps working even when the app itself is down.
+A standalone Cloudflare Worker in `ops/uptime-monitor` runs every 2 minutes, keeps per-check state in a Durable Object, and alerts Telegram on down/recovery, so monitoring keeps working even when the app itself is down.
 
 ## Roadmap
 

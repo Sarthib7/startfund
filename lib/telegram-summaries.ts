@@ -17,13 +17,10 @@ export function utcDayKey(date:Date):string{
  return date.toISOString().slice(0,10);
 }
 
-// The previous complete UTC calendar day: [start of yesterday, start of today).
-export function previousDayWindow(now:Date):SummaryWindow{
- const endMs=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate());
- const startMs=endMs-DAY;
+function buildWindow(startMs:number,endMs:number,period:string):SummaryWindow{
  const start=new Date(startMs),end=new Date(endMs);
  return {
-  period:utcDayKey(start),
+  period,
   startIso:start.toISOString(),
   endIso:end.toISOString(),
   startMs,
@@ -31,6 +28,20 @@ export function previousDayWindow(now:Date):SummaryWindow{
   startSec:Math.floor(startMs/1000),
   endSec:Math.floor(endMs/1000),
  };
+}
+
+// The previous complete UTC calendar day: [start of yesterday, start of today).
+export function previousDayWindow(now:Date):SummaryWindow{
+ const endMs=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate());
+ const startMs=endMs-DAY;
+ return buildWindow(startMs,endMs,utcDayKey(new Date(startMs)));
+}
+
+// A UTC calendar day from its YYYY-MM-DD date key.
+export function dayWindow(dateKey:string):SummaryWindow{
+ const startMs=Date.parse(`${dateKey}T00:00:00.000Z`);
+ if(!Number.isFinite(startMs))throw new Error(`invalid UTC day key: ${dateKey}`);
+ return buildWindow(startMs,startMs+DAY,dateKey);
 }
 
 // ISO-8601 week key (UTC), e.g. 2026-W01, 2026-W53.
@@ -50,16 +61,33 @@ export function previousWeekWindow(now:Date):SummaryWindow{
  const dayOfWeek=new Date(today).getUTCDay()||7;
  const endMs=today-(dayOfWeek-1)*DAY;
  const startMs=endMs-7*DAY;
- const start=new Date(startMs),end=new Date(endMs);
- return {
-  period:isoWeekKey(start),
-  startIso:start.toISOString(),
-  endIso:end.toISOString(),
-  startMs,
-  endMs,
-  startSec:Math.floor(startMs/1000),
-  endSec:Math.floor(endMs/1000),
- };
+ return buildWindow(startMs,endMs,isoWeekKey(new Date(startMs)));
+}
+
+// Monday 00:00 UTC of the given ISO year/week.
+function isoWeekStartMs(year:number,week:number):number{
+ const jan4=Date.UTC(year,0,4);
+ const dayOfWeek=new Date(jan4).getUTCDay()||7;
+ const week1Monday=jan4-(dayOfWeek-1)*DAY;
+ return week1Monday+(week-1)*7*DAY;
+}
+
+// An ISO week from a Monday date or an ISO week key such as 2026-W53.
+export function weekWindow(mondayOrWeekKey:Date|string):SummaryWindow{
+ if(typeof mondayOrWeekKey==="string"){
+  const match=/^(\d{4})-W(\d{2})$/.exec(mondayOrWeekKey);
+  if(!match)throw new Error(`invalid ISO week key: ${mondayOrWeekKey}`);
+  const startMs=isoWeekStartMs(Number(match[1]),Number(match[2]));
+  return buildWindow(startMs,startMs+7*DAY,mondayOrWeekKey);
+ }
+ const midnight=Date.UTC(
+  mondayOrWeekKey.getUTCFullYear(),
+  mondayOrWeekKey.getUTCMonth(),
+  mondayOrWeekKey.getUTCDate(),
+ );
+ const dayOfWeek=new Date(midnight).getUTCDay()||7;
+ const startMs=midnight-(dayOfWeek-1)*DAY;
+ return buildWindow(startMs,startMs+7*DAY,isoWeekKey(new Date(startMs)));
 }
 
 export type TelegramSummaryResult={
@@ -72,8 +100,8 @@ export type TelegramSummaryResult={
 
 export type TelegramSummariesResult={
  skipped?:string;
- daily?:TelegramSummaryResult;
- weekly?:TelegramSummaryResult;
+ daily:TelegramSummaryResult[];
+ weekly:TelegramSummaryResult[];
 };
 
 export type TelegramSummaryDeps={
@@ -82,11 +110,35 @@ export type TelegramSummaryDeps={
  env?:NodeJS.ProcessEnv;
 };
 
-async function alreadySent(kind:"daily"|"weekly",period:string):Promise<boolean>{
+async function latestSentPeriod(kind:"daily"|"weekly"):Promise<string|null>{
  const rows=await (await db()).all(
-  "SELECT 1 FROM telegram_summary_runs WHERE kind=? AND period=?",kind,period,
+  "SELECT period FROM telegram_summary_runs WHERE kind=? ORDER BY period DESC LIMIT 1",kind,
  );
- return rows.length>0;
+ return rows.length>0?String(rows[0].period):null;
+}
+
+// Daily periods still to send: every day after the latest sent period through target.
+function dayWindowsAfter(lastPeriod:string|null,target:SummaryWindow):SummaryWindow[]{
+ if(!lastPeriod)return [target];
+ if(lastPeriod>=target.period)return [];
+ const last=dayWindow(lastPeriod);
+ const windows:SummaryWindow[]=[];
+ for(let startMs=last.startMs+DAY;startMs<target.endMs;startMs+=DAY){
+  windows.push(dayWindow(utcDayKey(new Date(startMs))));
+ }
+ return windows;
+}
+
+// Weekly periods still to send: every week after the latest sent period through target.
+function weekWindowsAfter(lastPeriod:string|null,target:SummaryWindow):SummaryWindow[]{
+ if(!lastPeriod)return [target];
+ if(lastPeriod>=target.period)return [];
+ const last=weekWindow(lastPeriod);
+ const windows:SummaryWindow[]=[];
+ for(let startMs=last.startMs+7*DAY;startMs<target.endMs;startMs+=7*DAY){
+  windows.push(weekWindow(new Date(startMs)));
+ }
+ return windows;
 }
 
 async function countNewUsers(window:SummaryWindow):Promise<number>{
@@ -111,15 +163,18 @@ async function countPaidSubscriptions(window:SummaryWindow):Promise<number>{
 async function sendSummary(
  kind:"daily"|"weekly",
  window:SummaryWindow,
- compose:(newUsers:number,paidSubscriptions:number)=>string,
+ compose:(window:SummaryWindow,newUsers:number,paidSubscriptions:number)=>string,
  deps:TelegramSummaryDeps,
  env:NodeJS.ProcessEnv,
  sentAt:Date,
 ):Promise<TelegramSummaryResult>{
- if(await alreadySent(kind,window.period))return {period:window.period,sent:false};
+ const existing=await (await db()).all(
+  "SELECT 1 FROM telegram_summary_runs WHERE kind=? AND period=?",kind,window.period,
+ );
+ if(existing.length>0)return {period:window.period,sent:false};
  const newUsers=await countNewUsers(window);
  const paidSubscriptions=await countPaidSubscriptions(window);
- const result=await sendTelegram(compose(newUsers,paidSubscriptions),{fetch:deps.fetch,env});
+ const result=await sendTelegram(compose(window,newUsers,paidSubscriptions),{fetch:deps.fetch,env});
  if(!result.sent)return {period:window.period,sent:false,newUsers,paidSubscriptions,error:result.error??"send failed"};
  await (await db()).run(
   "INSERT INTO telegram_summary_runs(kind,period,sent_at) VALUES(?,?,?)",
@@ -128,23 +183,42 @@ async function sendSummary(
  return {period:window.period,sent:true,newUsers,paidSubscriptions};
 }
 
-// Runs from the daily 03:00 UTC crawl cron: the previous UTC day and the last
-// completed ISO week. A failed send leaves no dedupe row so the next run retries.
+// Sends every pending period for one kind oldest-first, stopping at the first send error.
+async function runKind(
+ kind:"daily"|"weekly",
+ windows:SummaryWindow[],
+ compose:(window:SummaryWindow,newUsers:number,paidSubscriptions:number)=>string,
+ deps:TelegramSummaryDeps,
+ env:NodeJS.ProcessEnv,
+ sentAt:Date,
+):Promise<TelegramSummaryResult[]>{
+ const results:TelegramSummaryResult[]=[];
+ for(const window of windows){
+  const result=await sendSummary(kind,window,compose,deps,env,sentAt);
+  results.push(result);
+  if(result.error)break;
+ }
+ return results;
+}
+
+// Runs from the daily 03:00 UTC crawl cron: every pending UTC day and every pending
+// completed ISO week through the previous day / last completed week, oldest first.
+// A missed period is caught up on the next run; a failed send leaves no dedupe row.
 export async function runTelegramSummaries(deps:TelegramSummaryDeps={}):Promise<TelegramSummariesResult>{
  const env=deps.env??process.env;
- if(!telegramConfig(env))return {skipped:"telegram not configured"};
+ if(!telegramConfig(env))return {skipped:"telegram not configured",daily:[],weekly:[]};
  const now=(deps.now??(()=>new Date()))();
- const dailyWindow=previousDayWindow(now);
- const weeklyWindow=previousWeekWindow(now);
- const daily=await sendSummary("daily",dailyWindow,
-  (newUsers,paidSubscriptions)=>[
-   `📅 <b>Daily summary</b> · ${escapeTelegramHtml(dailyWindow.period)} UTC`,
+ const dailyWindows=dayWindowsAfter(await latestSentPeriod("daily"),previousDayWindow(now));
+ const weeklyWindows=weekWindowsAfter(await latestSentPeriod("weekly"),previousWeekWindow(now));
+ const daily=await runKind("daily",dailyWindows,
+  (window,newUsers,paidSubscriptions)=>[
+   `📅 <b>Daily summary</b> · ${escapeTelegramHtml(window.period)} UTC`,
    `👤 New users onboarded: <b>${newUsers}</b>`,
    `💳 Paid subscriptions started: <b>${paidSubscriptions}</b>`,
   ].join("\n"),deps,env,now);
- const weekly=await sendSummary("weekly",weeklyWindow,
-  (newUsers,paidSubscriptions)=>[
-   `🗓 <b>Weekly summary</b> · ${escapeTelegramHtml(weeklyWindow.period)} (${escapeTelegramHtml(weeklyWindow.startIso.slice(0,10))} to ${escapeTelegramHtml(new Date(weeklyWindow.endMs-DAY).toISOString().slice(0,10))} UTC)`,
+ const weekly=await runKind("weekly",weeklyWindows,
+  (window,newUsers,paidSubscriptions)=>[
+   `🗓 <b>Weekly summary</b> · ${escapeTelegramHtml(window.period)} (${escapeTelegramHtml(window.startIso.slice(0,10))} to ${escapeTelegramHtml(new Date(window.endMs-DAY).toISOString().slice(0,10))} UTC)`,
    `👤 New users onboarded: <b>${newUsers}</b>`,
    `💳 Paid subscriptions started: <b>${paidSubscriptions}</b>`,
   ].join("\n"),deps,env,now);
