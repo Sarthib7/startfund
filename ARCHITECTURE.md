@@ -89,6 +89,10 @@ Callers (both fall back gracefully when unconfigured):
 
 Async/trust boundaries: model calls are 25s-aborted; the model payload excludes user email; analysis `handleAnalysis` rejects authorized/cross-site requests. No model call sends email addresses.
 
+### Operator alerts (Telegram)
+
+`lib/telegram.ts` (`sendTelegram`, `alertNewUser`, `alertPaidSubscription`) posts `[<TELEGRAM_PROJECT_NAME>]` messages to the Bot API only when `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` are set; failures log status/error name only and never break auth, billing, or cron. Wired: `lib/accounts.ts` `user.create.after` onboarding alert; `lib/billing.ts` webhook alerts on `checkout.session.completed` when tier + account + active/trialing; `lib/telegram-summaries.ts` `runTelegramSummaries` runs from `app/api/cron/crawl-funding/route.ts` (03:00 UTC) with per-period dedupe in `telegram_summary_runs` for the previous UTC day and last completed ISO week; operator alerts in `lib/billing-alerts.ts`, `lib/feedback.ts` `pingTeam`, `lib/job-health.ts` prefer Telegram when configured and keep Resend otherwise. Messages are sent in HTML parse mode as rich cards, with any user data escaped and link previews disabled. `ops/uptime-monitor` is a standalone external Cloudflare Worker with a 2-minute cron, KV state, and Telegram down/recovery alerts, so it works when the app is down.
+
 ## App plane (MCP + API)
 
 ### Public landing page

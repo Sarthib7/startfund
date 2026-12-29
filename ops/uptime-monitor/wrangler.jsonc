@@ -1,0 +1,21 @@
+{
+  "name": "startfund-uptime-monitor",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": {
+    "enabled": true
+  },
+  "triggers": {
+    "crons": ["*/2 * * * *"]
+  },
+  "vars": {
+    "HEALTH_BASE_URL": "https://startfund.app",
+    "TELEGRAM_PROJECT_NAME": "Startfund"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "STATE",
+      "id": "ba16900348e44af3acbe4bcd212b231c"
+    }
+  ]
+}

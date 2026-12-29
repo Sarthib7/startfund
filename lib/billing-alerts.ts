@@ -1,6 +1,8 @@
 // Operator email for billing incidents (disputes, etc.). Failures are logged and
 // never thrown into the webhook path. No refunds are issued from here.
 
+import {escapeTelegramHtml,sendTelegram,telegramConfig} from "./telegram";
+
 export type BillingAlert={
  subject:string;
  lines:string[];
@@ -10,6 +12,7 @@ export type BillingAlertDeps={fetch?:typeof fetch};
 
 export async function alertBillingTeam(alert:BillingAlert,deps:BillingAlertDeps={}){
  try{
+  if(telegramConfig()){await sendTelegram(`⚠️ <b>${escapeTelegramHtml(alert.subject)}</b>\n\n${alert.lines.map(line=>`• ${escapeTelegramHtml(line)}`).join("\n")}`,{fetch:deps.fetch});return;}
   const key=process.env.RESEND_API_KEY,from=process.env.RADAR_EMAIL_FROM;
   if(!key||!from){
    console.info(`[billing alert skipped] ${alert.subject}`);

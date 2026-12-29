@@ -15,6 +15,7 @@ import {productHeader} from "./product-keys";
 import {chosenProduct,listProducts,productRowId} from "./products";
 import {joinWaitlist} from "./waitlist";
 import {db} from "./database";
+import {alertNewUser} from "./telegram";
 
 const cookiePrefix="startfund-account";
 const linkSeconds=600;
@@ -197,6 +198,7 @@ async function initAuth(config:NonNullable<ReturnType<typeof authConfig>>){
    async after(user){
     const {analyticsDistinctId,trackSafe}=await import("./analytics");
     trackSafe("signup",analyticsDistinctId(user.id),{source:"magic_link"});
+    await alertNewUser({id:user.id,email:user.email}).catch(()=>{});
    },
   }}},
   plugins:[magicLink({

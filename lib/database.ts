@@ -11,6 +11,7 @@ import { funderMoneySchema } from "./funder-money-schema";
 import { linkChecksSchema } from "./link-checks-schema";
 import { oauthSchema } from "./oauth-schema";
 import { agencyKeySchema } from "./agency-key-schema";
+import { telegramSchema } from "./telegram-schema";
 import { localDatabasePath, sharedDatabaseEnabled } from "./database-target.mjs";
 
 type Scalar=string|number|null;
@@ -110,6 +111,7 @@ const schema=[
  ...linkChecksSchema,
  ...oauthSchema,
  ...agencyKeySchema,
+ ...telegramSchema,
 ];
 // Columns added to an existing production table after it first shipped.
 // CREATE TABLE IF NOT EXISTS never adds a column to a table that already

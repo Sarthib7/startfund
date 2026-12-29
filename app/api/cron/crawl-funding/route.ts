@@ -1,6 +1,7 @@
 import {sameSecret} from "../../../../lib/usage";
 import {runFullPipeline} from "../../../../lib/scheduled-crawlers";
 import {recordScheduledJobRun,alertStaleScheduledJobs} from "../../../../lib/job-health";
+import {runTelegramSummaries} from "../../../../lib/telegram-summaries";
 
 export const maxDuration=300;
 export const dynamic="force-dynamic";
@@ -19,5 +20,6 @@ export async function GET(request:Request){
  const finishedAt=new Date().toISOString();
  await recordScheduledJobRun({job:"crawl",startedAt,finishedAt,ok,detail});
  try{await alertStaleScheduledJobs();}catch{}
+ try{await runTelegramSummaries();}catch{}
  return Response.json(result,{headers:{"cache-control":"no-store"}});
 }

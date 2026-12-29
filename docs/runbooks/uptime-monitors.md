@@ -32,6 +32,25 @@ Send alerts to the owner email used for `TEAM_ALERTS_EMAIL` (or a phone/Telegram
 channel). Prefer “down for 2+ minutes” to avoid Vercel cold-start noise on
 `/api/health`.
 
+## Cloudflare Worker uptime monitor
+
+`ops/uptime-monitor` is a standalone Cloudflare Worker that keeps watching even
+when Startfund is down. It runs on a Cron Trigger every 2 minutes and alerts the
+project Telegram bot on down/recovery transitions.
+
+- **Checks**: `GET /api/health` (200 with JSON `ok: true` and `checks.database: "ok"`), `GET /` (200), `POST /api/billing/webhook` with empty body (400), and `POST /mcp` JSON-RPC initialize (401 with `x-startfund-via: gateway`). Each request times out after 12 seconds.
+- **Threshold**: a check must fail twice in a row (2-failure threshold) before it is considered down, so one blip does not alert.
+- **Telegram cards**: one combined HTML message lists every newly down check (reason and consecutive failure count), and one combined recovery message lists every recovered check (HTTP status, latency, and downtime minutes). Link previews are disabled; sends retry on the next cron run if Telegram fails or is unconfigured.
+- **KV binding**: `STATE` stores per-check state under `check:<id>` (`{ failures, down, downSince, lastFailureAt }`). Alert-gated transitions are only saved after Telegram accepts the message.
+- **Env and secrets**: vars `HEALTH_BASE_URL` (default `https://startfund.app`) and `TELEGRAM_PROJECT_NAME` (default `Startfund`) live in `wrangler.jsonc`; secrets `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are set with Wrangler.
+- **Deploy steps** (from `ops/uptime-monitor`):
+  1. `npx wrangler kv namespace create STATE` and replace `REPLACE_WITH_KV_NAMESPACE_ID` in `wrangler.jsonc` with the returned id.
+  2. `npx wrangler secret put TELEGRAM_BOT_TOKEN` and `npx wrangler secret put TELEGRAM_CHAT_ID`.
+  3. `npx wrangler deploy`.
+  4. Verify with `npx wrangler tail` and `GET /health` on the Worker.
+
+Keep the monitor config private; no GitHub Actions monitors either way.
+
 ## Status page
 
 Publish the vendor status page and optionally link it from the legal footer in a
