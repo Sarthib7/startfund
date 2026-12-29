@@ -1,5 +1,5 @@
 .landing-shell {
- color-scheme:light dark;
+ color-scheme:light;
  --paper:light-dark(#faf9f1,#0e1d19);
  --panel:light-dark(#fffef9,#182823);
  --surface:var(--panel);

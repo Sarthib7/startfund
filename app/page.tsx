@@ -128,7 +128,7 @@ export default function Landing() {
     <a href="#product">How it works</a><Link href="/catalog">Catalog</Link><a href="#pricing">Pricing</a><a href="#tools">Developers</a>
    </nav>
    <div className="landing-actions">
-    <ThemeToggle/>
+    <ThemeToggle defaultTheme="light"/>
     <Link className="landing-login" href="/login?next=%2Fapp">Sign in <span aria-hidden="true">↗</span></Link>
    </div>
   </header>
