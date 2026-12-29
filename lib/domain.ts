@@ -145,12 +145,22 @@ function biomedicalStartupFit(o:Opportunity,restricted:boolean) {
   if(o.id==="nsf-seed" || (federal && /\b(?:SBIR|STTR|Small Business Innovation Research|Small Business Technology Transfer)\b/i.test(o.title)) || explicitlyEligible)return "startup";
   if(federal && /\b(?:R(?:01|03|21)|U01)\b/i.test(o.title))return "research";
 }
+function usLinkedProfile(profile: Profile) {
+  const locations = profileLocations(profile);
+  return locations.countries.includes("US") || profile.region === "US";
+}
 export function relevantEvidence(facts: Fact[], profile: Profile): Fact[] {
   const subject = profile.sector + " " + profile.description;
   const {words,phrases}=profileTopics(subject);
+  const biomedicalProfile = biomedical.test(subject);
   return [...new Map(facts.map(fact => [fact.id,fact])).values()]
     .map(fact => ({fact, hits:topicHits(fact.title,words,phrases)}))
-    .filter(({hits}) => hits.overlap.length || hits.related.length)
+    // One shared token (AI, modelling, clinical) is too weak for "related past funding".
+    .filter(({hits}) => hits.related.length > 0 || hits.overlap.length >= 2)
+    // NSF Awards are US programs; keep them off non-US company radars.
+    .filter(({fact}) => fact.source !== "NSF Awards" || usLinkedProfile(profile))
+    // Mirror grant ranking: biomedical award titles need a biomedical profile.
+    .filter(({fact}) => biomedicalProfile || !(biomedical.test(fact.title) || biomedicalGrant.test(fact.title)))
     .sort((a,b) => (b.hits.related.length-a.hits.related.length) || (b.hits.overlap.length-a.hits.overlap.length) ||
       (b.fact.observed??"").localeCompare(a.fact.observed??""))
     .map(({fact}) => fact);
