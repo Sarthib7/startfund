@@ -99,6 +99,8 @@ async function checkoutCore(stripe:Stripe,config:Config,input:{plan?:unknown}|nu
   await stripe.checkout.sessions.expire(session.id);
   return json({error:"Your billing account changed. Try again."},409);
  }
+ const {analyticsDistinctId,trackSafe}=await import("./analytics");
+ trackSafe("checkout_started",analyticsDistinctId(id),{plan:tier,mode});
  return checkoutUrl(session);
 }
 
@@ -313,6 +315,10 @@ export function billingHandlers(liveConfig:Config|null=billingConfig(),liveStrip
         "Review: Stripe Dashboard → Disputes",
        ],
       });
+      if(open&&owner?.accountId){
+       const {analyticsDistinctId,trackSafe}=await import("./analytics");
+       trackSafe("dispute_opened",analyticsDistinctId(owner.accountId),{mode,event:event.type});
+      }
       return json({ok:true});
      }
      default:return json({ok:true});
@@ -326,6 +332,16 @@ export function billingHandlers(liveConfig:Config|null=billingConfig(),liveStrip
     const tier=prices.Premium&&items.some(item=>item.price.id===prices.Premium)?"Premium":
      items.some(item=>item.price.id===prices.Pro)?"Pro":null;
     await recordBillingEvent(mode,event.id,event.created,customer,subscription,tier?current.status:"unentitled",tier??"Pro");
+    if(owner.accountId){
+     const {analyticsDistinctId,trackSafe}=await import("./analytics");
+     const id=analyticsDistinctId(owner.accountId);
+     if(event.type==="checkout.session.completed"||(event.type==="customer.subscription.updated"&&tier&&current.status==="active"))
+      trackSafe("subscription_created",id,{plan:tier??"Pro",mode,status:current.status});
+     if(event.type==="customer.subscription.deleted")
+      trackSafe("subscription_canceled",id,{mode,status:current.status});
+     if(event.type==="invoice.payment_failed")
+      trackSafe("payment_failed",id,{mode,status:current.status});
+    }
     return json({ok:true});
    }catch{
     return json({error:"Could not process Stripe event. Retry later."},500);
