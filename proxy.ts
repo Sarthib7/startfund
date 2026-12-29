@@ -16,8 +16,12 @@ const oauthWellKnown=(path:string)=>path.startsWith("/.well-known/oauth-authoriz
 const publicPaths=new Set(["/SKILL.md","/SKILLS.md","/openapi-v1.yaml","/api/x402/report","/api/health"]);
 // Public HTML pages that must render without a beta session, and still receive
 // a CSP nonce from this proxy. Includes the legal pages (terms, privacy, and
-// refund policy) so they stay readable to anyone.
-const publicPages=new Set(["/login","/admin/sign-in","/admin/access","/terms","/privacy","/refund-policy"]);
+// refund policy) so they stay readable to anyone. Launch marketing pages
+// (/pricing, /catalog and funder detail under /catalog/) are public so
+// visitors can see value before signing up. /pricing/success stays gated: it
+// confirms a paid checkout. Account data, APIs, reports and admin stay private.
+const publicPages=new Set(["/login","/admin/sign-in","/admin/access","/terms","/privacy","/refund-policy","/pricing","/catalog"]);
+const publicPage=(path:string)=>publicPages.has(path)||path.startsWith("/catalog/");
 const nonHtmlPaths=new Set(["/mcp","/mcp/","/agent-markdown","/SKILL.md","/SKILLS.md","/openapi-v1.yaml"]);
 function isHtmlPath(path:string){
  return !apiPath(path)&&!path.startsWith("/.well-known/")&&!nonHtmlPaths.has(path)&&!/^\/s\/[^/]+\/(?:opengraph-image|twitter-image)$/.test(path);
@@ -75,7 +79,7 @@ export default async function proxy(request:NextRequest){
   return response;
  };
  // /agent-markdown holds the landing copy only, so it needs no beta session.
- if(path==="/"||path==="/agent-markdown"||path==="/api/waitlist"||path==="/api/digest/unsubscribe"||mcpPath(path)||publicPaths.has(path)||publicPages.has(path)||path.startsWith("/s/"))return proceed();
+ if(path==="/"||path==="/agent-markdown"||path==="/api/waitlist"||path==="/api/digest/unsubscribe"||mcpPath(path)||publicPaths.has(path)||publicPage(path)||path.startsWith("/s/"))return proceed();
  const api=apiPath(path);
  if(api&&request.headers.has("authorization"))return NextResponse.next();
  if(readBetaSession(request.headers))return proceed();

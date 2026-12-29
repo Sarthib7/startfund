@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { ReportProblem } from "../../report-problem";
 import Link from "next/link";
 import Form from "next/form";
@@ -21,7 +22,10 @@ import { TrackRecordCard } from "../../track-record-card";
 import { funderHref,listingFunderHref } from "../../../lib/funder-links";
 import "../../funder.css";
 export const dynamic="force-dynamic";
-export const metadata={title:"Browse funding — Startfund"};
+export const metadata={
+ title:"Browse funding — Startfund",
+ description:"Preview grants, accelerators, investors and startup credits with official links. Sign in for the full catalog, saved matches and reports.",
+} satisfies Metadata;
 const format=(f:Fact)=>f.amount&&f.currency ? new Intl.NumberFormat("en",{style:"currency",currency:f.currency,maximumFractionDigits:0}).format(f.amount) : "—";
 const pageSize=24;
 export default async function FundingCatalog({searchParams}:{searchParams:Promise<Record<string,string|string[]|undefined>>}){

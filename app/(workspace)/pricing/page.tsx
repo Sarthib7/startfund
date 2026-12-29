@@ -1,3 +1,4 @@
+import type {Metadata} from "next";
 import Link from "next/link";
 import {headers} from "next/headers";
 import {radarProfileId} from "../../../lib/accounts";
@@ -10,7 +11,10 @@ import {BillingControls} from "../../pricing/billing-controls";
 import {PlanCards} from "../../pricing/plan-cards";
 import {currentIdentity} from "../identity";
 
-export const metadata={title:"Plans — Startfund"};
+export const metadata={
+ title:"Plans — Startfund",
+ description:"Compare Free, Pro and Premium plans for Startfund. Start free, then upgrade to see every funding match with alerts and AI analysis.",
+} satisfies Metadata;
 export const dynamic="force-dynamic";
 
 const icons={

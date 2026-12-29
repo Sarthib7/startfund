@@ -255,7 +255,7 @@ test("proxy lets /mcp, the subdomain /v1, and both skill paths through and still
  assert.equal(login.searchParams.get("next"), "/app");
 });
 
-test("proxy bypasses /mcp and /mcp/ without a nonce, nonces the rest of the subtree, and still gates /pricing", async () => {
+test("proxy bypasses /mcp and /mcp/ without a nonce, nonces the rest of the subtree, and keeps /pricing public", async () => {
  const scriptNonce = (csp: string, label: string) => {
   const directive = csp
    .split(";")
@@ -292,10 +292,12 @@ test("proxy bypasses /mcp and /mcp/ without a nonce, nonces the rest of the subt
  }
 
  const pricing = await proxy(new NextRequest(`${discovery.origin}/pricing`));
- assert.equal(pricing.status, 307);
- const login = new URL(pricing.headers.get("location")!);
- assert.equal(login.pathname, "/login");
- assert.equal(login.searchParams.get("next"), "/pricing");
+ assert.equal(pricing.status, 200);
+ assert.equal(pricing.headers.get("location"), null);
+ assert.ok(pricing.headers.get("content-security-policy"));
+ const gatedApp = await proxy(new NextRequest(`${discovery.origin}/app`));
+ assert.equal(gatedApp.status, 307);
+ assert.equal(new URL(gatedApp.headers.get("location")!).pathname, "/login");
 });
 
 test("proxy challenges unauthenticated v1 API callers with Bearer", async () => {
