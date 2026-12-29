@@ -77,7 +77,9 @@ async function gateway(request: Request) {
       redirect: "manual",
     };
     upstream = await fetch(upstreamUrl(), init);
-  } catch {
+  } catch (error) {
+    const { captureException } = await import("../../lib/monitoring");
+    captureException(error, { tags: { area: "mcp_gateway" } });
     return unreachable();
   }
 

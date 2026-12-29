@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
 import { ACCESS_TOKEN, createAuthGate, METADATA_PATH } from "./auth.mjs";
 import { parseJsonBytes, respond, specs } from "./mcp-protocol.mjs";
+import { captureException, initMonitoring, installProcessHandlers } from "./monitoring.mjs";
 
 const upstream=process.env.STARTFUND_URL;
 const port=Number(process.env.PORT||process.env.MCP_PORT||8080);
@@ -127,11 +128,15 @@ function main(){
   handle(req,res).catch(error=>{
    if(!res.headersSent)send(res,500,{error:"Internal error"});
    else res.end();
-   console.error(`${req.method} ${req.url} failed: ${error.message}`);
+   captureException(error,{area:"mcp_request",method:String(req.method||""),path:String(req.url||"").slice(0,120)});
   });
  });
  server.listen(port,host,()=>{
   console.log(`startfund mcp http listening on ${host}:${port} upstream=${upstream} hasKey=${Boolean(serviceKey)} auth=${gate.mode} upstreamAuth=${upstreamAuth()}`);
  });
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)main();
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ installProcessHandlers();
+ void initMonitoring();
+ main();
+}

@@ -250,7 +250,11 @@ export function billingHandlers(liveConfig:Config|null=billingConfig(),liveStrip
   async webhook(request:Request){
    if(!liveConfig)return trouble("setup","webhook");
    const signature=request.headers.get("stripe-signature");
-   if(!signature)return json({error:"Invalid Stripe signature."},400);
+   if(!signature){
+    const {captureMessage}=await import("./monitoring");
+    captureMessage("Stripe webhook missing signature",{tags:{area:"billing_webhook"}});
+    return json({error:"Invalid Stripe signature."},400);
+   }
    // A deployment running live keys still accepts a developer's test-mode events,
    // each only under its own secret and its own livemode (#284).
    const testConfig=liveConfig.mode==="live"?billingTestConfig():null;
@@ -259,7 +263,11 @@ export function billingHandlers(liveConfig:Config|null=billingConfig(),liveStrip
    for(const candidate of testConfig?[liveConfig,testConfig]:[liveConfig]){
     try{event=Stripe.webhooks.constructEvent(raw,signature,candidate.webhookSecret);config=candidate;break;}catch{/* try the next secret */}
    }
-   if(!event||!config)return json({error:"Invalid Stripe signature."},400);
+   if(!event||!config){
+    const {captureMessage}=await import("./monitoring");
+    captureMessage("Stripe webhook signature rejected",{tags:{area:"billing_webhook"}});
+    return json({error:"Invalid Stripe signature."},400);
+   }
    const stripe=config===liveConfig?liveStripe!:stripeFor(config);
    const {mode,prices}=config;
    if(event.livemode!==(mode==="live"))return json({error:"Unexpected Stripe mode."},400);
@@ -343,7 +351,9 @@ export function billingHandlers(liveConfig:Config|null=billingConfig(),liveStrip
       trackSafe("payment_failed",id,{mode,status:current.status});
     }
     return json({ok:true});
-   }catch{
+   }catch(error){
+    const {captureException}=await import("./monitoring");
+    captureException(error,{tags:{area:"billing_webhook",event_type:event.type},extra:{eventId:event.id}});
     return json({error:"Could not process Stripe event. Retry later."},500);
    }
   },
