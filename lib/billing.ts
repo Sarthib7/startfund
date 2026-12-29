@@ -126,7 +126,7 @@ async function checkoutCore(
  const session=await stripe.checkout.sessions.create({
   mode:"subscription",customer,client_reference_id:id,line_items:[{price:priceId,quantity:1}],
   ui_mode:"hosted_page",billing_address_collection:"auto",phone_number_collection:{enabled:false},
-  automatic_tax:{enabled:false},allow_promotion_codes:false,payment_method_collection:"always",
+  automatic_tax:{enabled:false},allow_promotion_codes:true,payment_method_collection:"always",
   submit_type:"pay",integration_identifier:"hosted_web_0001",origin_context:"web",
  custom_text:{submit:{message:`Subscribe to StartFund ${tier} for $${paidPrices[tier]} USD per month. The subscription renews monthly until you cancel. You can withdraw within 14 days using the "Vertrag widerrufen" link in the website footer.`}},
   // EU withdrawal consent is collected on-site before this session. Stripe Dashboard

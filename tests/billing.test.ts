@@ -245,6 +245,26 @@ test("switching paid tiers expires the abandoned checkout before starting a repl
  assert.deepEqual(calls,["expire:cs_old","create:price_premium"]);
 });
 
+test("hosted Checkout allows Stripe promotion codes",async t=>{
+ t.after(configure());
+ const account=await session("promo-code@example.test");
+ let created:Stripe.Checkout.SessionCreateParams|undefined;
+ const stripe={
+  customers:{async create(){return {id:"cus_promo"};}},
+  prices:{async retrieve(){return {active:true,livemode:false,currency:"usd",unit_amount:900,recurring:{interval:"month",interval_count:1}};}},
+  checkout:{sessions:{
+   async list(){return {data:[]};},
+   async create(input:Stripe.Checkout.SessionCreateParams){
+    created=input;return {id:"cs_test_promo",url:"https://checkout.stripe.test/promo"};
+   },
+  }},
+  subscriptions:{async list(){return {data:[],has_more:false};}},
+ } as unknown as Stripe;
+ const response=await billingHandlers(config,stripe).browser(request("checkout",account.cookie,{euWithdrawalConsent:true}),"checkout");
+ assert.equal(response.status,200);
+ assert.equal(created?.allow_promotion_codes,true);
+});
+
 const {StripeInvalidRequestError,StripeAuthenticationError,StripeConnectionError}=Stripe.errors;
 const refused=(message:string,extra:object={})=>new StripeInvalidRequestError({type:"invalid_request_error",message,...extra});
 const portalReturn=`${origin}/pricing?billing=portal`;
