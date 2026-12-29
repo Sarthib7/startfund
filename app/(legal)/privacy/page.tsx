@@ -100,9 +100,9 @@ export default function PrivacyPolicy(){
       <tr><td>Backups</td><td>Overwritten within [30] days</td></tr>
       <tr><td>Server and security logs</td><td>[30] days</td></tr>
       <tr><td>Support communications</td><td>[24] months after the request is closed</td></tr>
-      <tr><td>Invoices, payment and accounting records</td><td>8 years, where German retention rules apply (§ 147(3) AO, § 257(4) HGB, § 14b(1) UStG), or as long as other applicable tax law requires [US RECORD-KEEPING PERIOD, TO BE CONFIRMED]</td></tr>
+      <tr><td>Invoices, payment and accounting records</td><td>8 years from the end of the year in which the record was created, or longer where applicable law requires it.</td></tr>
       <tr><td>Records of consent and withdrawal</td><td>[3] years after the end of the year in which the contract ended, or longer if needed for legal claims</td></tr>
-      <tr><td>Anonymous visitor usage records</td><td>[PERIOD]</td></tr>
+      <tr><td>Anonymous visitor usage records</td><td>90 days</td></tr>
      </tbody>
     </table>
    </div>

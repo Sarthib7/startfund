@@ -89,4 +89,15 @@ export const billingSchema=[
   window_start INTEGER NOT NULL,
   count INTEGER NOT NULL
  )`,
+ `CREATE TABLE IF NOT EXISTS billing_cancel_undo_tokens (
+  token_hash TEXT PRIMARY KEY,
+  request_id TEXT NOT NULL REFERENCES billing_consumer_requests(id),
+  account_id TEXT NOT NULL REFERENCES auth_user(id),
+  stripe_mode TEXT NOT NULL CHECK(stripe_mode IN ('test','live')),
+  subscription_id TEXT NOT NULL,
+  email TEXT NOT NULL,
+  expires INTEGER NOT NULL,
+  used INTEGER
+ )`,
+ "CREATE INDEX IF NOT EXISTS billing_cancel_undo_request ON billing_cancel_undo_tokens(request_id,expires)",
 ];

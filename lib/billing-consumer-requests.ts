@@ -5,7 +5,8 @@ import {emailTemplate} from "./email-template";
 export type ConsumerRequestKind="cancel"|"withdraw";
 
 const rateWindowMs=60*60*1000;
-const rateLimit=12; // per IP per hour; high enough for a normal customer retrying a typo
+const rateLimit=12; // per key per hour; high enough for a normal customer retrying a typo
+const undoTokenTtlMs=14*24*60*60*1000;
 
 function authSecret(){
  return process.env.BETTER_AUTH_SECRET?.trim()||null;
@@ -26,6 +27,10 @@ export function siteOrigin(){
 
 function teamAlertEmail(){
  return process.env.TEAM_ALERTS_EMAIL?.trim()||"hello@ironvale.llc";
+}
+
+function tokenHash(token:string){
+ return createHash("sha256").update(token).digest("hex");
 }
 
 async function sendResend(to:string|string[],subject:string,html:string,text:string,idempotencyKey:string){
@@ -55,8 +60,7 @@ async function sendResend(to:string|string[],subject:string,html:string,text:str
  }
 }
 
-export async function assertConsumerRequestRateLimit(ip:string|null,kind:ConsumerRequestKind){
- const key=createHash("sha256").update(`${kind}:${ip||"unknown"}`).digest("hex");
+async function bumpRateLimit(rateKey:string,kind:ConsumerRequestKind){
  const now=Date.now();
  const store=await db();
  await store.run(
@@ -67,14 +71,29 @@ export async function assertConsumerRequestRateLimit(ip:string|null,kind:Consume
                ELSE billing_consumer_request_rate.count+1 END,
     window_start=CASE WHEN excluded.window_start-billing_consumer_request_rate.window_start>? THEN excluded.window_start
                       ELSE billing_consumer_request_rate.window_start END`,
-  key,kind,now,rateWindowMs,rateWindowMs,
+  rateKey,kind,now,rateWindowMs,rateWindowMs,
  );
- const [row]=await store.all("SELECT count,window_start FROM billing_consumer_request_rate WHERE rate_key=?",key);
+ const [row]=await store.all("SELECT count,window_start FROM billing_consumer_request_rate WHERE rate_key=?",rateKey);
  if(!row)return;
  if(Number(row.count)>rateLimit&&now-Number(row.window_start)<rateWindowMs){
   const err=new Error("rate_limited");
   (err as Error&{status:number}).status=429;
   throw err;
+ }
+}
+
+/** Rate-limit by client IP and by target email (same public 429 either way). */
+export async function assertConsumerRequestRateLimit(
+ ip:string|null,
+ kind:ConsumerRequestKind,
+ email?:string|null,
+){
+ await bumpRateLimit(createHash("sha256").update(`${kind}:ip:${ip||"unknown"}`).digest("hex"),kind);
+ if(email){
+  await bumpRateLimit(
+   createHash("sha256").update(`${kind}:email:${email.trim().toLowerCase()}`).digest("hex"),
+   kind,
+  );
  }
 }
 
@@ -108,23 +127,79 @@ export async function recordConsumerRequest(input:{
  return {id,receivedAt};
 }
 
+export async function issueCancelUndoToken(input:{
+ requestId:string;
+ accountId:string;
+ stripeMode:"test"|"live";
+ subscriptionId:string;
+ email:string;
+}){
+ const token=randomBytes(32).toString("base64url");
+ const expires=Date.now()+undoTokenTtlMs;
+ await (await db()).run(
+  `INSERT INTO billing_cancel_undo_tokens
+   (token_hash,request_id,account_id,stripe_mode,subscription_id,email,expires,used)
+   VALUES (?,?,?,?,?,?,?,NULL)`,
+  tokenHash(token),input.requestId,input.accountId,input.stripeMode,input.subscriptionId,
+  input.email.trim().toLowerCase(),expires,
+ );
+ const origin=siteOrigin();
+ return {token,expires,url:origin?`${origin}/cancel/keep?token=${encodeURIComponent(token)}`:null};
+}
+
+export async function peekCancelUndoToken(token:string){
+ if(!token)return null;
+ const [row]=await (await db()).all(
+  `SELECT request_id,account_id,stripe_mode,subscription_id,email,expires,used
+   FROM billing_cancel_undo_tokens WHERE token_hash=?`,
+  tokenHash(token),
+ );
+ if(!row||row.used!=null||Number(row.expires)<Date.now())return null;
+ return {
+  requestId:String(row.request_id),
+  accountId:String(row.account_id),
+  stripeMode:row.stripe_mode as "test"|"live",
+  subscriptionId:String(row.subscription_id),
+  email:String(row.email),
+ };
+}
+
+export async function consumeCancelUndoToken(token:string){
+ const peeked=await peekCancelUndoToken(token);
+ if(!peeked)return null;
+ const changed=await (await db()).run(
+  `UPDATE billing_cancel_undo_tokens SET used=? WHERE token_hash=? AND used IS NULL AND expires>=?`,
+  Date.now(),tokenHash(token),Date.now(),
+ );
+ if(!changed)return null;
+ return peeked;
+}
+
 export async function sendCancelReceiptEmail(input:{
  email:string;
  name:string;
  receivedAt:string;
  requestId:string;
+ keepSubscriptionUrl?:string|null;
 }){
  const origin=siteOrigin();
+ const paragraphs=[
+  `Hello ${input.name},`,
+  `We received your cancellation request for your StartFund subscription on ${input.receivedAt}.`,
+  "A copy of this confirmation is kept for our records. If the account details cannot be matched automatically, the request is held for internal review and remains effective from the time we received it.",
+  "You keep access through the end of any paid period once cancellation is processed.",
+ ];
+ if(input.keepSubscriptionUrl){
+  paragraphs.push(`If you did not ask for this, you can keep your subscription here: ${input.keepSubscriptionUrl}`);
+ }
  const {html,text}=emailTemplate({
   origin:origin??undefined,
   preheader:"We received your StartFund cancellation request.",
   title:"Kündigung eingegangen / Cancellation received",
-  paragraphs:[
-   `Hello ${input.name},`,
-   `We received your cancellation request for your StartFund subscription on ${input.receivedAt}.`,
-   "A copy of this confirmation is kept for our records. If the account details cannot be matched automatically, the request is held for internal review and remains effective from the time we received it.",
-   "You keep access through the end of any paid period once cancellation is processed.",
-  ],
+  paragraphs,
+  button:input.keepSubscriptionUrl
+   ?{label:"Keep my subscription",url:input.keepSubscriptionUrl}
+   :undefined,
   note:"If you did not send this request, contact hello@ironvale.llc.",
  });
  await sendResend(input.email,"StartFund cancellation received",html,text,
@@ -162,22 +237,37 @@ export async function flagOwnerConsumerRequest(input:{
  name:string;
  email:string;
  details?:string|null;
+ plan?:string|null;
+ cancelType?:string|null;
+ when?:string|null;
+ onDate?:string|null;
  status:string;
+ matchedAccountId?:string|null;
 }){
  const origin=siteOrigin();
+ const refundDeadline=input.kind==="withdraw"
+  ?new Date(Date.parse(input.receivedAt)+14*24*60*60*1000).toISOString()
+  :null;
+ const paragraphs=[
+  `Kind: ${input.kind}`,
+  `Request id: ${input.requestId}`,
+  `Received at: ${input.receivedAt}`,
+  `Status: ${input.status}`,
+  `Name: ${input.name}`,
+  `Email: ${input.email}`,
+  `Matched account: ${input.matchedAccountId||"(none)"}`,
+  `Plan (if given): ${input.plan||"(none)"}`,
+  `Cancel type: ${input.cancelType||"(n/a)"}`,
+  `When: ${input.when||"(n/a)"}${input.onDate?` on ${input.onDate}`:""}`,
+  `Details: ${input.details||"(none)"}`,
+ ];
+ if(refundDeadline)paragraphs.push(`Withdrawal refund deadline (14 days after receipt): ${refundDeadline}`);
+ paragraphs.push("Do not assume an automatic Stripe refund was issued.");
  const {html,text}=emailTemplate({
   origin:origin??undefined,
   preheader:`StartFund ${input.kind} request needs review.`,
   title:`StartFund ${input.kind} request ${input.requestId}`,
-  paragraphs:[
-   `Kind: ${input.kind}`,
-   `Received: ${input.receivedAt}`,
-   `Status: ${input.status}`,
-   `Name: ${input.name}`,
-   `Email: ${input.email}`,
-   `Details: ${input.details||"(none)"}`,
-   "Do not assume an automatic Stripe refund was issued.",
-  ],
+  paragraphs,
  });
  await sendResend(teamAlertEmail(),`[StartFund] ${input.kind} request ${input.requestId}`,html,text,
   `startfund-owner-${input.kind}-${createHash("sha256").update(input.requestId).digest("hex").slice(0,24)}`);

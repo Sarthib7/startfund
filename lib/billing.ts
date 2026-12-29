@@ -4,11 +4,12 @@ import {readAccount,validAccountOrigin} from "./accounts";
 import {alertBillingTeam} from "./billing-alerts";
 import {
  acceptedEuWithdrawalConsent,attachConsentCheckoutSession,
- latestConsentForAccount,recordEuWithdrawalConsent,sendCancellationConfirmedEmail,sendSubscriptionContractEmail,
+ latestConsentForAccount,recordEuWithdrawalConsent,sendSubscriptionContractEmail,
 } from "./billing-consent";
 import {
- assertConsumerRequestRateLimit,flagOwnerConsumerRequest,issueCheckoutConsentToken,
- recordConsumerRequest,sendCancelReceiptEmail,sendWithdrawReceiptEmail,verifyCheckoutConsentToken,
+ assertConsumerRequestRateLimit,consumeCancelUndoToken,flagOwnerConsumerRequest,
+ issueCancelUndoToken,issueCheckoutConsentToken,recordConsumerRequest,
+ sendCancelReceiptEmail,sendWithdrawReceiptEmail,verifyCheckoutConsentToken,
 } from "./billing-consumer-requests";
 import {
  billingAccount,billingConfig,billingConfigFor,billingEventSeen,billingOwner,billingTestConfig,
@@ -24,7 +25,7 @@ import {legacyOwnerVisitor,withUsage} from "./usage";
 
 const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{"Cache-Control":"no-store"}});
 const invalid=()=>json({error:"Invalid billing request."},403);
-const opensStripe=(action:string)=>action==="checkout"||action==="checkout-consent"||action==="portal";
+const opensStripe=(action:string)=>action==="checkout"||action==="checkout-consent"||action==="portal"||action==="cancel-undo";
 function trouble(kind:BillingTrouble,action:string){
  const {error,status}=billingTroubleReply(kind,opensStripe(action));
  return json({error},status);
@@ -52,7 +53,7 @@ const clientIp=(request:Request)=>request.headers.get("x-forwarded-for")?.split(
 // email) must get a fresh one, or Stripe refuses it as a replay with different parameters (#284).
 const idemHash=(...parts:string[])=>createHash("sha256").update(parts.join("\u0000")).digest("hex").slice(0,16);
 type Config=NonNullable<ReturnType<typeof billingConfig>>;
-type BrowserAction="checkout"|"checkout-consent"|"confirm"|"portal"|"restore"|"claim"|"cancel"|"withdraw";
+type BrowserAction="checkout"|"checkout-consent"|"confirm"|"portal"|"restore"|"claim"|"cancel"|"cancel-undo"|"withdraw";
 
 // Browsers and resolvers keep every *.localhost name on this machine.
 const loopback=(host:string)=>["localhost","127.0.0.1","[::1]"].includes(host)||host.endsWith(".localhost");
@@ -159,19 +160,25 @@ function subscriptionPeriodEnd(sub:Stripe.Subscription){
  return typeof item?.current_period_end==="number"?item.current_period_end:null;
 }
 
-async function cancelMatchedSubscription(stripe:Stripe,config:Config,accountId:string,email:string){
+type CancelMatchResult=
+ |{matched:false}
+ |{matched:true;scheduled:false;alreadyCancelling:true;subscriptionId:string}
+ |{matched:true;scheduled:true;alreadyCancelling:false;subscriptionId:string;endsAt:string|null};
+
+async function cancelMatchedSubscription(stripe:Stripe,config:Config,accountId:string):Promise<CancelMatchResult>{
  const account=await billingAccount(config.mode,accountId);
- if(!account||account.plan==="Free"||!account.customer)return false;
+ if(!account||account.plan==="Free"||!account.customer)return {matched:false};
  const subscription=await activePaidSubscription(stripe,account.customer);
- if(!subscription)return false;
- if(subscription.cancel_at_period_end)return true;
+ if(!subscription)return {matched:false};
+ if(subscription.cancel_at_period_end){
+  return {matched:true,scheduled:false,alreadyCancelling:true,subscriptionId:subscription.id};
+ }
  const updated=await stripe.subscriptions.update(subscription.id,{cancel_at_period_end:true});
  const endsUnix=subscriptionPeriodEnd(updated);
- const endsAt=endsUnix?new Date(endsUnix*1000).toISOString():null;
- await sendCancellationConfirmedEmail({
-  email,plan:account.plan,endsAt,eventId:`cancel-${subscription.id}-${endsUnix??"now"}`,
- });
- return true;
+ return {
+  matched:true,scheduled:true,alreadyCancelling:false,subscriptionId:subscription.id,
+  endsAt:endsUnix?new Date(endsUnix*1000).toISOString():null,
+ };
 }
 
 async function publicCancelRequest(
@@ -188,7 +195,7 @@ async function publicCancelRequest(
  const onDate=typeof input?.date==="string"?input.date:"";
  const details=typeof input?.invoice==="string"?input.invoice:"";
  if(!name||name.length>200||!email||!email.includes("@")||email.length>254)return invalid();
- try{await assertConsumerRequestRateLimit(clientIp(request),"cancel");}
+ try{await assertConsumerRequestRateLimit(clientIp(request),"cancel",email);}
  catch(err){
   if((err as {status?:number}).status===429)return json({error:"Too many requests. Try again later."},429);
   throw err;
@@ -196,22 +203,34 @@ async function publicCancelRequest(
  const [row]=await (await db()).all("SELECT id,email FROM auth_user WHERE lower(email)=?",email);
  let matchedAccountId:string|null=null;
  let status:"received"|"review"="review";
- // Extraordinary cancellations and requested dates need a human — auto cancel_at_period_end would ignore them.
- const needsReview=cancelType==="extraordinary"||when==="date";
- if(row){
+ let keepSubscriptionUrl:string|null=null;
+ let scheduledSubscriptionId:string|null=null;
+ let resolvedMode:"test"|"live"|null=null;
+ // Ordinary + earliest + matching email (and plan if given) → cancel at period end. Name is collected, not matched.
+ const canAutoCancel=cancelType==="ordinary"&&when==="earliest";
+ if(row&&canAutoCancel){
   const accountId=String(row.id);
   const {config,stripe}=await resolve(accountId);
   if(config&&stripe){
    const account=await billingAccount(config.mode,accountId);
    if(account&&account.plan!=="Free"&&(!plan||plan===account.plan)){
     matchedAccountId=accountId;
-    if(needsReview)status="review";
-    else{
-     status="received";
-     try{await cancelMatchedSubscription(stripe,config,accountId,String(row.email));}
-     catch(err){logBillingError("billing_cancel_match_error",err);status="review";}
-    }
+    resolvedMode=config.mode;
+    try{
+     const result=await cancelMatchedSubscription(stripe,config,accountId);
+     if(result.matched){
+      status="received";
+      if(result.scheduled)scheduledSubscriptionId=result.subscriptionId;
+     }
+    }catch(err){logBillingError("billing_cancel_match_error",err);status="review";}
    }
+  }
+ }else if(row){
+  const accountId=String(row.id);
+  const {config}=await resolve(accountId);
+  if(config){
+   const account=await billingAccount(config.mode,accountId);
+   if(account&&account.plan!=="Free"&&(!plan||plan===account.plan))matchedAccountId=accountId;
   }
  }
  const recorded=await recordConsumerRequest({
@@ -219,18 +238,31 @@ async function publicCancelRequest(
   when,onDate:when==="date"?onDate:null,matchedAccountId,status,
   ip:clientIp(request),userAgent:request.headers.get("user-agent"),
  });
+ if(scheduledSubscriptionId&&matchedAccountId&&resolvedMode){
+  try{
+   const issued=await issueCancelUndoToken({
+    requestId:recorded.id,accountId:matchedAccountId,stripeMode:resolvedMode,
+    subscriptionId:scheduledSubscriptionId,email,
+   });
+   keepSubscriptionUrl=issued.url;
+  }catch(err){logBillingError("billing_cancel_undo_token_error",err);}
+ }
  let receiptFailed=false;
- try{await sendCancelReceiptEmail({email,name,receivedAt:recorded.receivedAt,requestId:recorded.id});}
- catch(err){
+ try{
+  await sendCancelReceiptEmail({
+   email,name,receivedAt:recorded.receivedAt,requestId:recorded.id,keepSubscriptionUrl,
+  });
+ }catch(err){
   logBillingError("billing_cancel_receipt_error",err);
   receiptFailed=true;
  }
  if(status==="review"||receiptFailed)await flagOwnerConsumerRequest({
   kind:"cancel",requestId:recorded.id,receivedAt:recorded.receivedAt,name,email,
   details:receiptFailed?`receipt_failed ${details||""}`.trim():details,
-  status:receiptFailed?"receipt_failed":status,
+  plan:plan||null,cancelType,when,onDate:when==="date"?onDate:null,
+  matchedAccountId,status:receiptFailed?"receipt_failed":status,
  }).catch(err=>logBillingError("billing_cancel_flag_error",err));
- // Public response must not disclose plan or end date. Request is already recorded.
+ // Public response must not disclose plan, end date, or whether the account matched.
  return json({ok:true,received:true});
 }
 
@@ -239,7 +271,7 @@ async function publicWithdrawRequest(request:Request,input:Record<string,unknown
  const email=typeof input?.email==="string"?input.email.trim().toLowerCase():"";
  const details=typeof input?.details==="string"?input.details.trim():"";
  if(!name||name.length>200||!email||!email.includes("@")||email.length>254||!details||details.length>500)return invalid();
- try{await assertConsumerRequestRateLimit(clientIp(request),"withdraw");}
+ try{await assertConsumerRequestRateLimit(clientIp(request),"withdraw",email);}
  catch(err){
   if((err as {status?:number}).status===429)return json({error:"Too many requests. Try again later."},429);
   throw err;
@@ -256,10 +288,30 @@ async function publicWithdrawRequest(request:Request,input:Record<string,unknown
    details:`receipt_failed ${details}`,status:"receipt_failed",
   }).catch(flagErr=>logBillingError("billing_withdraw_flag_error",flagErr));
  }
+ // Every withdrawal is reviewed for refund handling.
  await flagOwnerConsumerRequest({
   kind:"withdraw",requestId:recorded.id,receivedAt:recorded.receivedAt,name,email,details,status:"flagged",
  }).catch(err=>logBillingError("billing_withdraw_flag_error",err));
  return json({ok:true,received:true});
+}
+
+async function publicCancelUndo(request:Request,input:Record<string,unknown>|null,resolve:(accountId:string)=>Promise<{config:Config|null;stripe:Stripe|null}>){
+ const token=typeof input?.token==="string"?input.token:"";
+ const claimed=await consumeCancelUndoToken(token);
+ if(!claimed)return json({error:"This keep-subscription link is invalid or expired."},401);
+ const {config,stripe}=await resolve(claimed.accountId);
+ if(!config||!stripe||config.mode!==claimed.stripeMode)return trouble("setup","cancel-undo");
+ const account=await billingAccount(config.mode,claimed.accountId);
+ if(!account?.customer)return json({error:"Could not restore this subscription."},409);
+ try{
+  const sub=await stripe.subscriptions.retrieve(claimed.subscriptionId);
+  if(stripeId(sub.customer)!==account.customer)return invalid();
+  if(sub.cancel_at_period_end)await stripe.subscriptions.update(claimed.subscriptionId,{cancel_at_period_end:false});
+ }catch(err){
+  logBillingError("billing_cancel_undo_error",err);
+  return trouble(billingTrouble(err),"cancel-undo");
+ }
+ return json({ok:true});
 }
 
 const stripeFor=(config:Config)=>new Stripe(config.secretKey,{timeout:8000,maxNetworkRetries:1});
@@ -325,6 +377,13 @@ export function billingHandlers(liveConfig:Config|null=billingConfig(),liveStrip
      return {config:config??null,stripe:stripe??null};
     });
     if(action==="withdraw")return await publicWithdrawRequest(request,input);
+    if(action==="cancel-undo"){
+     if(!liveConfig||!liveStripe)return trouble("setup",action);
+     return await publicCancelUndo(request,input,async accountId=>{
+      const {config,stripe}=await resolve(accountId);
+      return {config:config??null,stripe:stripe??null};
+     });
+    }
     if(!liveConfig||!liveStripe)return trouble("setup",action);
     // MCP/agent checkout: buyer opens a hosted page and ticks consent personally.
     if(action==="checkout-consent"){
