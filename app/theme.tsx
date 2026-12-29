@@ -49,8 +49,8 @@ export function ThemeChoice(){
   <button type="button" key={label} aria-pressed={current===theme} onClick={()=>setTheme(theme)}>{label}</button>)}</div>;
 }
 
-export function ThemeToggle(){
- const theme=useSyncExternalStore<Theme|null>(subscribe,()=>chosen()??(systemDark().matches?"dark":"light"),()=>null);
+export function ThemeToggle({defaultTheme}:{defaultTheme?:Theme}={}){
+ const theme=useSyncExternalStore<Theme|null>(subscribe,()=>chosen()??defaultTheme??(systemDark().matches?"dark":"light"),()=>null);
  const dark=theme==="dark",label=dark?"Switch to light mode":"Switch to dark mode";
  return <button type="button" className="theme-toggle" aria-label={label} title={label} hidden={!theme} onClick={()=>setTheme(dark?"light":"dark")}>
   <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
