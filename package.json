@@ -27,6 +27,7 @@
     "@libsql/client": "0.18.0",
     "@libsql/kysely-libsql": "0.4.1",
     "@modelcontextprotocol/server": "2.4.0",
+    "@sentry/node": "^10.78.3",
     "@x402/core": "2.34.0",
     "@x402/evm": "2.34.0",
     "@x402/next": "2.34.0",

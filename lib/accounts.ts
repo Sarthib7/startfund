@@ -297,6 +297,10 @@ export async function issueAccountLink(input:{email:string;code?:string;next?:st
  }
  try{
   await instance.api.signInMagicLink({headers,body:{email,callbackURL:accountCallback(input.next),errorCallbackURL:"/login",metadata}});
- }catch{console.warn("Account sign-in link could not be issued.");}
+ }catch(error){
+  console.warn("Account sign-in link could not be issued.");
+  const {captureException}=await import("./monitoring");
+  captureException(error,{tags:{area:"magic_link"}});
+ }
  return "accepted";
 }

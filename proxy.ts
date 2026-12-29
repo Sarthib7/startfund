@@ -14,7 +14,8 @@ const oauthWellKnown=(path:string)=>path.startsWith("/.well-known/oauth-authoriz
 // by any agent, so the beta session must not cover these paths.
 // /api/x402/report gates on the x402 PAYMENT-SIGNATURE header instead of a session: a paying agent sends no Authorization header and no beta cookie, so the exact path is allowlisted to keep session auth from shadowing the payment.
 // /api/billing/status reports the billing provider's public health/config state to signed-out clients too, so it is allowlisted here instead of requiring a beta session.
-const publicPaths=new Set(["/SKILL.md","/SKILLS.md","/openapi-v1.yaml","/api/x402/report","/api/health","/api/billing/status"]);
+// /api/client-errors receives browser error reports from pages that render without a beta session, so it is allowlisted here too instead of requiring a beta session.
+const publicPaths=new Set(["/SKILL.md","/SKILLS.md","/openapi-v1.yaml","/api/x402/report","/api/health","/api/billing/status","/api/client-errors"]);
 // Public HTML pages that must render without a beta session, and still receive
 // a CSP nonce from this proxy. Includes the legal pages (terms, privacy, and
 // refund policy) so they stay readable to anyone. Launch marketing pages
