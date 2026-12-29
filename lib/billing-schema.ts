@@ -2,6 +2,7 @@ export const billingSchema=[
  `CREATE TABLE IF NOT EXISTS billing_customers_v2 (
   stripe_mode TEXT NOT NULL CHECK(stripe_mode IN ('test','live')),customer TEXT NOT NULL,
   account_id TEXT REFERENCES auth_user(id),legacy_visitor TEXT CHECK(legacy_visitor IS NULL OR stripe_mode='test'),key_hash TEXT,
+  dispute_open INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY(stripe_mode,customer),UNIQUE(stripe_mode,account_id),UNIQUE(stripe_mode,legacy_visitor),UNIQUE(stripe_mode,key_hash),
   CHECK(account_id IS NOT NULL OR legacy_visitor IS NOT NULL)
  )`,

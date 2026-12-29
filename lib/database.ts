@@ -118,6 +118,7 @@ const columnAdditions:[table:string,column:string,type:string][]=[
  ["beta_invites","email","TEXT"],
  ["beta_invites","note","TEXT"],
  ["beta_invites","cancelled","INTEGER"],
+ ["billing_customers_v2","dispute_open","INTEGER NOT NULL DEFAULT 0"],
 ];
 async function ensureColumns(store:Database){
  for(const [table,column,type] of columnAdditions){

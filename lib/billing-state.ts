@@ -41,7 +41,10 @@ export async function billingConfigFor(base:BillingConfig|null,accountId?:string
  return billingTestConfig()??base;
 }
 
-const entitlement="s.status IN ('active','trialing')";
+// past_due keeps access for a short window so a failed card retry does not
+// immediately revoke the plan. event_created is Stripe's unix timestamp (seconds).
+export const PAST_DUE_GRACE_SECONDS=3*24*60*60;
+const entitlement=`s.status IN ('active','trialing') OR (s.status='past_due' AND s.event_created>=unixepoch()-${PAST_DUE_GRACE_SECONDS})`;
 export const premiumAccountsSql=`SELECT c.account_id FROM billing_customer_owners_v2 c
  JOIN billing_subscriptions_v2 s ON s.stripe_mode=c.stripe_mode AND s.customer=c.customer
  WHERE c.stripe_mode=? AND c.account_id IS NOT NULL AND s.tier='Premium' AND ${entitlement}`;
@@ -79,6 +82,20 @@ export async function billingEventSeen(mode:StripeMode,id:string){
 export async function recordBillingEvent(mode:StripeMode,id:string,created:number,customer:string,subscription:string,status:string,tier:PaidPlan){
  await (await db()).run(`INSERT OR IGNORE INTO billing_events_v2
   (stripe_mode,id,created,customer,subscription,status,tier) VALUES (?,?,?,?,?,?,?)`,mode,id,created,customer,subscription,status,tier);
+}
+
+export async function setBillingDisputeFlag(mode:StripeMode,customer:string,open:boolean){
+ return (await (await db()).run(
+  "UPDATE billing_customers_v2 SET dispute_open=? WHERE stripe_mode=? AND customer=?",
+  open?1:0,mode,customer,
+ ))>0;
+}
+
+export async function billingDisputeOpen(mode:StripeMode,customer:string){
+ const [row]=await (await db()).all(
+  "SELECT dispute_open FROM billing_customers_v2 WHERE stripe_mode=? AND customer=?",mode,customer,
+ );
+ return Boolean(row&&Number(row.dispute_open));
 }
 
 export async function claimProKey(mode:StripeMode,accountId:string,rotate=false){
