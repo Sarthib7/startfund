@@ -73,12 +73,15 @@
 .landing-shell h1{font-size:min(6.85vw,98px);line-height:.94;letter-spacing:-.046em}
 .landing-shell h1 em{color:var(--accent);letter-spacing:-.044em}
 .landing-shell .landing-sub{max-width:555px;margin:25px 0 0;font-size:clamp(17px,1.4vw,19px);letter-spacing:-.015em;text-wrap:balance}
-.install-actions{display:flex;gap:12px;align-items:start;margin:30px 0 22px}
+.agent-audience{display:grid;gap:14px;justify-items:start;margin:30px 0 22px}
+.agent-handoff{display:grid;gap:10px;max-width:560px;padding-top:16px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+.agent-app-button{width:fit-content;gap:10px;background:var(--tint);border-color:var(--line)}
+.agent-compat{margin:0;font-size:14px;color:var(--muted)}
 .landing-shell .landing-button,.landing-shell .copy-icon{transition:transform .15s,border-color .15s;display:inline-flex;align-items:center;justify-content:center;gap:10px;font-size:15px;font-weight:550;min-height:50px;padding:0 21px;border-radius:9px;white-space:nowrap;border:1px solid var(--edge);background:var(--panel);box-shadow:0 2px 3px #0f2e1910}
 .landing-shell .landing-button:hover{border-color:var(--accent);background:var(--tint)}
 .landing-shell .install-button{background:var(--accent);border-color:var(--accent);color:var(--on-accent);gap:20px;box-shadow:inset 0 1px 0 #ffffff20,0 2px 4px #16342121}
 .landing-shell .install-button:hover{background:color-mix(in srgb,var(--accent),var(--ink) 22%)}
-.install-actions .install-button{width:207px;gap:10px}
+.agent-audience .install-button{width:207px;gap:10px}
 .landing-shell .copy-icon{padding:0;background:none;box-shadow:none;border:none;width:42px;min-height:42px;font-size:26px;color:var(--muted)}
 .landing-shell .copy-icon:hover{background:var(--tint);color:var(--accent)}
 .server-url{margin:0;display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto;column-gap:11px;width:fit-content;max-width:100%;padding:3px 4px 3px 16px;border:1px solid var(--line);border-radius:9px;background:var(--tint);text-align:left}
@@ -87,13 +90,12 @@
 .server-url .skill-copy{display:contents}
 .landing-intro .install-note{font-size:14px;margin-top:12px}
 .install-note span{margin:0 6px}
-.landing-intro .landing-web{margin-top:20px;font-size:16px}
 .landing-web a{text-decoration:underline;text-underline-offset:3px}
 .skill-copy .copy-status{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
 .skill-copy:has(textarea) .copy-status,.skill-copy textarea{display:block;position:static;clip-path:none;width:100%;height:auto;grid-column:1/-1;white-space:normal;font-size:13px;margin-top:8px}
 .landing-shell .skill-copy textarea{padding:8px;background:var(--panel);color:var(--ink);border:1px solid var(--edge);font-size:12px;resize:vertical;white-space:pre-wrap}
-.install-actions:has(textarea){flex-wrap:wrap}
-.install-actions .skill-copy:has(textarea){width:100%}
+.agent-audience:has(textarea){flex-wrap:wrap}
+.agent-audience .skill-copy:has(textarea){width:100%}
 .install-dialog{border:1px solid var(--edge);border-radius:18px;background:var(--panel);color:var(--ink);padding:32px;width:min(550px,calc(100% - 28px));max-height:90dvh;text-align:left;font-size:15px;overscroll-behavior:contain}
 .install-dialog::backdrop{background:#04181199}
 body:has(.install-dialog[open]){overflow:hidden}
@@ -194,7 +196,8 @@ body:has(.install-dialog[open]){overflow:hidden}
  .landing-layout{display:block;max-width:660px;width:var(--width);--office-height:clamp(150px,30svh,290px)}
  .landing-hero{text-align:center;border-bottom:none}
  .landing-intro{padding:44px 0 16px}
- .landing-intro>.landing-label,.install-actions{justify-content:center}
+ .landing-intro>.landing-label{justify-content:center}
+ .agent-audience{justify-items:center}
  .landing-shell .landing-sub{margin-inline:auto}
  .landing-shell h1{font-size:clamp(54px,11vw,88px)}
  .landing-intro>.server-url{margin-inline:auto}
@@ -233,9 +236,10 @@ body:has(.install-dialog[open]){overflow:hidden}
  .landing-shell h1{font-size:clamp(41px,13vw,70px)}
  .landing-shell .landing-sub{font-size:16px;margin-top:20px;max-width:410px}
  .landing-intro{padding:40px 0 14px}
- .install-actions{gap:8px;margin:24px auto 18px;flex-wrap:wrap}
+ .agent-audience{gap:8px;margin:24px auto 18px;flex-wrap:wrap}
  .landing-shell .landing-button{font-size:14px;gap:7px;padding:0 12px;min-height:46px}
- .install-actions .install-button{width:176px;gap:7px}
+ .agent-audience .install-button{width:176px;gap:7px}
+ .agent-audience .agent-app-button{width:176px;gap:7px}
  .server-url{padding-left:10px;column-gap:5px}
  .server-url code{font-size:12px}
  .install-dialog{padding:20px}
@@ -255,7 +259,8 @@ body:has(.install-dialog[open]){overflow:hidden}
  .server-url>svg{display:none}
  .server-url{grid-template-columns:minmax(0,1fr) auto}
  .landing-shell .landing-button{font-size:13px;padding:0 9px}
- .install-actions .install-button{width:158px}
+ .agent-audience .install-button{width:158px}
+ .agent-audience .agent-app-button{width:158px}
  .sample-heading .landing-label{letter-spacing:.04em}
 }
 @media (prefers-reduced-motion:reduce){
