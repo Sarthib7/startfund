@@ -55,6 +55,9 @@ export default async function proxy(request:NextRequest){
  }
  if(path.startsWith("/.well-known/"))return NextResponse.next();
  if(path==="/"&&wantsMarkdown(request))return NextResponse.rewrite(new URL("/agent-markdown",request.url));
+ // /docs is not an app route (repo markdown lives under docs/ in git only). Send
+ // people and agents to the public skill guide instead of login or a 404.
+ if(path==="/docs"||path.startsWith("/docs/"))return NextResponse.redirect(new URL("/SKILL.md",request.url),308);
  const html=isHtmlPath(path);
  let csp:string|undefined;
  let requestHeaders:Headers|undefined;
