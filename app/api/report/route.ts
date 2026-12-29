@@ -23,6 +23,10 @@ export async function POST(request: Request) {
     const { format, ...query } = input.data;
     const report = visibleReport(await fundingReport(query), identity.plan);
     const data = report.potential && fromMcp(request) ? { ...report, potential: shortPotential(report.potential) } : report;
+    if (request.headers.get("x-startfund-client") !== "mcp") {
+      const { trackActivationOnce } = await import("../../../lib/analytics");
+      void trackActivationOnce("activation_report", identity.actor, "report");
+    }
     return NextResponse.json({ ...(format !== "markdown" && { report: data }), ...(format !== "json" && { markdown: renderReportMarkdown(report) }) }, { headers: { "Cache-Control": "no-store" } });
   },{scope:"funding:report"});
 }

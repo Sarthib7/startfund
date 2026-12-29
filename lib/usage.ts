@@ -241,15 +241,19 @@ export async function withUsage(request:Request,action:Action|"deferred-draft",e
   return Response.json({error:"API key does not grant the required scope."},{status:403});
  if(options.accountOnly&&!identity.accountId)return Response.json({error:"Sign in to continue."},{status:401});
  if(options.proOnly&&identity.plan==="Free")return Response.json({error:"Pro or Premium API access required."},{status:403});
+ const label=request.headers.get("x-startfund-client")==="mcp"?"mcp:"+endpoint:endpoint;
  let response=await options.recover?.(identity);
  if(!response){
-  const label=request.headers.get("x-startfund-client")==="mcp"?"mcp:"+endpoint:endpoint;
   const charge=async (action:Action|"draft-with-scan")=>{
    if(action==="draft-with-scan")return meterDraftWithScan(identity,label);
    const decision=await meterUsage(identity,action,label);
    if(!decision.allowed)return usageError(action,identity.plan,decision);
   };
   response=(action==="deferred-draft"?undefined:await charge(action))??await handler(identity,charge);
+ }
+ if(label.startsWith("mcp:")&&response.ok){
+  const {trackActivationOnce}=await import("./analytics");
+  void trackActivationOnce("activation_mcp",identity.actor,label);
  }
  if(identity.cookie)response.headers.append("Set-Cookie",identity.cookie);
  return response;

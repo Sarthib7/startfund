@@ -184,15 +184,21 @@ async function initAuth(config:NonNullable<ReturnType<typeof authConfig>>){
   session:{modelName:"auth_session"},
   account:{modelName:"auth_account"},
   verification:{modelName:"auth_verification"},
-  databaseHooks:{user:{create:{async before(user,ctx){
-   const token=ctx?.path==="/magic-link/verify"?ctx.query?.token:null;
-   if(typeof token!=="string")return false;
-   const registrationKey=digest(token);
-   const [registration]=await store.all(`SELECT 1 FROM account_registrations r LEFT JOIN beta_invites i ON i.code_hash=r.invite_hash
-    WHERE r.token_hash=? AND r.email=? AND r.expires>?
-     AND (r.invite_hash IS NULL OR (i.used IS NULL AND i.expires>?))`,registrationKey,user.email,Date.now(),Date.now());
-   return registration?{data:{...user,registrationKey}}:false;
-  }}}},
+  databaseHooks:{user:{create:{
+   async before(user,ctx){
+    const token=ctx?.path==="/magic-link/verify"?ctx.query?.token:null;
+    if(typeof token!=="string")return false;
+    const registrationKey=digest(token);
+    const [registration]=await store.all(`SELECT 1 FROM account_registrations r LEFT JOIN beta_invites i ON i.code_hash=r.invite_hash
+     WHERE r.token_hash=? AND r.email=? AND r.expires>?
+      AND (r.invite_hash IS NULL OR (i.used IS NULL AND i.expires>?))`,registrationKey,user.email,Date.now(),Date.now());
+    return registration?{data:{...user,registrationKey}}:false;
+   },
+   async after(user){
+    const {analyticsDistinctId,trackSafe}=await import("./analytics");
+    trackSafe("signup",analyticsDistinctId(user.id),{source:"magic_link"});
+   },
+  }}},
   plugins:[magicLink({
    expiresIn:linkSeconds,storeToken:"hashed",
    async sendMagicLink({email,url,token,metadata}){
