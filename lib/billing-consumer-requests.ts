@@ -37,17 +37,22 @@ async function sendResend(to:string|string[],subject:string,html:string,text:str
  const mail=mailConfig();
  if(!mail){
   console.error("consumer_request_mail_unavailable");
-  return;
+  throw new Error("consumer_request_mail_unavailable");
  }
- const response=await fetch("https://api.resend.com/emails",{
-  method:"POST",signal:AbortSignal.timeout(8000),
-  headers:{
-   authorization:`Bearer ${mail.key}`,"content-type":"application/json",
-   "idempotency-key":idempotencyKey,
-  },
-  body:JSON.stringify({from:mail.from,to:Array.isArray(to)?to:[to],subject,html,text}),
- });
- if(!response.ok)console.error(`consumer_request_mail_failed status=${response.status}`);
+ try{
+  const response=await fetch("https://api.resend.com/emails",{
+   method:"POST",signal:AbortSignal.timeout(8000),
+   headers:{
+    authorization:`Bearer ${mail.key}`,"content-type":"application/json",
+    "idempotency-key":idempotencyKey,
+   },
+   body:JSON.stringify({from:mail.from,to:Array.isArray(to)?to:[to],subject,html,text}),
+  });
+  if(!response.ok)throw new Error(`consumer_request_mail_failed status=${response.status}`);
+ }catch(err){
+  console.error("consumer_request_mail_failed",err);
+  throw err;
+ }
 }
 
 export async function assertConsumerRequestRateLimit(ip:string|null,kind:ConsumerRequestKind){

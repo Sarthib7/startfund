@@ -52,7 +52,7 @@ export const billingSchema=[
   JOIN billing_customers_v2 c ON c.stripe_mode='test' AND c.customer=e.customer
   WHERE NOT EXISTS (SELECT 1 FROM billing_events_v2 v WHERE v.stripe_mode='test' AND v.id=e.id)
   ORDER BY e.created`,
- // EU consumer-law records (Saul review S1 / S9): withdrawal consent timestamps and § 312k cancel tokens.
+ // EU consumer-law records: withdrawal consent timestamps and public cancel/withdraw requests.
  `CREATE TABLE IF NOT EXISTS billing_eu_withdrawal_consents (
   id TEXT PRIMARY KEY,
   stripe_mode TEXT NOT NULL CHECK(stripe_mode IN ('test','live')),
@@ -65,15 +65,6 @@ export const billingSchema=[
   user_agent TEXT
  )`,
  "CREATE INDEX IF NOT EXISTS billing_eu_withdrawal_account ON billing_eu_withdrawal_consents(stripe_mode,account_id,consented_at)",
- `CREATE TABLE IF NOT EXISTS billing_cancel_tokens (
-  token_hash TEXT PRIMARY KEY,
-  account_id TEXT NOT NULL REFERENCES auth_user(id),
-  stripe_mode TEXT NOT NULL CHECK(stripe_mode IN ('test','live')),
-  email TEXT NOT NULL,
-  expires INTEGER NOT NULL,
-  used INTEGER
- )`,
- "CREATE INDEX IF NOT EXISTS billing_cancel_tokens_account ON billing_cancel_tokens(account_id,expires)",
  `CREATE TABLE IF NOT EXISTS billing_consumer_requests (
   id TEXT PRIMARY KEY,
   kind TEXT NOT NULL CHECK(kind IN ('cancel','withdraw')),

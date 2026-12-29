@@ -74,7 +74,7 @@ export default function PrivacyPolicy(){
      <thead><tr><th scope="col">Provider</th><th scope="col">Purpose</th><th scope="col">Location of processing</th></tr></thead>
      <tbody>
       <tr><td>Stripe</td><td>Payments, subscriptions, billing</td><td>[COUNTRY/REGION, TO BE CONFIRMED]</td></tr>
-      <tr><td>Vercel</td><td>Hosting the StartFund app</td><td>[COUNTRY/REGION, TO BE CONFIRMED] (edge evidence: iad1)</td></tr>
+      <tr><td>Vercel</td><td>Hosting the StartFund app</td><td>[COUNTRY/REGION, TO BE CONFIRMED]</td></tr>
       <tr><td>Railway</td><td>Hosting the MCP upstream, where used</td><td>[COUNTRY/REGION, TO BE CONFIRMED]</td></tr>
       <tr><td>Turso</td><td>Storing accounts, profiles, usage and reports</td><td>[COUNTRY/REGION, TO BE CONFIRMED]</td></tr>
       <tr><td>Resend</td><td>Sign-in links, alerts, digests, service emails</td><td>[COUNTRY/REGION, TO BE CONFIRMED]</td></tr>

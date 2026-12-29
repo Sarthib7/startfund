@@ -196,6 +196,8 @@ async function publicCancelRequest(
  const [row]=await (await db()).all("SELECT id,email FROM auth_user WHERE lower(email)=?",email);
  let matchedAccountId:string|null=null;
  let status:"received"|"review"="review";
+ // Extraordinary cancellations and requested dates need a human — auto cancel_at_period_end would ignore them.
+ const needsReview=cancelType==="extraordinary"||when==="date";
  if(row){
   const accountId=String(row.id);
   const {config,stripe}=await resolve(accountId);
@@ -203,9 +205,12 @@ async function publicCancelRequest(
    const account=await billingAccount(config.mode,accountId);
    if(account&&account.plan!=="Free"&&(!plan||plan===account.plan)){
     matchedAccountId=accountId;
-    status="received";
-    try{await cancelMatchedSubscription(stripe,config,accountId,String(row.email));}
-    catch(err){logBillingError("billing_cancel_match_error",err);status="review";}
+    if(needsReview)status="review";
+    else{
+     status="received";
+     try{await cancelMatchedSubscription(stripe,config,accountId,String(row.email));}
+     catch(err){logBillingError("billing_cancel_match_error",err);status="review";}
+    }
    }
   }
  }
@@ -214,11 +219,18 @@ async function publicCancelRequest(
   when,onDate:when==="date"?onDate:null,matchedAccountId,status,
   ip:clientIp(request),userAgent:request.headers.get("user-agent"),
  });
- await sendCancelReceiptEmail({email,name,receivedAt:recorded.receivedAt,requestId:recorded.id});
- if(status==="review")await flagOwnerConsumerRequest({
-  kind:"cancel",requestId:recorded.id,receivedAt:recorded.receivedAt,name,email,details,status,
- });
- // Public response must not disclose plan or end date.
+ let receiptFailed=false;
+ try{await sendCancelReceiptEmail({email,name,receivedAt:recorded.receivedAt,requestId:recorded.id});}
+ catch(err){
+  logBillingError("billing_cancel_receipt_error",err);
+  receiptFailed=true;
+ }
+ if(status==="review"||receiptFailed)await flagOwnerConsumerRequest({
+  kind:"cancel",requestId:recorded.id,receivedAt:recorded.receivedAt,name,email,
+  details:receiptFailed?`receipt_failed ${details||""}`.trim():details,
+  status:receiptFailed?"receipt_failed":status,
+ }).catch(err=>logBillingError("billing_cancel_flag_error",err));
+ // Public response must not disclose plan or end date. Request is already recorded.
  return json({ok:true,received:true});
 }
 
@@ -236,10 +248,17 @@ async function publicWithdrawRequest(request:Request,input:Record<string,unknown
   kind:"withdraw",name,email,details,status:"flagged",
   ip:clientIp(request),userAgent:request.headers.get("user-agent"),
  });
- await sendWithdrawReceiptEmail({email,name,details,receivedAt:recorded.receivedAt,requestId:recorded.id});
+ try{await sendWithdrawReceiptEmail({email,name,details,receivedAt:recorded.receivedAt,requestId:recorded.id});}
+ catch(err){
+  logBillingError("billing_withdraw_receipt_error",err);
+  await flagOwnerConsumerRequest({
+   kind:"withdraw",requestId:recorded.id,receivedAt:recorded.receivedAt,name,email,
+   details:`receipt_failed ${details}`,status:"receipt_failed",
+  }).catch(flagErr=>logBillingError("billing_withdraw_flag_error",flagErr));
+ }
  await flagOwnerConsumerRequest({
   kind:"withdraw",requestId:recorded.id,receivedAt:recorded.receivedAt,name,email,details,status:"flagged",
- });
+ }).catch(err=>logBillingError("billing_withdraw_flag_error",err));
  return json({ok:true,received:true});
 }
 

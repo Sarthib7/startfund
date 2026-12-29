@@ -155,8 +155,6 @@ export async function sendCancellationConfirmedEmail(input:{
    input.endsAt
     ?`Your paid access continues until ${input.endsAt}. Future renewals are stopped.`
     :"Future renewals are stopped. Access follows the end of your current paid period when Stripe reports it.",
-   // TODO: Saul text — any additional statutory cancellation acknowledgement wording.
-   "TODO: Saul text — additional cancellation confirmation wording if required.",
   ],
   button:origin?{label:"Open Startfund",url:origin}:undefined,
   note:"If you did not request this cancellation, contact hello@ironvale.llc.",

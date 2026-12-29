@@ -99,6 +99,46 @@ test("unmatched cancel is held for review and still acknowledges receipt without
  assert.equal(row?.matched_account_id,null);
 });
 
+test("extraordinary or dated cancel requests are held for review without auto-cancelling Stripe",async()=>{
+ const user=await session("cancel-review@example.test");
+ await rememberBillingCustomer("test",user.id,"cus_cancel_review");
+ await recordBillingEvent("test","evt_cancel_review",Date.now(),"cus_cancel_review","sub_cancel_review","active","Pro");
+ let updated=false;
+ const stripe={
+  subscriptions:{
+   list:async()=>({data:[{id:"sub_cancel_review",status:"active",cancel_at_period_end:false,
+    items:{data:[{current_period_end:Math.floor(Date.now()/1000)+86400}]}}],has_more:false}),
+   update:async()=>{updated=true;throw new Error("must not auto-cancel");},
+  },
+ } as unknown as Stripe;
+ const handlers=billingHandlers(config,stripe);
+
+ const extraordinary=await handlers.browser(request("cancel",{
+  name:"Review Me",email:user.email,cancelType:"extraordinary",reason:"breach",when:"earliest",
+ }),"cancel");
+ assert.equal(extraordinary.status,200);
+ assert.deepEqual(await extraordinary.json(),{ok:true,received:true});
+ assert.equal(updated,false);
+ const [extra]=await (await db()).all(
+  "SELECT status,cancel_type,matched_account_id FROM billing_consumer_requests WHERE email=? AND cancel_type='extraordinary'",
+  user.email,
+ );
+ assert.equal(extra?.status,"review");
+ assert.equal(extra?.matched_account_id,user.id);
+
+ const dated=await handlers.browser(request("cancel",{
+  name:"Review Me",email:user.email,cancelType:"ordinary",when:"date",date:"2027-06-01",
+ }),"cancel");
+ assert.equal(dated.status,200);
+ assert.equal(updated,false);
+ const [datedRow]=await (await db()).all(
+  "SELECT status,when_choice,on_date FROM billing_consumer_requests WHERE email=? AND when_choice='date'",
+  user.email,
+ );
+ assert.equal(datedRow?.status,"review");
+ assert.equal(datedRow?.on_date,"2027-06-01");
+});
+
 test("withdraw records a flagged request without creating a refund",async()=>{
  const response=await billingHandlers().browser(request("withdraw",{
   name:"Grace Hopper",email:"withdraw@example.test",details:"Pro plan, invoice inv_123",
