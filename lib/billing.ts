@@ -1,9 +1,12 @@
 import {createHash} from "node:crypto";
 import Stripe from "stripe";
 import {readAccount,validAccountOrigin} from "./accounts";
+import {alertBillingTeam} from "./billing-alerts";
 import {
  billingAccount,billingConfig,billingConfigFor,billingEventSeen,billingOwner,billingTestConfig,
  claimProKey,hasBillingSubscription,recordBillingEvent,rememberBillingCustomer,restorableTestCustomer,restoreTestSubscription,
+ billingDisputeAlreadyApplied,
+ recordBillingDispute,
 } from "./billing-state";
 import {BillingSetupError,PaymentsNotReadyError,billingTrouble,billingTroubleReply,logBillingError,type BillingTrouble} from "./billing-errors";
 import {paymentsReady} from "./billing-readiness";
@@ -276,6 +279,42 @@ export function billingHandlers(liveConfig:Config|null=billingConfig(),liveStrip
       customer=stripeId(event.data.object.customer);
       subscription=stripeId(event.data.object.parent?.subscription_details?.subscription);
       break;
+     case "charge.dispute.created":
+     case "charge.dispute.closed":{
+      // Disputes reference a charge, not a customer. Resolve the customer, flag
+      // the account, and email the team. Never auto-refund from this path.
+      const dispute=event.data.object;
+      const chargeId=stripeId(dispute.charge);
+      if(!chargeId)return json({ok:true});
+      if(await billingDisputeAlreadyApplied(mode,dispute.id,event.created,event.id))return json({ok:true});
+      const charge=await stripe.charges.retrieve(chargeId);
+      if(charge.livemode!==(mode==="live"))return json({error:"Unexpected Stripe mode."},400);
+      const disputeCustomer=stripeId(charge.customer);
+      if(!disputeCustomer)return json({ok:true});
+      const open=event.type==="charge.dispute.created";
+      const applied=await recordBillingDispute(mode,dispute.id,disputeCustomer,event.created,open,event.id);
+      if(!applied)return json({ok:true});
+      const owner=await billingOwner(mode,disputeCustomer);
+      console.info(`Stripe dispute ${open?"opened":"closed"}`,{
+       mode,eventId:event.id,disputeId:dispute.id,customer:disputeCustomer,accountId:owner?.accountId??null,open,applied,
+      });
+      await alertBillingTeam({
+       subject:`dispute ${open?"opened":"closed"} ${dispute.id}`,
+       lines:[
+        `Event: ${event.type}`,
+        `Dispute: ${dispute.id}`,
+        `Status: ${dispute.status}`,
+        `Reason: ${dispute.reason}`,
+        `Amount: ${dispute.amount} ${dispute.currency}`,
+        `Customer: ${disputeCustomer}`,
+        `Account: ${owner?.accountId??"-"}`,
+        `Flagged: ${open?"yes":"cleared"}`,
+        "No automatic refund was issued.",
+        "Review: Stripe Dashboard → Disputes",
+       ],
+      });
+      return json({ok:true});
+     }
      default:return json({ok:true});
     }
     if(!customer||!subscription||await billingEventSeen(mode,event.id))return json({ok:true});
