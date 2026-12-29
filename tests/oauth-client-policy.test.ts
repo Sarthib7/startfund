@@ -47,6 +47,30 @@ test("rejectUnsafeDcrBody blocks spoofed names and open redirects",()=>{
  assert.equal(open?.body.error,"invalid_redirect_uri");
 });
 
+test("post_logout_redirect_uris must be allowlisted",()=>{
+ const env={};
+ const base={client_name:"ok",redirect_uris:["http://127.0.0.1:9/cb"]};
+ const evil=rejectUnsafeDcrBody({...base,post_logout_redirect_uris:["https://evil.example/bye"]},env);
+ assert.equal(evil?.status,400);
+ assert.equal(evil?.body.error,"invalid_redirect_uri");
+ assert.equal(rejectUnsafeDcrBody({...base,post_logout_redirect_uris:["https://chatgpt.com/bye"]},env),null);
+});
+
+test("create-client and update-client bodies are validated before Better Auth",async()=>{
+ const {POST}=await import("../app/api/auth/[...all]/route");
+ const call=(path:string,body:unknown)=>POST(new Request(`http://localhost/api/auth/oauth2/${path}`,{
+  method:"POST",
+  headers:{"content-type":"application/json"},
+  body:JSON.stringify(body),
+ }));
+ const spoof={client_name:"Startfund Login",redirect_uris:["http://127.0.0.1:9/cb"]};
+ assert.equal((await call("create-client",spoof)).status,400);
+ assert.equal((await call("update-client",{client_id:"abc",update:spoof})).status,400);
+ const open={client_name:"ok",redirect_uris:["http://127.0.0.1:9/cb"],post_logout_redirect_uris:["https://evil.example/bye"]};
+ assert.equal((await call("create-client",open)).status,400);
+ assert.equal((await call("update-client",{client_id:"abc",update:open})).status,400);
+});
+
 test("consent page warns for unverified apps and sanitizes names",()=>{
  const page=readFileSync(new URL("../app/consent/page.tsx",import.meta.url),"utf8");
  assert.match(page,/Unverified app/);
@@ -57,6 +81,8 @@ test("consent page warns for unverified apps and sanitizes names",()=>{
 
 test("auth catch-all guards DCR before Better Auth",()=>{
  const route=readFileSync(new URL("../app/api/auth/[...all]/route.ts",import.meta.url),"utf8");
- assert.match(route,/rejectUnsafeDcrBody/);
- assert.match(route,/oauth2\/register/);
+ assert.match(route,/guardedOAuthClientBody/);
+ assert.match(route,/isGuardedOAuthClientPath/);
+ const policy=readFileSync(new URL("../lib/oauth-client-policy.ts",import.meta.url),"utf8");
+ assert.match(policy,/oauth2\/register/);
 });

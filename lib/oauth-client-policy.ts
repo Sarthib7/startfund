@@ -84,27 +84,77 @@ export function redirectUriAllowedForDcr(uri:string,env:Record<string,string|und
 export type DcrRegistrationBody={
  client_name?:unknown;
  redirect_uris?:unknown;
+ post_logout_redirect_uris?:unknown;
 };
 
 export type DcrRejection={status:number;body:{error:string;error_description:string}};
 
-export function rejectUnsafeDcrBody(body:DcrRegistrationBody,env:Record<string,string|undefined>=process.env):DcrRejection|null{
- if(typeof body.client_name==="string"&&clientNameSpoofsBrand(body.client_name)){
-  return {status:400,body:{error:"invalid_client_metadata",error_description:"client_name must not impersonate Startfund"}};
+export type DcrRegistrationOptions={requireRedirectUris?:boolean};
+
+function rejectUriList(value:unknown,field:string,env:Record<string,string|undefined>):DcrRejection|null{
+ if(!Array.isArray(value)||value.length===0){
+  return {status:400,body:{error:"invalid_redirect_uri",error_description:`${field} must be a non-empty array`}};
  }
- const uris=body.redirect_uris;
- if(!Array.isArray(uris)||uris.length===0){
-  return {status:400,body:{error:"invalid_redirect_uri",error_description:"redirect_uris is required"}};
- }
- for(const uri of uris){
+ for(const uri of value){
   if(typeof uri!=="string"||!redirectUriAllowedForDcr(uri,env)){
    return {status:400,body:{
     error:"invalid_redirect_uri",
-    error_description:"redirect_uris must use loopback http, a private-use scheme, or an allowlisted https host",
+    error_description:`${field} must use loopback http, a private-use scheme, or an allowlisted https host`,
    }};
   }
  }
  return null;
+}
+
+export function rejectUnsafeDcrBody(body:DcrRegistrationBody,env:Record<string,string|undefined>=process.env,opts:DcrRegistrationOptions={}):DcrRejection|null{
+ if(typeof body.client_name==="string"&&clientNameSpoofsBrand(body.client_name)){
+  return {status:400,body:{error:"invalid_client_metadata",error_description:"client_name must not impersonate Startfund"}};
+ }
+ const requireRedirectUris=opts.requireRedirectUris!==false;
+ if(body.redirect_uris===undefined){
+  if(requireRedirectUris)return {status:400,body:{error:"invalid_redirect_uri",error_description:"redirect_uris is required"}};
+ }else{
+  const err=rejectUriList(body.redirect_uris,"redirect_uris",env);
+  if(err)return err;
+ }
+ if(body.post_logout_redirect_uris!==undefined){
+  const err=rejectUriList(body.post_logout_redirect_uris,"post_logout_redirect_uris",env);
+  if(err)return err;
+ }
+ return null;
+}
+
+const GUARDED_OAUTH_CLIENT_PATHS=new Set([
+ "/oauth2/register",
+ "/oauth2/create-client",
+ "/oauth2/update-client",
+ "/admin/oauth2/create-client",
+ "/admin/oauth2/update-client",
+]);
+
+function normalizeOAuthClientPath(pathname:string){
+ const raw=typeof pathname==="string"?pathname:"";
+ let path=raw.split("?")[0].split("#")[0].toLowerCase();
+ if(path.startsWith("/api/auth/"))path=path.slice("/api/auth".length);
+ const trimmed=path.replace(/\/+$/,"");
+ return trimmed||"/";
+}
+
+export function isGuardedOAuthClientPath(pathname:string){
+ return GUARDED_OAUTH_CLIENT_PATHS.has(normalizeOAuthClientPath(pathname));
+}
+
+export function guardedOAuthClientBody(pathname:string,body:unknown,env:Record<string,string|undefined>=process.env):DcrRejection|null{
+ const path=normalizeOAuthClientPath(pathname);
+ if(!GUARDED_OAUTH_CLIENT_PATHS.has(path))return null;
+ const raw=(body&&typeof body==="object"?body:{}) as DcrRegistrationBody&{update?:unknown};
+ let target:DcrRegistrationBody=raw;
+ if(path.endsWith("/update-client")){
+  const update=raw.update;
+  if(!update||typeof update!=="object")return null;
+  target=update as DcrRegistrationBody;
+ }
+ return rejectUnsafeDcrBody(target,env,{requireRedirectUris:path==="/oauth2/register"});
 }
 
 export function consentTrust(clientId:string):{verified:boolean;label:string}{

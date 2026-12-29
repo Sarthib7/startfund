@@ -1,23 +1,19 @@
 import {accountAuth} from "../../../../lib/accounts";
-import {rejectUnsafeDcrBody} from "../../../../lib/oauth-client-policy";
+import {guardedOAuthClientBody,isGuardedOAuthClientPath} from "../../../../lib/oauth-client-policy";
 
 export const runtime="nodejs";
-
-function isRegisterPath(pathname:string){
- return pathname==="/api/auth/oauth2/register"||pathname.endsWith("/oauth2/register");
-}
 
 async function guardDynamicRegistration(request:Request){
  if(request.method!=="POST")return null;
  const {pathname}=new URL(request.url);
- if(!isRegisterPath(pathname))return null;
+ if(!isGuardedOAuthClientPath(pathname))return null;
  const raw=await request.clone().json().catch(()=>null);
  if(!raw||typeof raw!=="object"){
   return Response.json({error:"invalid_client_metadata",error_description:"Registration body must be JSON"},{
    status:400,headers:{"Cache-Control":"no-store"},
   });
  }
- const rejection=rejectUnsafeDcrBody(raw as Record<string,unknown>,process.env);
+ const rejection=guardedOAuthClientBody(pathname,raw,process.env);
  if(!rejection)return null;
  return Response.json(rejection.body,{status:rejection.status,headers:{"Cache-Control":"no-store"}});
 }
