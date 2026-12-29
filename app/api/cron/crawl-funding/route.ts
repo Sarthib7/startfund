@@ -1,5 +1,6 @@
 import {sameSecret} from "../../../../lib/usage";
 import {runFullPipeline} from "../../../../lib/scheduled-crawlers";
+import {recordScheduledJobRun,alertStaleScheduledJobs} from "../../../../lib/job-health";
 
 export const maxDuration=300;
 export const dynamic="force-dynamic";
@@ -9,6 +10,14 @@ export async function GET(request:Request){
  const header=request.headers.get("authorization");
  if(!secret||!header)return new Response(null,{status:401});
  if(!sameSecret(header,"Bearer "+secret))return new Response(null,{status:401});
+ const startedAt=new Date().toISOString();
  const result=await runFullPipeline();
+ const entries=result&&typeof result==="object"?Object.entries(result as Record<string,unknown>):[];
+ const failedGroups=entries.filter(([,group])=>!!(group as {error?:unknown}|null)?.error).map(([name])=>name);
+ const ok=failedGroups.length===0;
+ const detail=failedGroups.length?`failed groups: ${failedGroups.join(", ")}`:"";
+ const finishedAt=new Date().toISOString();
+ await recordScheduledJobRun({job:"crawl",startedAt,finishedAt,ok,detail});
+ try{await alertStaleScheduledJobs();}catch{}
  return Response.json(result,{headers:{"cache-control":"no-store"}});
 }
