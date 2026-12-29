@@ -20,6 +20,7 @@ import {
 import {BillingSetupError,PaymentsNotReadyError,billingTrouble,billingTroubleReply,logBillingError,type BillingTrouble} from "./billing-errors";
 import {paymentsReady} from "./billing-readiness";
 import {db} from "./database";
+import {alertPaidSubscription} from "./telegram";
 import {paidPrices,type PaidPlan,type Plan} from "./plans";
 import {legacyOwnerVisitor,withUsage} from "./usage";
 
@@ -614,6 +615,7 @@ export function billingHandlers(liveConfig:Config|null=billingConfig(),liveStrip
      if(email&&consent)await sendSubscriptionContractEmail({
       email,plan:tier,consentedAt:consent.consentedAt,consentText:consent.consentText,eventId:event.id,
      });
+     if(current.status==="active"||current.status==="trialing") await alertPaidSubscription({plan:tier,accountId:owner.accountId,email,mode}).catch(()=>{});
     }
     return json({ok:true});
    }catch(error){

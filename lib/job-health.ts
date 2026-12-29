@@ -1,4 +1,5 @@
 import {db} from "./database";
+import {escapeTelegramHtml,sendTelegram,telegramConfig} from "./telegram";
 
 // Scheduled work must be visible after Vercel's short log retention. Each job
 // records a heartbeat row when it runs; health compares the newest row with the
@@ -73,10 +74,23 @@ export async function alertStaleScheduledJobs(now=Date.now(),deps:{fetch?:typeof
   if(!row||now-Number(row.last_sent_at)>=alertDedupeMs)due.push(job);
  }
  if(!due.length)return {alerted:0};
+ const lines=due.map(job=>`${job.job} (${job.label}): ${job.status}${job.ageHours!==null?` · last finished ${job.ageHours} h ago`:" · no run recorded"}${job.detail?` · ${job.detail}`:""}`);
+ const text=`Scheduled job health check:\n${lines.join("\n")}\n\nExpected schedules (UTC): crawl 03:00, premium-delivery 14:00, render-sources 04:40.`;
+ const markAlerted=async()=>{
+  for(const job of due)await store.run(
+   "INSERT INTO scheduled_job_alerts(job,last_sent_at) VALUES(?,?) ON CONFLICT(job) DO UPDATE SET last_sent_at=excluded.last_sent_at",
+   job.job,now,
+  );
+ };
+ if(telegramConfig()){
+  const telegramText=`🚨 <b>Scheduled job health check</b>\n${lines.map(line=>escapeTelegramHtml(line)).join("\n")}\n\n<i>Expected schedules (UTC): crawl 03:00, premium-delivery 14:00, render-sources 04:40.</i>`;
+  const sent=await sendTelegram(telegramText,{fetch:deps.fetch}); if(!sent.sent)return {alerted:0};
+  await markAlerted();
+  return {alerted:due.length};
+ }
  const key=process.env.RESEND_API_KEY,from=process.env.RADAR_EMAIL_FROM;
  if(!key||!from)return {alerted:0,skipped:"email not configured"};
  const to=process.env.TEAM_ALERTS_EMAIL||"hello@ironvale.llc";
- const lines=due.map(job=>`${job.job} (${job.label}): ${job.status}${job.ageHours!==null?` · last finished ${job.ageHours} h ago`:" · no run recorded"}${job.detail?` · ${job.detail}`:""}`);
  const send=deps.fetch??fetch;
  try{
   const response=await send("https://api.resend.com/emails",{
@@ -85,7 +99,7 @@ export async function alertStaleScheduledJobs(now=Date.now(),deps:{fetch?:typeof
    body:JSON.stringify({
     from,to:[to],
     subject:"[Startfund] Scheduled job needs attention",
-    text:`Scheduled job health check:\n${lines.join("\n")}\n\nExpected schedules (UTC): crawl 03:00, premium-delivery 14:00, render-sources 04:40.`,
+    text,
    }),
   });
   if(!response.ok){
@@ -96,9 +110,6 @@ export async function alertStaleScheduledJobs(now=Date.now(),deps:{fetch?:typeof
   console.error("Scheduled job alert failed",error instanceof Error?error.message:String(error));
   return {alerted:0};
  }
- for(const job of due)await store.run(
-  "INSERT INTO scheduled_job_alerts(job,last_sent_at) VALUES(?,?) ON CONFLICT(job) DO UPDATE SET last_sent_at=excluded.last_sent_at",
-  job.job,now,
- );
+ await markAlerted();
  return {alerted:due.length};
 }

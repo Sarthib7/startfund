@@ -1,6 +1,7 @@
 import {randomUUID} from "node:crypto";
 import {z} from "zod";
 import {db} from "./database";
+import {escapeTelegramHtml,sendTelegram,telegramConfig} from "./telegram";
 import {markReported} from "./link-checks";
 
 export const ticketKinds=["feedback","dispute","ticket"] as const;
@@ -92,9 +93,18 @@ export type PingDeps={fetch?:typeof fetch};
 // alert can never fail a user's submission.
 export async function pingTeam(ticket:Ticket,deps:PingDeps={}){
  try{
-  const key=process.env.RESEND_API_KEY,from=process.env.RADAR_EMAIL_FROM;
-  if(!key||!from)return;
-  const to=process.env.TEAM_ALERTS_EMAIL||"hello@ironvale.llc";
+  if(telegramConfig()){
+   const card=[
+    `🎫 <b>New ${escapeTelegramHtml(ticket.kind)}</b> · <code>${escapeTelegramHtml(ticket.id)}</code>`,
+    `<b>Account:</b> <code>${escapeTelegramHtml(ticket.account)}</code>`,
+    `<b>Severity:</b> <code>${escapeTelegramHtml(ticket.severity??"-")}</code>`,
+    `<b>Related URL:</b> <code>${escapeTelegramHtml(ticket.relatedUrl??"-")}</code>`,
+    `<blockquote><b>Message</b>\n${escapeTelegramHtml(ticket.message.slice(0,2000))}</blockquote>`,
+    "<b>Review:</b> /admin",
+   ].join("\n");
+   await sendTelegram(card,{fetch:deps.fetch});
+   return;
+  }
   const text=[
    `Kind: ${ticket.kind}`,
    `Ticket: ${ticket.id}`,
@@ -104,6 +114,9 @@ export async function pingTeam(ticket:Ticket,deps:PingDeps={}){
    `Message: ${ticket.message.slice(0,2000)}`,
    "Review: /admin",
   ].join("\n");
+  const key=process.env.RESEND_API_KEY,from=process.env.RADAR_EMAIL_FROM;
+  if(!key||!from)return;
+  const to=process.env.TEAM_ALERTS_EMAIL||"hello@ironvale.llc";
   const send=deps.fetch??fetch;
   const response=await send("https://api.resend.com/emails",{
    method:"POST",signal:AbortSignal.timeout(8000),

@@ -218,6 +218,22 @@ Run `npm run eval:funding:hybrid` without the WASM flag for the original operato
 
 </details>
 
+## Operator alerts (Telegram)
+
+The nightly pipeline can send operator alerts to Telegram. Add these variables to your deployment environment:
+
+| Variable | Purpose |
+| --- | --- |
+| `TELEGRAM_BOT_TOKEN` | Bot token from [@BotFather](https://t.me/BotFather). Alerts are skipped silently while it is unset. |
+| `TELEGRAM_CHAT_ID` | Chat or channel that receives the messages. |
+| `TELEGRAM_PROJECT_NAME` | Optional label added to each message, so alerts from several deployments stay distinct. |
+
+On Vercel, add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (and optionally `TELEGRAM_PROJECT_NAME`) under Project Settings → Environment Variables for Production and redeploy, so the nightly cron picks them up.
+
+Alerts fire when a new account completes onboarding, a paid subscription starts, a billing dispute is opened, the team submits a feedback ticket, or a scheduled job has gone stale. The same 03:00 UTC crawl cron sends a daily summary covering the previous UTC day and a weekly summary covering the last completed ISO week. When `TELEGRAM_BOT_TOKEN` or `TELEGRAM_CHAT_ID` is missing, alerts are skipped silently. Telegram messages use HTML formatting (bold headings, code fields, blockquotes, emoji) with link previews disabled.
+
+A standalone Cloudflare Worker in `ops/uptime-monitor` runs every 2 minutes and alerts Telegram on down/recovery, so monitoring keeps working even when the app itself is down.
+
 ## Roadmap
 
 Design discussions and implementation notes:
