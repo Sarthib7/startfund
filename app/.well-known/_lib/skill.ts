@@ -1,4 +1,4 @@
-import { guideUrl, mcpCanonicalResource, mcpEndpoint, origin, skillName } from "./discovery";
+import { apiBaseUrl, guideUrl, mcpCanonicalResource, mcpEndpoint, origin, skillName } from "./discovery";
 
 // The index description and the SKILL.md frontmatter description must match.
 export const skillDescription =
@@ -49,17 +49,17 @@ Most clients handle OAuth for you. If you are writing one: The first call answer
 ## 3. API key and REST API
 
 1. The builder creates a key at \`${origin}/app/profile\` under API keys, with only the permissions the job needs. It is shown once. To revoke or change a key, remove it there and create a new one.
-2. They store it as the environment variable \`STARTFUND_API_KEY\` or a CI secret. Never commit it, print it, or ask for it in a chat.
+2. They store it as the environment variable \`STARTFUND_API_KEY\` or a CI secret. Never commit it, print it, or ask for it in a chat. The REST base URL is \`${apiBaseUrl}\`.
 
 | Endpoint | Permission on the page | Scope |
 | --- | --- | --- |
-| \`GET /api/v1/search\`, \`GET /api/v1/details/{id}\` | Search funding and funders | \`funding:read\` |
-| \`POST /api/v1/recommend\` | Match funding to a project | \`funding:recommend\` |
-| \`POST /api/v1/report\` | Create reports | \`funding:report\` |
-| \`GET /api/v1/updates\` | Read new changes | \`funding:updates\` |
+| \`GET /v1/search\`, \`GET /v1/details/{id}\` | Search funding and funders | \`funding:read\` |
+| \`POST /v1/recommend\` | Match funding to a project | \`funding:recommend\` |
+| \`POST /v1/report\` | Create reports | \`funding:report\` |
+| \`GET /v1/updates\` | Read new changes | \`funding:updates\` |
 
 \`\`\`sh
-api=${origin}/api/v1
+api=${apiBaseUrl}
 auth="Authorization: Bearer $STARTFUND_API_KEY"
 profile='{"profile":{"name":"Acme","description":"Software that cuts factory energy use","stage":"Pre-seed","sector":"Climate","needs":["Grant","Accelerator"],"companyCountry":"DE"}}'
 curl -sS "$api/search?q=climate&kind=Grant&region=EU&deadline=month&limit=10" -H "$auth"

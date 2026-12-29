@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: Funding intelligence from approved sources. A paid bearer is required for funding operations. Account sessions, not bearer keys, manage agency keys.
 servers:
-  - url: /api/v1
+  - url: https://api.startfund.app/v1
 security:
   - fundingBearer: []
 paths:

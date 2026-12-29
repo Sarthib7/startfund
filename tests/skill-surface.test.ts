@@ -10,7 +10,7 @@ import Landing, { metadata } from "../app/page";
 import { journeyFrame, officeProgress } from "../app/founder-journey";
 import { LandingRadarPreview } from "../app/landing-radar-preview";
 import { GET as agentPage } from "../app/agent-markdown/route";
-import { guideUrl, mcpEndpoint, origin, skillUrl } from "../app/.well-known/_lib/discovery";
+import { apiBaseUrl, guideUrl, mcpEndpoint, origin, skillUrl } from "../app/.well-known/_lib/discovery";
 import { remoteInstallConfig } from "../app/.well-known/_lib/skill";
 import { parseCatalogQuery } from "../lib/catalog-input";
 import { recommendInput, reportInput, updateQuery } from "../lib/funding-api-v1";
@@ -101,9 +101,10 @@ test("the guide starts with a choice of setup and covers keys, saving the skill 
 test("the REST examples match the v1 routes, scopes and input schemas", async () => {
  const document = await servedMarkdown();
  const openapi = source("public/openapi-v1.yaml");
- const rows = [...document.matchAll(/^\| (`(?:GET|POST) \/api\/v1.+?) \| .+ \| `(funding:\w+)` \|$/gm)];
+ assert.ok(document.includes(apiBaseUrl), "the REST examples must use the shared API base URL");
+ const rows = [...document.matchAll(/^\| (`(?:GET|POST) \/v1.+?) \| .+ \| `(funding:\w+)` \|$/gm)];
  const documented = rows.flatMap(([, endpoints, scope]) =>
-  [...endpoints.matchAll(/`(GET|POST) \/api\/v1(\/[^`]+)`/g)].map(([, method, path]) => ({method, path, scope})));
+  [...endpoints.matchAll(/`(GET|POST) \/v1(\/[^`]+)`/g)].map(([, method, path]) => ({method, path, scope})));
  assert.deepEqual(documented.map(row => row.path).sort(), ["/details/{id}", "/recommend", "/report", "/search", "/updates"]);
  for (const {method, path, scope} of documented) {
   const route = source(`app/api/v1${path.replace("{id}", "[id]")}/route.ts`);

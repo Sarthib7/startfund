@@ -170,7 +170,7 @@ The nightly pipeline refreshes listings, checks funder records and proposes new 
 | [scripts/](scripts/) | Local stdio bridge, evaluation and pipeline jobs |
 | [docs/](docs/) | [MCP tools](docs/mcp.md#tools), [operator guide](docs/admin-via-mcp.md), [x402 report purchases](docs/x402.md) and deployment notes |
 
-For REST integrations, see the [Agency API specification](public/openapi-v1.yaml).
+For REST integrations, use the base URL `https://api.startfund.app/v1` and see the [Agency API specification](public/openapi-v1.yaml).
 
 <details>
 <summary>Evaluation (operator benchmark)</summary>

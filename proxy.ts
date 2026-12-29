@@ -46,6 +46,8 @@ function loginRedirect(request:NextRequest){
 // Hosts that serve the MCP gateway; the legacy ironvale.llc subdomain stays as
 // an alias alongside the current mcp.startfund.app origin.
 const mcpHosts=new Set(["mcp.startfund.app","mcp.startfund.ironvale.llc"]);
+// Hosts that serve the versioned API.
+const apiHosts=new Set(["api.startfund.app"]);
 
 export default async function proxy(request:NextRequest){
  const path=request.nextUrl.pathname;
@@ -53,6 +55,13 @@ export default async function proxy(request:NextRequest){
  // "mcp" twice; /mcp keeps working there and on the app origin unchanged.
  if(mcpHosts.has(request.nextUrl.hostname)&&(path==="/v1"||path==="/mcp"))
   return NextResponse.rewrite(new URL("/mcp",request.url));
+ // The API subdomain serves its versioned API at /v1, so the published URL
+ // never says "api" twice; rewrite onto /api/v1 and keep the query string.
+ if(apiHosts.has(request.nextUrl.hostname)&&(path==="/v1"||path.startsWith("/v1/"))){
+  const url=request.nextUrl.clone();
+  url.pathname=`/api/v1${path.slice(3)}`;
+  return NextResponse.rewrite(url);
+ }
  // RFC 8414 and RFC 9728 documents live at the domain root, outside the
  // /api/auth base path that Next forwards to the auth handler. Hand only those
  // documents to the same handler in-process. Other /.well-known paths fall
