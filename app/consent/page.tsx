@@ -3,6 +3,9 @@ import Link from "next/link";
 import {headers} from "next/headers";
 import {redirect} from "next/navigation";
 import {accountAuth,readAccount} from "../../lib/accounts";
+import {
+ consentTrust,redirectHost,sanitizeConsentClientName,
+} from "../../lib/oauth-client-policy";
 import {BrandMark} from "../brand-mark";
 import {decideConsent} from "./actions";
 
@@ -19,11 +22,6 @@ function signedQuery(params:SearchParams){
   for(const item of Array.isArray(value)?value:[value]) if(typeof item==="string") all.append(key,item);
  const covered=new Set(["sig","ba_param",...all.getAll("ba_param")]);
  return new URLSearchParams([...all].filter(([key])=>covered.has(key))).toString();
-}
-
-function hostOf(value:string|null){
- if(!value)return null;
- try{return new URL(value).host||value;}catch{return value;}
 }
 
 const scopeText:Record<string,string>={
@@ -60,27 +58,31 @@ export default async function Consent({searchParams}:{searchParams:Promise<Searc
  if(!(await readAccount(requestHeaders)))redirect("/login");
  const signed=new URLSearchParams(query);
  const clientId=signed.get("client_id")??"";
- const redirectUri=signed.get("redirect_uri");
+ const callback=signed.get("redirect_uri");
  const scopes=(signed.get("scope")??"").split(" ").filter(Boolean);
- let clientName=clientId;
+ const host=redirectHost(callback);
+ const trust=consentTrust(clientId);
+ let suppliedName:string|null=null;
  try{
   const client=await auth.api.getOAuthClientPublic({query:{client_id:clientId},headers:requestHeaders});
-  clientName=client.client_name||clientId;
+  suppliedName=client.client_name||null;
  }catch{}
+ const clientName=sanitizeConsentClientName(suppliedName,clientId);
  return <div className="auth-shell">
   <header className="auth-nav"><Link href="/" className="brand"><BrandMark size={30}/> Startfund</Link><Link className="auth-access" href="/app">Back to Startfund</Link></header>
   <main className="auth-main">
    <section className="auth-intro">
     <p className="eyebrow"><span className="live"/> AUTHORIZE</p>
     <h1>Allow this app to act for you?</h1>
-    <p>{clientName} wants to connect to Startfund with your account. Check what it asks for before you decide.</p>
+    <p>A third-party app wants to connect to your Startfund account. Check the redirect destination before you decide.</p>
    </section>
    <section className="auth-card" aria-labelledby="consent-title">
     <div className="auth-card-head">
-     <p className="eyebrow">AUTHORIZE</p>
+     <p className="eyebrow">{trust.verified?"CLIENT METADATA":"UNVERIFIED APP"}</p>
      <h2 id="consent-title">{clientName}</h2>
-     <p>{hostOf(redirectUri)?<>Sends you back to <b>{hostOf(redirectUri)}</b>.</>:"No redirect target was provided."}</p>
-     {clientId.startsWith("https://")&&hostOf(clientId)&&<p>Client identified by {hostOf(clientId)}.</p>}
+     {!trust.verified&&<p role="status"><strong>Unverified app.</strong> This client was not published as a client metadata document. Anyone can register a name like this when dynamic registration is enabled. Only continue if you trust where it will send you.</p>}
+     {trust.verified&&<p>{trust.label}{redirectHost(clientId)?<> ({redirectHost(clientId)}).</>:'.'}</p>}
+     <p>{host?<>After you allow access, you will be sent to <b>{host}</b>.</>:"No redirect target was provided."}</p>
     </div>
     <p>It’s asking to:</p>
     <ul className="auth-scopes">
@@ -94,7 +96,7 @@ export default async function Consent({searchParams}:{searchParams:Promise<Searc
       <button className="secondary" type="submit" name="decision" value="deny">Deny</button>
      </div>
     </form>
-    <p className="auth-alt">Only allow apps you know and trust.</p>
+    <p className="auth-alt">Only allow apps you started connecting yourself, and only if the redirect host looks right.</p>
    </section>
   </main>
  </div>;
