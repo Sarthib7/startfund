@@ -7,7 +7,8 @@ process.env.RADAR_DB_PATH=":memory:";
 import {db} from "../lib/database";
 import {recentRuns,recordRun} from "../lib/pipeline-runs";
 import {runFullPipeline} from "../lib/scheduled-crawlers";
-import {trackSource} from "../lib/run-details";
+import {briefGroupStatus} from "../lib/briefs";
+import {trackSource,noteSource} from "../lib/run-details";
 import {NextRequest} from "next/server";
 
 const fakeDeps=()=>({
@@ -102,6 +103,27 @@ test("a full failure names every source",async()=>{
  assert.equal(groups[0].ok,false);
  assert.deepEqual(groups[0].issues?.map(issue=>[issue.source,issue.status]),
   [["TED","error"],["Seedcamp portfolio","denied"],["Techstars cohorts","rate_limited"]]);
+});
+
+test("a failed briefs run is journalled not ok with an issue",async()=>{
+ await reset();
+ await runFullPipeline({...fakeDeps(),briefs:()=>trackSource("Summaries",async()=>{noteSource({reason:"provider credits exhausted"});return {briefed:0,failed:2,error:"provider credits exhausted"};},briefGroupStatus)});
+ const [{groups}]=await recentRuns();
+ const briefs=groups.find(g=>g.name==="briefs") as {ok:boolean;issues?:unknown[]}|undefined;
+ assert.ok(briefs,"the briefs group is journalled");
+ assert.equal(briefs?.ok,false,"a briefs run with failures is not ok");
+ assert.deepEqual(briefs?.issues,[{section:"briefs",source:"Summaries",status:"warning",reason:"provider credits exhausted"}]);
+});
+
+test("a skipped briefs run stays healthy",async()=>{
+ await reset();
+ await runFullPipeline({...fakeDeps(),briefs:()=>trackSource("Summaries",async()=>({briefed:0,skipped:"model not configured"}),briefGroupStatus)});
+ const [{groups}]=await recentRuns();
+ const briefs=groups.find(g=>g.name==="briefs") as {ok:boolean;issues?:unknown[];sources?:{status?:string}[]}|undefined;
+ assert.ok(briefs,"the briefs group is journalled");
+ assert.equal(briefs?.ok,true,"a skipped briefs run counts as healthy");
+ assert.ok(briefs&&!("issues" in briefs),"a skipped briefs run carries no issues");
+ assert.equal(briefs?.sources?.[0]?.status,"skipped","the skipped source is recorded");
 });
 
 test("a throwing journal write never fails runFullPipeline or recordRun",async()=>{

@@ -195,20 +195,25 @@ async function timedGroup(name:string,work:()=>Promise<unknown>,now:()=>number,l
  finally{clearTimeout(timer);}
 }
 // Groups catch their sources' failures and return {section:{source:status}}, so a group that
-// did not throw can still hold failed sources. "warning" counts as an issue: it is how the
-// catalog and fact refreshes report a failed fetch that fell back to cached rows.
-const healthy=["ok","not_due","host_busy"];
-function sourceIssues(value:unknown,entries:ReturnType<typeof sourceEntries>):SourceIssue[]{
+// did not throw can still hold failed sources; when it returns no such section we fall back to
+// the tracked sources the group itself recorded. "warning" counts as an issue: it is how the
+// catalog and fact refreshes report a failed fetch that fell back to cached rows. "skipped" is
+// a deliberate no-op, not a failure.
+const healthy=["ok","not_due","host_busy","skipped"];
+function sourceIssues(section:string,value:unknown,entries:ReturnType<typeof sourceEntries>):SourceIssue[]{
  const reasons=new Map(entries.map(entry=>[entry.source,entry.reason]));
- return Object.entries(value??{}).flatMap(([section,sources])=>sources&&typeof sources==="object"&&!Array.isArray(sources)
+ const nested=Object.entries(value??{}).flatMap(([name,sources])=>sources&&typeof sources==="object"&&!Array.isArray(sources)
   ?Object.entries(sources).flatMap(([source,status])=>{const reason=reasons.get(source);
-   return typeof status==="string"&&!healthy.includes(status)?[{section,source,status,...(reason&&{reason})}]:[];})
+   return typeof status==="string"&&!healthy.includes(status)?[{section:name,source,status,...(reason&&{reason})}]:[];})
   :[]);
+ if(nested.length)return nested;
+ return entries.flatMap(entry=>{const status=entry.status;
+  return typeof status==="string"&&!healthy.includes(status)?[{section,source:entry.source,status,...(entry.reason&&{reason:entry.reason})}]:[];});
 }
 function journalGroup({name,ms,entries,...result}:TimedGroup,changes:Awaited<ReturnType<typeof storedChanges>>):PipelineGroup{
  const sources=entries.length?{sources:sourceRuns(entries,changes)}:{};
  if(!result.ok)return {name,ok:false,ms,error:result.error,...sources};
- const issues=sourceIssues(result.value,entries);
+ const issues=sourceIssues(name,result.value,entries);
  return issues.length?{name,ok:false,ms,issues,...sources}:{name,ok:true,ms,...sources};
 }
 // How many observations each crawl of this run added, in one query for all of them.
