@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 const items:{href:string;label:string;icon:ReactNode}[]=[
  {href:"/app",label:"My funding",icon:<><path d="M4 6h16M4 12h10M4 18h7"/><path d="m15.5 17 2 2 3.5-4"/></>},
  {href:"/catalog",label:"Browse",icon:<><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></>},
- {href:"/app/alerts",label:"Alerts",icon:<><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6 2 7H4c0-1 2-2 2-7Z"/><path d="M10 20.5h4"/></>},
+ {href:"/app/alerts",label:"Updates",icon:<><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6 2 7H4c0-1 2-2 2-7Z"/><path d="M10 20.5h4"/></>},
 ];
 
 export function WorkspaceNav(){
