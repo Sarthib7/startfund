@@ -11,6 +11,7 @@ import {type LinkRenderArtifact,parseLinkTargetList} from "../lib/link-render-ta
 import {CrawlDenied,publicCrawler,refused,retryAt} from "../lib/public-crawler";
 import {quoteFound} from "../lib/quote-match";
 import {ingestRender,renderTargets,type RenderArtifact,type RenderTarget} from "../lib/render-targets";
+import {recordScheduledJobRun} from "../lib/job-health";
 import {reader,SourceHttpError,userAgent} from "../lib/transport";
 
 const maxBytes=8*1024*1024, hour=3600000, pauseMs=5000;
@@ -202,8 +203,11 @@ export async function main([job,first,second,third]:string[]):Promise<number>{
  }
  if(job==="ingest-links"&&first&&second){
   if(statSync(first).size>2*1024*1024||statSync(second).size>2*1024*1024)throw new Error("Link render artifact exceeded size limit");
+  const startedAt=new Date().toISOString();
   const {ingestLinkRender}=await import("../lib/link-render-ingest");
-  console.log(`Checked ${await ingestLinkRender(JSON.parse(readFileSync(first,"utf8")),JSON.parse(readFileSync(second,"utf8")))} link rows`);
+  const rows=await ingestLinkRender(JSON.parse(readFileSync(first,"utf8")),JSON.parse(readFileSync(second,"utf8")));
+  console.log(`Checked ${rows} link rows`);
+  await recordScheduledJobRun({job:"render-sources",startedAt,finishedAt:new Date().toISOString(),ok:true,detail:`${rows} link rows`});
   return 0;
  }
  console.error("Usage: npx tsx scripts/render-pages.ts render <artifact> <state> | render-links <targets> <artifact> <state> | ingest <artifact> | ingest-links <artifact> <targets>");
