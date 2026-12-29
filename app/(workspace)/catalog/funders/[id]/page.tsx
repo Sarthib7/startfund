@@ -15,7 +15,12 @@ type Props={params:Promise<{id:string}>};
 
 const funderById=cache(async (id:string)=>(await projectFunders()).find(funder=>funder.id===id));
 export async function generateMetadata({params}:Props){
- return {title:`${(await funderById((await params).id))?.name??"Funder not found"} - Startfund`};
+ const funder=await funderById((await params).id);
+ if(!funder)return {title:"Funder not found — Startfund"};
+ return {
+  title:`${funder.name} — Startfund`,
+  description:`Public profile for ${funder.name} on Startfund: focus, markets and observed funding activity with sources.`,
+ };
 }
 
 const kinds:Record<Funder["kind"],string>={VC:"Investor",Accelerator:"Accelerator",Grant:"Grant program"};

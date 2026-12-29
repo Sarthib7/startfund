@@ -161,11 +161,14 @@ test("proxy requires a signed session and matcher leaves public beta paths reach
  const publicWaitlist=await proxy(new server.NextRequest("https://startfund.test/api/waitlist",{method:"POST"}));
  assert.notEqual(publicWaitlist.status,401);
 
- const anonymous=await proxy(new server.NextRequest("https://startfund.test/pricing?plan=pro"));
- assert.equal(anonymous.status,307);
- const loginUrl=new URL(anonymous.headers.get("location")!);
+ const anonymousPricing=await proxy(new server.NextRequest("https://startfund.test/pricing?plan=pro"));
+ assert.notEqual(anonymousPricing.status,307);
+ assert.equal(anonymousPricing.headers.get("location"),null);
+ const anonymousApp=await proxy(new server.NextRequest("https://startfund.test/app"));
+ assert.equal(anonymousApp.status,307);
+ const loginUrl=new URL(anonymousApp.headers.get("location")!);
  assert.equal(loginUrl.pathname,"/login");
- assert.equal(loginUrl.searchParams.get("next"),"/pricing?plan=pro");
+ assert.equal(loginUrl.searchParams.get("next"),"/app");
 
  const openRedirect=await proxy(new server.NextRequest("https://startfund.test//evil.example/path"));
  assert.equal(new URL(openRedirect.headers.get("location")!).searchParams.get("next"),"/");
@@ -178,12 +181,12 @@ test("proxy requires a signed session and matcher leaves public beta paths reach
 
  const session=createBetaSession(now);
  assert.ok(session);
- const signed=await proxy(new server.NextRequest("https://startfund.test/pricing",{
+ const signed=await proxy(new server.NextRequest("https://startfund.test/app",{
   headers:{cookie:`${betaCookie}=${session.value}`},
  }));
  assert.notEqual(signed.status,307);
  assert.equal(signed.headers.get("location"),null);
- const tampered=await proxy(new server.NextRequest("https://startfund.test/pricing",{
+ const tampered=await proxy(new server.NextRequest("https://startfund.test/app",{
   headers:{cookie:`${betaCookie}=${session.value.slice(0,-1)}${session.value.endsWith("A")?"B":"A"}`},
  }));
  assert.equal(tampered.status,307);

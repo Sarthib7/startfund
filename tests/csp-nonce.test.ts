@@ -95,7 +95,10 @@ test("public login and admin pages render through the proxy with a nonce and no 
 });
 
 test("gated HTML redirects still carry a nonce CSP and API behavior stays unchanged",async()=>{
- const gated=await proxy(new NextRequest(`${origin}/pricing`));
+ const publicPricing=await proxy(new NextRequest(`${origin}/pricing`));
+ assert.notEqual(publicPricing.status,307);
+ nonceOf(publicPricing);
+ const gated=await proxy(new NextRequest(`${origin}/app`));
  assert.equal(gated.status,307);
  assert.equal(new URL(gated.headers.get("location")!).pathname,"/login");
  nonceOf(gated);

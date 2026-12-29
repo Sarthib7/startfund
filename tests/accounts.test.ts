@@ -93,7 +93,10 @@ test("invite registration verifies mail, atomically grants credits, and supports
 
  for(const path of ["/app","/catalog","/pricing"]){
   assert.equal((await proxy(new NextRequest(origin+path,{headers:firstHeaders}))).status,200);
-  assert.equal((await proxy(new NextRequest(origin+path))).status,307);
+ }
+ assert.equal((await proxy(new NextRequest(origin+"/app"))).status,307);
+ for(const path of ["/catalog","/pricing"]){
+  assert.equal((await proxy(new NextRequest(origin+path))).status,200);
  }
  assert.equal(await readAccount(new Headers({cookie:"startfund-account.session_token=fake"})),null);
  const first=await usageIdentity(new Request(origin+"/api/radar",{headers:firstHeaders}));

@@ -45,7 +45,7 @@ test("robots.txt names every crawler group, blocks training crawlers, and points
 
 test("sitemap.xml lists only URLs the proxy serves without a session",async()=>{
  const locs=[...resolveSitemap(sitemap()).matchAll(/<loc>([^<]+)<\/loc>/g)].map(match=>match[1]);
- assert.deepEqual(locs,[`${origin}/`]);
+ assert.deepEqual(locs,[`${origin}/`,`${origin}/pricing`,`${origin}/catalog`]);
  for(const loc of locs){
   const url=new URL(loc);
   assert.equal(url.protocol,"https:",loc);
@@ -54,7 +54,7 @@ test("sitemap.xml lists only URLs the proxy serves without a session",async()=>{
   assert.equal(response.status,200,`${loc} must not hit the beta gate`);
   assert.equal(response.headers.get("location"),null,loc);
  }
- for(const path of ["/app","/catalog","/pricing","/admin","/s/"]){
+ for(const path of ["/app","/admin","/pricing/success","/s/"]){
   assert.ok(!locs.some(loc=>{const pathname=new URL(loc).pathname;return pathname===path||pathname.startsWith(path);}),`${path} must stay out of the sitemap`);
  }
 });

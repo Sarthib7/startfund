@@ -13,11 +13,16 @@ const oauthWellKnown=(path:string)=>path.startsWith("/.well-known/oauth-authoriz
 // below, not through publicPaths. The skill documents are meant to be readable
 // by any agent, so the beta session must not cover these paths.
 // /api/x402/report gates on the x402 PAYMENT-SIGNATURE header instead of a session: a paying agent sends no Authorization header and no beta cookie, so the exact path is allowlisted to keep session auth from shadowing the payment.
-const publicPaths=new Set(["/SKILL.md","/SKILLS.md","/openapi-v1.yaml","/api/x402/report","/api/health"]);
+// /api/billing/status reports the billing provider's public health/config state to signed-out clients too, so it is allowlisted here instead of requiring a beta session.
+const publicPaths=new Set(["/SKILL.md","/SKILLS.md","/openapi-v1.yaml","/api/x402/report","/api/health","/api/billing/status"]);
 // Public HTML pages that must render without a beta session, and still receive
 // a CSP nonce from this proxy. Includes the legal pages (terms, privacy, and
-// refund policy) so they stay readable to anyone.
-const publicPages=new Set(["/login","/admin/sign-in","/admin/access","/terms","/privacy","/refund-policy"]);
+// refund policy) so they stay readable to anyone. Launch marketing pages
+// (/pricing, /catalog and funder detail under /catalog/) are public so
+// visitors can see value before signing up. /pricing/success stays gated: it
+// confirms a paid checkout. Account data, APIs, reports and admin stay private.
+const publicPages=new Set(["/login","/admin/sign-in","/admin/access","/terms","/privacy","/refund-policy","/pricing","/catalog"]);
+const publicPage=(path:string)=>publicPages.has(path)||path.startsWith("/catalog/");
 const nonHtmlPaths=new Set(["/mcp","/mcp/","/agent-markdown","/SKILL.md","/SKILLS.md","/openapi-v1.yaml"]);
 function isHtmlPath(path:string){
  return !apiPath(path)&&!path.startsWith("/.well-known/")&&!nonHtmlPaths.has(path)&&!/^\/s\/[^/]+\/(?:opengraph-image|twitter-image)$/.test(path);
@@ -75,7 +80,7 @@ export default async function proxy(request:NextRequest){
   return response;
  };
  // /agent-markdown holds the landing copy only, so it needs no beta session.
- if(path==="/"||path==="/agent-markdown"||path==="/api/waitlist"||path==="/api/digest/unsubscribe"||mcpPath(path)||publicPaths.has(path)||publicPages.has(path)||path.startsWith("/s/"))return proceed();
+ if(path==="/"||path==="/agent-markdown"||path==="/api/waitlist"||path==="/api/digest/unsubscribe"||mcpPath(path)||publicPaths.has(path)||publicPage(path)||path.startsWith("/s/"))return proceed();
  const api=apiPath(path);
  if(api&&request.headers.has("authorization"))return NextResponse.next();
  if(readBetaSession(request.headers))return proceed();
