@@ -68,8 +68,8 @@ export async function trackActivationOnce(
   const like=kind==="activation_mcp"?"mcp:%":endpointMatch;
   const rows=await (await db()).all(
    kind==="activation_mcp"
-    ?"SELECT COALESCE(SUM(count),0) AS n FROM usage_daily WHERE actor=? AND endpoint LIKE ?"
-    :"SELECT COALESCE(SUM(count),0) AS n FROM usage_daily WHERE actor=? AND endpoint=?",
+    ?"SELECT COALESCE(SUM(runs),0) AS n FROM usage_daily WHERE actor=? AND endpoint LIKE ?"
+    :"SELECT COALESCE(SUM(runs),0) AS n FROM usage_daily WHERE actor=? AND endpoint=?",
    actor,like,
   );
   if(Number(rows[0]?.n)!==1)return;
