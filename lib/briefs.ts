@@ -47,7 +47,7 @@ export async function generateBrief(target:BriefTarget,generate:BriefStructuredG
 
 // Draft-only: generates a brief per selected target and stores it. Graceful when the
 // model is unconfigured (returns skipped, never throws) so the cron group never fails.
-export async function runFundingBriefs(deps:BriefDeps={}):Promise<{briefed:number;skipped?:string}>{
+export async function runFundingBriefs(deps:BriefDeps={}):Promise<{briefed:number;skipped?:string;failed?:number;error?:string}>{
  if(!isModelConfigured())return {briefed:0,skipped:"model not configured"};
  const now=deps.now??Date.now,limit=deps.limit??5;
  const nowIso=new Date(now()).toISOString();
@@ -56,15 +56,24 @@ export async function runFundingBriefs(deps:BriefDeps={}):Promise<{briefed:numbe
  if(!targets.length)return {briefed:0};
  const resolved=resolveModel(),modelId=resolved&&typeof resolved!=="string"?resolved.modelId:"unknown";
  const writes:Statement[]=[];
+ let failed=0,lastError:string|undefined;
  noteSource({found:targets.length});
  for(const target of targets){
   try{
    const brief=await generate(target);
    writes.push({sql:"INSERT INTO funding_briefs (id,source,programId,title,brief,model,createdAt) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id,source) DO UPDATE SET brief=excluded.brief,model=excluded.model,createdAt=excluded.createdAt",args:[target.id,target.source,target.programId,target.title,JSON.stringify(brief),modelId,nowIso]});
-  }catch(error){noteSource({reason:safeReason(error)});console.warn("Funding brief failed",target.id,error instanceof Error?error.message:String(error));}
+  }catch(error){lastError=safeReason(error);failed++;noteSource({reason:lastError});console.warn("Funding brief failed",target.id,error instanceof Error?error.message:String(error));}
  }
  if(writes.length){const store=await db();await store.batch(writes);}
- return {briefed:writes.length};
+ return failed>0?{briefed:writes.length,failed,error:lastError??"unknown"}:{briefed:writes.length};
+}
+
+// Pure status mapping for the cron group: a skipped run (model not configured) is
+// reported as skipped, a run with per-target failures as a warning, otherwise ok.
+export function briefGroupStatus(result:{skipped?:string;failed?:number}):"skipped"|"warning"|"ok"{
+ if(result.skipped)return "skipped";
+ if((result.failed??0)>0)return "warning";
+ return "ok";
 }
 
 export type BriefRow={id:string;source:string;programId:string|null;title:string;brief:string;model:string|null;createdAt:string;opportunity:string|null};
