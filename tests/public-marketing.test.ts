@@ -37,11 +37,15 @@ test("account, admin, billing success and catalog APIs stay behind auth",async()
   assert.ok(login.searchParams.get("next")?.startsWith(path.split("?")[0]));
  }
 
- for(const path of ["/api/catalog","/api/radar","/api/v1/search","/api/billing/status","/api/suggestions"]){
+ for(const path of ["/api/catalog","/api/radar","/api/v1/search","/api/suggestions"]){
   const response=await proxy(new NextRequest(`${origin}${path}`,{method:path==="/api/suggestions"?"POST":"GET"}));
   assert.equal(response.status,401,`${path} must stay API-gated`);
   assert.equal(response.headers.get("cache-control"),"no-store");
  }
+
+ const billing=await proxy(new NextRequest(`${origin}/api/billing/status`,{method:"GET"}));
+ assert.equal(billing.status,200,"logged-out visitors can read /api/billing/status");
+ assert.equal(billing.headers.get("location"),null,"/api/billing/status must not redirect to login");
 });
 
 test("sitemap lists the public marketing pages and keeps private surfaces out",async()=>{
