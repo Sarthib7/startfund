@@ -1,12 +1,12 @@
 # Startfund MCP: client and auth guide
 
-To set up Startfund, start with the published guide at `https://startfund.ironvale.llc/SKILL.md` (source: `app/.well-known/_lib/skill.ts`). It helps an agent choose between MCP with sign-in, an API key with the REST API, and the local bridge, and it covers saving the skill and running a weekly check. This document is the longer reference for the MCP server and its authentication.
+To set up Startfund, start with the published guide at `https://startfund.app/SKILL.md` (source: `app/.well-known/_lib/skill.ts`). It helps an agent choose between MCP with sign-in, an API key with the REST API, and the local bridge, and it covers saving the skill and running a weekly check. This document is the longer reference for the MCP server and its authentication.
 
-Startfund exposes fourteen public MCP tools and three operator-only tools over two transports. The stdio bridge runs in a local checkout. The remote HTTP server is the Node implementation in `mcp-server/`, the only MCP implementation, and runs in a Railway container behind the app gateway. The gateway defaults to this Node upstream. The public entrypoint is `https://startfund.ironvale.llc/mcp`, and it is protected by OAuth.
+Startfund exposes fourteen public MCP tools and three operator-only tools over two transports. The stdio bridge runs in a local checkout. The remote HTTP server is the Node implementation in `mcp-server/`, the only MCP implementation, and runs in a Railway container behind the app gateway. The gateway defaults to this Node upstream. The public entrypoint is `https://startfund.app/mcp`, and it is protected by OAuth.
 
 Written against `origin/main` at `bef4245` on 2026-12-02. Every repo claim cites `path:line`. Line references were re-checked against that commit on 2026-12-02. Behavior marked VERIFIED was recorded in this checkout on 2026-12-02; the MCP protocol, auth, and OAuth test subset was re-run for this correction (25 pass, 0 fail). Deployment facts are marked REPORTED or UNVERIFIED. The two billing tools, `create_checkout` and `get_billing_status`, were documented 2026-12-26 against the frozen contract and shipped 2026-12-27 (PRs #193/#194; security hardening #196). Claims about them cite paths; the tool set and endpoint facts were re-verified against production on 2026-12-27.
 
-The remote endpoint is `https://startfund.ironvale.llc/mcp`. `proxy.ts` can also serve it at `https://mcp.startfund.ironvale.llc/v1`, but that domain is not live yet ([#202](https://github.com/Sarthib7/startfund/issues/202)). The app serves that path as a gateway and forwards each request to the Railway container. OAuth protects it, and the discovery files name the same public endpoint (`app/.well-known/_lib/discovery.ts:8`). See [OAuth status](#oauth-status) and [The public gateway](#the-public-gateway).
+The remote endpoint is `https://startfund.app/mcp`. `proxy.ts` can also serve it at `https://mcp.startfund.app/v1`, and the domain is configured in Vercel and Cloudflare. The app serves that path as a gateway and forwards each request to the Railway container. OAuth protects it, and the discovery files name the same public endpoint (`app/.well-known/_lib/discovery.ts:8`). See [OAuth status](#oauth-status) and [The public gateway](#the-public-gateway).
 
 ## Tools
 
@@ -111,7 +111,7 @@ Exact host config:
   "mcpServers": {
     "startfund": {
       "type": "http",
-      "url": "https://startfund.ironvale.llc/mcp"
+      "url": "https://startfund.app/mcp"
     }
   }
 }
@@ -132,7 +132,7 @@ Protocol notes for client authors:
 - The server returns `application/json`, never `text/event-stream` (`mcp-server/server.mjs:23-26`, `mcp-server/README.md:240-242`).
 - A foreign `Origin` header returns `403`. Requests without `Origin` pass. Browser origins pass only when they match `MCP_RESOURCE_URL`, `MCP_ALLOWED_ORIGINS`, or a local host origin. Matching the request `Host` is not enough.
 - A `401` challenge includes `resource_metadata` and `scope="mcp:tools"`, so clients know which scope to request.
-- When exchanging the authorization code for a token, send the RFC 8707 `resource` parameter set to the MCP resource (e.g. `resource=https://startfund.ironvale.llc/mcp`). With it you receive the ES256 JWT the MCP accepts; without it the token endpoint returns an opaque token that `/mcp` rejects with 401. Clients like Claude and Cursor send `resource` automatically.
+- When exchanging the authorization code for a token, send the RFC 8707 `resource` parameter set to the MCP resource (e.g. `resource=https://startfund.app/mcp`). With it you receive the ES256 JWT the MCP accepts; without it the token endpoint returns an opaque token that `/mcp` rejects with 401. Clients like Claude and Cursor send `resource` automatically.
 
 Start it locally with:
 
@@ -276,7 +276,7 @@ With neither `OAUTH_ISSUER` nor `MCP_SHARED_SECRET`, `POST /mcp` is public (`mcp
 
 The gateway sets `x-forwarded-host` and `x-forwarded-proto` from the public request URL. It ignores client-supplied values for those two headers. The upstream builds its RFC 9728 `resource_metadata` URL from `MCP_RESOURCE_URL` when that variable is set, and otherwise from the request origin (`mcp-server/auth.mjs:69-75`). The Railway edge overwrites `x-forwarded-host` with the Railway host before the container sees it. As recorded on 2026-12-02, a production build of this app returned `www-authenticate: Bearer resource_metadata="https://mcp-production-e2dfd411.up.railway.app/.well-known/oauth-protected-resource"` for a tokenless `POST /mcp`. The current deployment is UNVERIFIED. If the container sets `MCP_RESOURCE_URL`, the challenge names the public metadata URL instead. The gateway returns that header unchanged, as designed. A client follows the URL and reads `resource` from the metadata document.
 
-The audience has a separate setting. The app binds tokens to `MCP_RESOURCE_URL`, or to the app default `https://startfund.ironvale.llc/mcp` (`lib/mcp-oauth-options.ts:8`, `lib/accounts.ts:23`). The container expects `OAUTH_AUDIENCE`, then its own `MCP_RESOURCE_URL`, then the request origin plus `/mcp` (`mcp-server/auth.mjs:56`, `mcp-server/auth.mjs:62-66`, `mcp-server/auth.mjs:181`). As recorded on 2026-12-02, the deployed container reported its resource as `https://mcp-production-e2dfd411.up.railway.app/mcp`. The current deployment value is UNVERIFIED. Set `MCP_RESOURCE_URL=https://startfund.ironvale.llc/mcp` on the container so the metadata and the expected audience name the public endpoint. INFERRED from the code: until that deployment value changes, a token bound to the public endpoint fails the container's audience check. A deployment setting is outside this checkout.
+The audience has a separate setting. The app binds tokens to `MCP_RESOURCE_URL`, or to the app default `https://startfund.app/mcp` (`lib/mcp-oauth-options.ts:8`, `lib/accounts.ts:23`). The container expects `OAUTH_AUDIENCE`, then its own `MCP_RESOURCE_URL`, then the request origin plus `/mcp` (`mcp-server/auth.mjs:56`, `mcp-server/auth.mjs:62-66`, `mcp-server/auth.mjs:181`). As recorded on 2026-12-02, the deployed container reported its resource as `https://mcp-production-e2dfd411.up.railway.app/mcp`. The current deployment value is UNVERIFIED. Set `MCP_RESOURCE_URL=https://startfund.app/mcp` on the container so the metadata and the expected audience name the public endpoint. INFERRED from the code: until that deployment value changes, a token bound to the public endpoint fails the container's audience check. A deployment setting is outside this checkout.
 
 The gateway has a 60 second function limit (`maxDuration = 60`). A `funding_report` call scans live sources and can run past 30 seconds, so this ceiling is a known limit of the gateway path. The upstream's own 30 second fetch timeout still applies (`scripts/mcp-protocol.mjs:47`).
 
@@ -290,14 +290,14 @@ VERIFIED in this checkout: the gateway forwards a `POST` body, the `authorizatio
 
 ```json
 {
-  "resource": "https://startfund.ironvale.llc/mcp",
+  "resource": "https://startfund.app/mcp",
   "authorization_servers": ["https://<app-origin>/api/auth"],
   "bearer_methods_supported": ["header"],
   "scopes_supported": ["mcp:tools"]
 }
 ```
 
-- `resource` is `MCP_RESOURCE_URL` when set. Otherwise it is the request origin plus `/mcp` (`mcp-server/auth.mjs:62-66`). As recorded on 2026-12-02, the deployed container reported the Railway endpoint; the current deployment value is UNVERIFIED. Set `MCP_RESOURCE_URL=https://startfund.ironvale.llc/mcp` on the container so the document names the public endpoint.
+- `resource` is `MCP_RESOURCE_URL` when set. Otherwise it is the request origin plus `/mcp` (`mcp-server/auth.mjs:62-66`). As recorded on 2026-12-02, the deployed container reported the Railway endpoint; the current deployment value is UNVERIFIED. Set `MCP_RESOURCE_URL=https://startfund.app/mcp` on the container so the document names the public endpoint.
 - `authorization_servers` is the issuer in OAuth mode, and `[]` in the other modes (`mcp-server/auth.mjs:194-199`).
 - `bearer_methods_supported` is always `["header"]` (`mcp-server/auth.mjs:197`).
 - `scopes_supported` comes from `OAUTH_SCOPES` and defaults to `mcp:tools` (`mcp-server/auth.mjs:11`, `mcp-server/auth.mjs:58`).
@@ -430,13 +430,13 @@ Production facts, kept separate from repo facts:
 - The gateway default upstream is that Railway container (`app/mcp/route.ts:6`). That is the repo-level record of the host.
 - UNVERIFIED: the live commit, the current Railway environment variables, and the deployed tool count. The repo defines fourteen public tools and three operator tools (`scripts/mcp-protocol.mjs`) and the variables the code reads (`mcp-server/server.mjs:6-12`); a deployment can set them differently.
 
-The published endpoint is `https://startfund.ironvale.llc/mcp`, set in `app/.well-known/_lib/discovery.ts` as `mcpEndpoint` and used by the discovery documents; `mcpCanonicalResource` keeps the OAuth audience on the app URL until `MCP_RESOURCE_URL`/`OAUTH_AUDIENCE` are retargeted together. The canonical URL is the fallback resource URL at `lib/mcp-oauth-options.ts:8`, and the gateway default upstream is the Railway container (`app/mcp/route.ts:6`). The Railway host still appears as a test fixture at `tests/oauth-as.test.ts:9`.
+The published endpoint is `https://startfund.app/mcp`, set in `app/.well-known/_lib/discovery.ts` as `mcpEndpoint` and used by the discovery documents; `mcpCanonicalResource` keeps the OAuth audience on the app URL until `MCP_RESOURCE_URL`/`OAUTH_AUDIENCE` are retargeted together. The canonical URL is the fallback resource URL at `lib/mcp-oauth-options.ts:8`, and the gateway default upstream is the Railway container (`app/mcp/route.ts:6`). The Railway host still appears as a test fixture at `tests/oauth-as.test.ts:9`.
 
 Direct upstream access needs this rollout order:
 
 1. Generate one random `MCP_GATEWAY_SECRET` with at least 32 bytes of entropy.
 2. Set it in the Vercel production environment first. The gateway then sends `x-startfund-gateway`, while upstreams that do not yet have the variable keep accepting requests.
 3. Set the same value on the Node upstream deployment, which is the only MCP implementation.
-4. Redeploy or restart the service. Verify `POST /mcp` through `https://startfund.ironvale.llc/mcp` and verify that a direct upstream request without the header answers `401`.
+4. Redeploy or restart the service. Verify `POST /mcp` through `https://startfund.app/mcp` and verify that a direct upstream request without the header answers `401`.
 
 Until those environment changes are deployed, direct upstream access remains available to anyone who has a valid bearer credential. The trust secret is not a replacement for OAuth. It only proves that the request passed through the app gateway.

@@ -48,7 +48,7 @@ MCP_ALLOW_UNAUTHENTICATED_DCR=1
 
 2. Redeploy or restart. The auth instance reads `process.env` when it is built (`lib/accounts.ts:164`), so a running instance does not pick up a changed variable.
 
-3. Add the connector URL `https://startfund.ironvale.llc/mcp`. The client reads the protected-resource metadata, follows `authorization_servers` to the issuer, finds `registration_endpoint`, and registers itself.
+3. Add the connector URL `https://startfund.app/mcp`. The client reads the protected-resource metadata, follows `authorization_servers` to the issuer, finds `registration_endpoint`, and registers itself.
 
 Both flags are needed for a DCR-only client. The registration request comes from the client, not a browser, so it carries no Startfund session cookie. With only `MCP_ALLOW_DCR=1`, the endpoint answers `401` with `{"error_description":"Authentication required for client registration"}` (`tests/mcp-dcr.test.ts:139-141`, package gate at `authorize-BNRNu0Vn.mjs:5360`).
 
@@ -62,7 +62,7 @@ Get the issuer from the protected-resource metadata, then read discovery. The fi
 
 ```sh
 # The issuer the MCP resource advertises.
-ISSUER=$(curl -s https://startfund.ironvale.llc/.well-known/oauth-protected-resource |
+ISSUER=$(curl -s https://startfund.app/.well-known/oauth-protected-resource |
   jq -r '.authorization_servers[0]')
 curl -s "$ISSUER/.well-known/openid-configuration" |
   jq '{registration_endpoint, client_id_metadata_document_supported}'
@@ -92,7 +92,7 @@ curl -s -o /dev/stderr -w '%{http_code}\n' -X POST \
 | --- | --- | --- |
 | Neither | `403` | `{"error":"access_denied","error_description":"Client registration is disabled"}` |
 | First flag only | `401` | `{"error_description":"Authentication required for client registration"}` |
-| Both flags | `201` | The client metadata, with `"scope":"mcp:tools offline_access"`, `"application_type":"native"`, and `"resources":["https://startfund.ironvale.llc/mcp"]` |
+| Both flags | `201` | The client metadata, with `"scope":"mcp:tools offline_access"`, `"application_type":"native"`, and `"resources":["https://startfund.app/mcp"]` |
 
 VERIFIED by `tests/mcp-dcr.test.ts:134-158`, which asserts those exact statuses and bodies.
 

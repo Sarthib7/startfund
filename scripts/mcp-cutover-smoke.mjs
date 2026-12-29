@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Smoke and probe script for the MCP cutover.
 // Usage:
-//   node scripts/mcp-cutover-smoke.mjs --url https://startfund.ironvale.llc/mcp
+//   node scripts/mcp-cutover-smoke.mjs --url https://startfund.app/mcp
 //   node scripts/mcp-cutover-smoke.mjs --url <url> --probe --baseline-in .radar/mcp-node-baseline.json
 //   node scripts/mcp-cutover-smoke.mjs --url <url> --baseline-out .radar/mcp-node-baseline.json
 //   node scripts/mcp-cutover-smoke.mjs --url <url> --write   # requires MCP_SHADOW_WRITE=1

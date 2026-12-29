@@ -82,7 +82,7 @@ test("metadata is fetched from the target origin and baseline capture writes p95
   assert.match(out, /latency initialize:/);
   assert.match(out, /samples=20/);
   assert.ok(hits.some((hit) => hit.includes("/.well-known/oauth-protected-resource")));
-  assert.ok(!out.includes("startfund.ironvale.llc") || out.includes("baseline"));
+  assert.ok(!out.includes("startfund.app") || out.includes("baseline"));
   const saved = JSON.parse(await readFile(baseline, "utf8"));
   assert.ok(Number(saved.initialize.p95) > 0);
   assert.equal(saved.initialize.samples, 20);

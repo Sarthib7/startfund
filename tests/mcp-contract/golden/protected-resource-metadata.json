@@ -1,7 +1,7 @@
 {
   "body": {
     "authorization_servers": [
-      "https://startfund.ironvale.llc/api/auth"
+      "https://startfund.app/api/auth"
     ],
     "bearer_methods_supported": [
       "header"
@@ -13,7 +13,7 @@
       "PS256",
       "RS256"
     ],
-    "resource": "https://startfund.ironvale.llc/mcp",
+    "resource": "https://startfund.app/mcp",
     "scopes_supported": [
       "mcp:tools"
     ]

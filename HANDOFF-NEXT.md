@@ -4,7 +4,7 @@ This replaces the handoff from 27 December. Issue [#220](https://github.com/Sart
 
 ## State
 
-- `main` is `8b6cae1` (docs in #309), deployed on Vercel at https://startfund.ironvale.llc. Production status is Ready. #305, #306, #307 and #309 are merged; no pull requests are open.
+- `main` is `8b6cae1` (docs in #309), deployed on Vercel at https://startfund.app. Production status is Ready. #305, #306, #307 and #309 are merged; no pull requests are open.
 - CI runs `npm test`, `npx tsc --noEmit` and `npm run build`. Read the latest CI run on `main` instead of quoting a test count here.
 - Live Stripe billing is working. Business verification is complete (#189 closed), and the live account is live mode with `charges_enabled=true` and `payouts_enabled=true`. Live products, prices, webhook and customer portal configuration exist.
 - A real production charge and refund were verified end to end: new account registration and sign-in email, live Pro $9 checkout, receipt email, customer portal, cancellation, $9 refund and refund email; the account returned to Free. Production has `BILLING_TEST_EMAILS` removed, so test mode is off.
@@ -88,7 +88,7 @@ Owner decisions: #136 was accepted and closed. #217 and #121 were approved for r
 - Vercel Hobby allows two cron jobs and both are used, so new scheduled work joins `runFullPipeline`. Tests that call it must stub every group.
 - Vercel Hobby only keeps runtime logs for a short window (30 minutes), so read a cron run's log right after it fires. Missing logs are not evidence that the job did not run; check `pipeline_runs` instead.
 - Changing an MCP tool means changing `scripts/mcp-protocol.mjs` and its copy in `mcp-server/`. CI fails if they differ.
-- `mcp.startfund.ironvale.llc` is optional. Clients use `https://startfund.ironvale.llc/mcp`.
+- `mcp.startfund.app` is configured. Clients should use `https://startfund.app/mcp`.
 - Production is Stripe live mode. Check `stripe whoami` before using the Stripe CLI; do not use `--live` for tests. The sandbox key used during setup has been rotated and is expired, and test mode is off in production.
 - Test mode is off in production because `BILLING_TEST_EMAILS` is unset. To rehearse in a live deployment, set the `STRIPE_TEST_*` variables and list only the verified test accounts in `BILLING_TEST_EMAILS`; remove `BILLING_TEST_EMAILS` again when finished.
 - The link browser render job refuses to start if `TURSO_DATABASE_URL` or `TURSO_AUTH_TOKEN` is set. Never add database secrets to `render-links`.
