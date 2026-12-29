@@ -184,7 +184,7 @@ test("matches without a published amount are only mentioned in words",()=>{
  assert.match(some.summary,/^Example Ltd could apply for up to \$100,000: \$100,000 from grants\. .*not a promise.*One more match doesn’t say how much it gives\.$/);
 });
 
-test("on Free the totals stay whole and nothing about a locked match is sent",()=>{
+test("on Free the visible totals stay honest and locked amounts are labeled without names",()=>{
  const p=company(),listings=[listing("alpha",{offers:[offer({quote:"alpha quote",url:"https://alpha.example.com/terms"})]}),listing("secret-grant",{title:"Climate secret grant",description:"",offers:[offer({high:40_000,quote:"secret quote",note:"secret note",url:"https://secret.example.com/grant"})]}),
   listing("secret-perk",{kind:"Perks",title:"Climate secret credits",offers:[offer({type:"credits",high:9_000,quote:"secret credits",url:"https://secret.example.com/perk"})]}),
   listing("secret-huge",{title:"Climate secret huge",offers:[offer({high:9_000_000,quote:"secret huge",url:"https://secret.example.com/huge"})]})];
@@ -195,10 +195,38 @@ test("on Free the totals stay whole and nothing about a locked match is sent",()
  try{
   const free=visibleRadar(radar,"Free",p).potential!;
   assert.doesNotMatch(JSON.stringify(free),/secret/i);
-  assert.deepEqual([free.main,free.summary,free.credits.totals],[full.main,full.summary,full.credits.totals]);
-  assert.deepEqual(free.parts.map(({total,count,items,locked})=>[total,count,items.length,locked]),[[140_000,2,1,1],[0,0,0,0],[100_000,1,0,1]]);
+  assert.deepEqual(free.main,{currency:"USD",total:100_000});
+  assert.match(free.summary,/\$100,000 from grants/);
+  assert.doesNotMatch(free.summary,/from a first investor|\$140,000/);
+  assert.deepEqual(free.lockedContribution,[{currency:"USD",total:149_000}]);
+  assert.deepEqual(free.credits.totals,[]);
+  assert.deepEqual(free.parts.map(({total,count,items,locked})=>[total,count,items.length,locked]),[[100_000,2,1,1],[0,0,0,0],[0,1,0,1]]);
   assert.deepEqual([free.credits.count,free.credits.locked,free.notCounted.count,free.notCounted.locked],[1,1,1,1]);
   assert.equal(visibleRadar(radar,"Pro",p).potential,full);
+ }finally{if(before===undefined)delete process.env.FREE_VISIBLE_OPPORTUNITIES;else process.env.FREE_VISIBLE_OPPORTUNITIES=before;}
+});
+
+test("Free does not claim a locked directory accelerator in the headline",()=>{
+ const p=company({companyCountry:"DE",sector:"Climate tech",description:"Climate software for industrial heat"});
+ const grants=[listing("climate-kic",{title:"Climate heat fund",region:"EU",currency:"EUR",
+  description:"Climate software for industrial heat",offers:[offer({currency:"EUR",high:50_000,url:"https://example.com/kic"})]}),
+  listing("inno",{title:"InnoEnergy climate heat",region:"EU",currency:"EUR",
+  description:"Climate software for industrial heat",offers:[offer({currency:"EUR",high:30_000,url:"https://example.com/inno"})]})];
+ const matches=rank(grants,p,now) as Match[];
+ const full=potential({profile:p,matches,funders:[funder("antler",{kind:"Accelerator",name:"Antler",markets:["DE","EU"],focusTopics:["any sector"]})],
+  offers:new Map([["antler",[offer({currency:"EUR",low:500_000,high:500_000,url:"https://example.com/antler"})]]]),now});
+ assert.ok((full.main?.total??0)>=500_000);
+ assert.match(full.summary,/from one accelerator/);
+ assert.equal(part(full,"accelerator").items[0]?.id,"antler");
+ const grantTotal=part(full,"grants").total;
+ const before=process.env.FREE_VISIBLE_OPPORTUNITIES;process.env.FREE_VISIBLE_OPPORTUNITIES="5";
+ try{
+  const free=visibleRadar({matches,warnings:[],scannedAt:"",potential:full},"Free",p).potential!;
+  assert.deepEqual(free.main,{currency:"EUR",total:grantTotal});
+  assert.doesNotMatch(free.summary,/accelerator|500,000|Antler/i);
+  assert.deepEqual(free.lockedContribution,[{currency:"EUR",total:500_000}]);
+  assert.equal(part(free,"accelerator").items.length,0);
+  assert.equal(part(free,"accelerator").locked,1);
  }finally{if(before===undefined)delete process.env.FREE_VISIBLE_OPPORTUNITIES;else process.env.FREE_VISIBLE_OPPORTUNITIES=before;}
 });
 

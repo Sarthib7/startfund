@@ -2,7 +2,7 @@ import type { Profile,Radar } from "./domain";
 import type { FundingReport,ReportMatch,ReportRange } from "./funding-report";
 import { freeVisibleOpportunities,type Plan } from "./plans";
 import type { catalog } from "./store";
-import type { Potential,PotentialItem } from "./potential";
+import { potentialSummary, type Money, type Potential, type PotentialItem } from "./potential";
 import { programKey,publishedRanges,visibleProjectCheck } from "./project-check";
 
 export function visibleOpportunities<T>(entries:T[],plan:Plan){
@@ -10,14 +10,51 @@ export function visibleOpportunities<T>(entries:T[],plan:Plan){
  return {visible,lockedCount:entries.length-visible.length};
 }
 
-// The totals and counts cover every match on every plan. The names, links and quotes behind them stay on the server unless the match itself is shown.
+function tallyMoney(money:Money[],lead?:string):Money[]{
+ const totals=new Map<string,number>();
+ for(const {currency,total} of money)if(total>0)totals.set(currency,(totals.get(currency)??0)+total);
+ return [...totals].map(([currency,total])=>({currency,total}))
+  .sort((a,b)=>Number(b.currency===lead)-Number(a.currency===lead)||Number(b.currency==="USD")-Number(a.currency==="USD")||a.currency.localeCompare(b.currency));
+}
+
+function potentialCompanyName(summary:string){
+ return summary.match(/^(.+?) could apply for up to /)?.[1]
+  ?? summary.match(/^\d+ places? fit (.+?), but none/)?.[1]
+  ?? summary.match(/^We found no published amount that (.+) could apply/)?.[1]
+  ?? "Your company";
+}
+
+// Names, links and quotes stay hidden unless the match is shown. Totals and the
+// summary follow the visible items so Free never attributes locked programs
+// (for example a directory-only accelerator) to the shortlist the user can see.
+// lockedContribution keeps the hidden amounts for an honest upsell label.
 export function visiblePotential(potential:Potential,shown:{id:string;programId?:string}[]):Potential{
  const keys=new Set(shown.flatMap(match=>[match.id,programKey(match)]));
- const keep=<T extends {items:PotentialItem[]}>(group:T)=>{
-  const items=group.items.filter(({id})=>keys.has(id)||keys.has(programKey({id})));
-  return {...group,items,locked:group.items.length-items.length};
+ const lockedCash:PotentialItem[]=[];
+ const keep=(items:PotentialItem[],trackLocked:boolean)=>{
+  const visible=items.filter(({id})=>keys.has(id)||keys.has(programKey({id})));
+  if(trackLocked)lockedCash.push(...items.filter(item=>!visible.includes(item)));
+  return {items:visible,locked:items.length-visible.length};
  };
- return {...potential,parts:potential.parts.map(keep),credits:keep(potential.credits),notCounted:keep(potential.notCounted)};
+ const lead=potential.main?.currency;
+ const parts=potential.parts.map(part=>{
+  const {items,locked}=keep(part.items,true);
+  const totals=tallyMoney(items.filter(item=>item.counted>0).map(item=>({currency:item.currency,total:item.counted})),lead);
+  return {...part,items,locked,total:lead?totals.find(money=>money.currency===lead)?.total??0:0,others:lead?totals.filter(money=>money.currency!==lead):totals};
+ });
+ const creditKeep=keep(potential.credits.items,true);
+ const creditLead=potential.credits.totals[0]?.currency??lead;
+ const credits={...potential.credits,...creditKeep,totals:tallyMoney(creditKeep.items.filter(item=>item.counted>0).map(item=>({currency:item.currency,total:item.counted})),creditLead)};
+ const notCounted={...potential.notCounted,...keep(potential.notCounted.items,false)};
+ const totals=tallyMoney(parts.flatMap(({total,others})=>[...(total&&lead?[{currency:lead,total}]:[]),...others]),lead);
+ const main=lead?totals.find(money=>money.currency===lead)??null:totals[0]??null;
+ const others=totals.filter(money=>money!==main);
+ // Cash parts plus free credits that the plan still hides — never notCounted leftovers.
+ const lockedContribution=tallyMoney(lockedCash.filter(item=>item.counted>0).map(item=>({currency:item.currency,total:item.counted})),lead);
+ const gated={...potential,main,others,parts,credits,notCounted,...(lockedContribution.length?{lockedContribution}:{})};
+ // Drop a stale lockedContribution when everything shown is visible.
+ if(!lockedContribution.length)delete (gated as {lockedContribution?:Money[]}).lockedContribution;
+ return {...gated,summary:potentialSummary(potentialCompanyName(potential.summary),gated)};
 }
 
 export function visibleRadar(radar:Radar,plan:Plan,profile:Profile){
