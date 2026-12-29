@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-const origin = "https://startfund.ironvale.llc";
+const origin = "https://startfund.app";
 
 // Only URLs that proxy.ts serves without a session. Private account surfaces
 // (/app, /admin, /pricing/success, share pages) stay out of the sitemap.

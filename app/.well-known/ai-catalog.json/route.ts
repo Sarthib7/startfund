@@ -12,12 +12,12 @@ const catalog = {
  specVersion: "0.9",
  host: {
   displayName: "Startfund",
-  identifier: "startfund.ironvale.llc",
+  identifier: "startfund.app",
   documentationUrl: guideUrl,
  },
  entries: [
   {
-   identifier: "urn:air:startfund.ironvale.llc:mcp/startfund",
+   identifier: "urn:air:startfund.app:mcp/startfund",
    displayName: "Startfund MCP server",
    type: "application/mcp-server-card+json",
    url: serverCardUrl,
@@ -28,7 +28,7 @@ const catalog = {
    ],
   },
   {
-   identifier: "urn:air:startfund.ironvale.llc:guide/mcp",
+   identifier: "urn:air:startfund.app:guide/mcp",
    displayName: "Startfund MCP client and auth guide",
    type: "text/markdown",
    url: guideUrl,

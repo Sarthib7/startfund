@@ -48,7 +48,7 @@ test("the served SKILL.md is an install and use guide, not one tool reference", 
 
  // Sign-up path: open registration; invite codes still work but are optional.
  assert.ok(
-  document.includes("https://startfund.ironvale.llc/login") && /invite code/i.test(document),
+  document.includes("https://startfund.app/login") && /invite code/i.test(document),
   "the guide must name the login path and mention invite codes",
  );
  assert.match(document, /Registration is open and self-serve/);

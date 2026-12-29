@@ -7,7 +7,7 @@ import * as nextConfig from "../next.config";
 import proxy, { config } from "../proxy";
 import { createContentSecurityPolicy } from "../lib/csp";
 
-const origin="https://startfund.ironvale.llc";
+const origin="https://startfund.app";
 const noncePattern=/'nonce-([^']+)'/;
 
 function directives(csp:string){

@@ -8,10 +8,10 @@ steps** (no GitHub Actions monitors).
 
 | Target | Expect | Notes |
 | --- | --- | --- |
-| `GET https://startfund.ironvale.llc/api/health` | `200` and JSON `ok: true` | App + Turso probe. Fail on `503`. |
-| `GET https://startfund.ironvale.llc/` | `200` | Marketing site / edge. |
+| `GET https://startfund.app/api/health` | `200` and JSON `ok: true` | App + Turso probe. Fail on `503`. |
+| `GET https://startfund.app/` | `200` | Marketing site / edge. |
 | MCP Railway `GET /health` | `200` and JSON `ok: true` | Upstream Node process. Prefer this over probing `/mcp` with a full initialize if you have the Railway URL in private monitor config. |
-| `POST https://startfund.ironvale.llc/api/billing/webhook` with empty body | `400` | Proves the route is reachable. A `5xx` is an outage. Do **not** use GET (returns 404). |
+| `POST https://startfund.app/api/billing/webhook` with empty body | `400` | Proves the route is reachable. A `5xx` is an outage. Do **not** use GET (returns 404). |
 
 Optional MCP gateway check without Railway URL: `POST /mcp` with
 `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"uptime","version":"1"}}}`

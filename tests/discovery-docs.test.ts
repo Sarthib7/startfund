@@ -15,7 +15,7 @@ import * as discovery from "../app/.well-known/_lib/discovery";
 // first accountAuth() call is enough. The issuer path matches production.
 process.env.RADAR_DB_PATH = ":memory:";
 process.env.BETTER_AUTH_SECRET = "test-only-discovery-secret-with-32-bytes";
-process.env.BETTER_AUTH_URL = "https://startfund.ironvale.llc/api/auth";
+process.env.BETTER_AUTH_URL = "https://startfund.app/api/auth";
 process.env.MCP_RESOURCE_URL = discovery.mcpEndpoint;
 
 const shared = globalThis as typeof globalThis & { AsyncLocalStorage?: typeof AsyncLocalStorage };
@@ -75,8 +75,8 @@ test("the server card follows the SEP-2127 schema and matches the live MCP serve
  assert.equal(others.length, 0);
  assert.equal(remote.type, "streamable-http");
  assert.equal(remote.url, discovery.mcpEndpoint);
- assert.equal(remote.url, "https://startfund.ironvale.llc/mcp");
- assert.equal(new URL(remote.url).origin, "https://startfund.ironvale.llc", "the published endpoint lives on the app origin");
+ assert.equal(remote.url, "https://startfund.app/mcp");
+ assert.equal(new URL(remote.url).origin, "https://startfund.app", "the published endpoint lives on the app origin");
  for (const protocolVersion of remote.supportedProtocolVersions) {
   const probe = await respond(initialize(protocolVersion), offline);
   assert.equal(probe.result.protocolVersion, protocolVersion, `${protocolVersion} must be negotiated`);
@@ -99,7 +99,7 @@ test("the API catalog linkset anchors the MCP endpoint and names documented rela
  assert.equal(catalog.linkset.length, 1);
  const [entry] = catalog.linkset;
  assert.equal(entry.anchor, discovery.mcpEndpoint);
- assert.equal(entry.anchor, "https://startfund.ironvale.llc/mcp");
+ assert.equal(entry.anchor, "https://startfund.app/mcp");
  assert.deepEqual(entry["service-doc"], [{ href: discovery.guideUrl, type: "text/markdown" }]);
  assert.deepEqual(entry.status, [{ href: discovery.mcpHealthUrl, type: "application/json" }]);
  // No OpenAPI document is served, so no service-desc relation is claimed.
@@ -146,11 +146,11 @@ test("the AI catalog manifest lists the MCP server and the guide with ARD identi
  assert.deepEqual(Object.keys(catalog).sort(), ["entries", "host", "specVersion"]);
  assert.equal(catalog.specVersion, "0.9");
  assert.equal(typeof catalog.host.displayName, "string");
- assert.equal(catalog.host.identifier, "startfund.ironvale.llc");
+ assert.equal(catalog.host.identifier, "startfund.app");
  assert.equal(catalog.host.documentationUrl, discovery.guideUrl);
  assert.equal(catalog.entries.length, 2);
  for (const entry of catalog.entries) {
-  assert.match(entry.identifier, /^urn:air:startfund\.ironvale\.llc:[^:]+$/);
+  assert.match(entry.identifier, /^urn:air:startfund\.app:[^:]+$/);
   assert.equal(typeof entry.displayName, "string");
   assert.match(entry.type, /^[a-z]+\/[a-z0-9.+-]+$/);
   const hasUrl = Object.hasOwn(entry, "url");

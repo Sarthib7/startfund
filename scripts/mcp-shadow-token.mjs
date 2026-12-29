@@ -20,7 +20,7 @@ import { mkdir, readFile, writeFile, chmod } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const origin = process.env.STARTFUND_URL || "https://startfund.ironvale.llc";
+const origin = process.env.STARTFUND_URL || "https://startfund.app";
 const resource = process.env.MCP_RESOURCE_URL || `${origin}/mcp`;
 const issuer = process.env.OAUTH_ISSUER || `${origin}/api/auth`;
 const storePath = resolve(process.env.MCP_TOKEN_STORE || ".radar/mcp-shadow-token.json");

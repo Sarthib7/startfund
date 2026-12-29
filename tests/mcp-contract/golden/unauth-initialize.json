@@ -9,7 +9,7 @@
   },
   "headers": {
     "content-type": "application/json",
-    "www-authenticate": "Bearer resource_metadata=\"https://startfund.ironvale.llc/.well-known/oauth-protected-resource\", scope=\"mcp:tools\""
+    "www-authenticate": "Bearer resource_metadata=\"https://startfund.app/.well-known/oauth-protected-resource\", scope=\"mcp:tools\""
   },
   "status": 401
 }

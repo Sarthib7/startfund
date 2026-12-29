@@ -1,6 +1,6 @@
 # Agent readiness
 
-Startfund is a private beta served from this repo at https://startfund.ironvale.llc. Most pages need a beta session. `proxy.ts` answers 401 for `/api/*` and redirects browser pages to `/login`. Every `/.well-known/*` path is public: the OAuth documents go to the auth handler, and the discovery documents have their own Next routes. The MCP gateway at `/mcp` and the skill documents at `/SKILL.md` and `/SKILLS.md` are also public (`proxy.ts:12`). The gateway carries its own OAuth gate, and agents must read the skill without a beta session.
+Startfund is a private beta served from this repo at https://startfund.app. Most pages need a beta session. `proxy.ts` answers 401 for `/api/*` and redirects browser pages to `/login`. Every `/.well-known/*` path is public: the OAuth documents go to the auth handler, and the discovery documents have their own Next routes. The MCP gateway at `/mcp` and the skill documents at `/SKILL.md` and `/SKILLS.md` are also public (`proxy.ts:12`). The gateway carries its own OAuth gate, and agents must read the skill without a beta session.
 
 ## Shipped
 
@@ -10,7 +10,7 @@ Startfund is a private beta served from this repo at https://startfund.ironvale.
 - Markdown for Agents: `GET /` with `Accept: text/markdown` rewrites to `/agent-markdown` (`app/agent-markdown/route.ts`), which returns `text/markdown`. A request without that header still renders the HTML landing page.
 - `/mcp` (`app/mcp/route.ts`): the public MCP entrypoint. It forwards to the internal MCP container, so the OAuth gate and the tools stay upstream. `proxy.ts:12` keeps it out of the beta gate.
 - `/SKILL.md` and `/SKILLS.md` (`app/SKILL.md/route.ts`, `app/SKILLS.md/route.ts`): the skill document at two public paths, served as `text/markdown` from `app/.well-known/_lib/skill.ts`. Both responses use `Cache-Control: public, max-age=300`.
-- `/.well-known/mcp/server-card.json` (`app/.well-known/mcp/server-card.json/route.ts`): SEP-2127 MCP Server Card, served as `application/mcp-server-card+json`. It names the app-domain MCP endpoint, `https://startfund.ironvale.llc/mcp`, and the four protocol versions the endpoint negotiates. The endpoint comes from the shared constant in `app/.well-known/_lib/discovery.ts`.
+- `/.well-known/mcp/server-card.json` (`app/.well-known/mcp/server-card.json/route.ts`): SEP-2127 MCP Server Card, served as `application/mcp-server-card+json`. It names the app-domain MCP endpoint, `https://startfund.app/mcp`, and the four protocol versions the endpoint negotiates. The endpoint comes from the shared constant in `app/.well-known/_lib/discovery.ts`.
 - `/.well-known/api-catalog` (`app/.well-known/api-catalog/route.ts`): RFC 9727 API catalog in Linkset format. It anchors the app-domain MCP endpoint, links the served `/SKILL.md` guide as `service-doc`, and links the internal MCP `/health` URL as `status`. Both targets come from `app/.well-known/_lib/discovery.ts`.
 - `/.well-known/agent-skills/index.json` (`app/.well-known/agent-skills/index.json/route.ts`): Agent Skills Discovery RFC v0.2.0 index. It lists one `skill-md` skill, `startfund-funding-report`.
 - `/.well-known/agent-skills/startfund-funding-report/SKILL.md` (`app/.well-known/agent-skills/startfund-funding-report/SKILL.md/route.ts`): the skill document the index describes, served as `text/markdown`.
@@ -57,13 +57,13 @@ Previously verified when the routes were added, not re-run for this correction: 
 
 ## Known gaps
 
-- `docs/mcp.md` is the long-form guide and the app does not serve it. The `service-doc` target is `https://startfund.ironvale.llc/SKILL.md`, which the app serves; it returned 200 on 2026-12-02 (VERIFIED with an HTTP fetch). The guide and the served skill are separate documents now, so a reader of the catalog gets the shorter one.
+- `docs/mcp.md` is the long-form guide and the app does not serve it. The `service-doc` target is `https://startfund.app/SKILL.md`, which the app serves; it returned 200 on 2026-12-02 (VERIFIED with an HTTP fetch). The guide and the served skill are separate documents now, so a reader of the catalog gets the shorter one.
 - The `$schema` URL the Server Card schema requires, `https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json`, returned 404 on 2026-12-02 (VERIFIED with an HTTP fetch). The value is kept because the schema requires that exact URI.
 - This document describes the repository. It does not verify a deployment. Confirm the live routes with the deployment, not with this file.
 
 ## Least confident decisions
 
 1. `specVersion: "0.9"` for the AI catalog. AI Catalog 0.9 is a release candidate, and the server card extension's examples show `"1.0"`. This follows the published 0.9 document.
-2. The MCP Server Card path. `/.well-known/mcp/server-card.json` is allowed by the schema but is not the recommended location. The recommendation follows the public streamable-http URL, so it would be `https://startfund.ironvale.llc/mcp/server-card`. `app/mcp/route.ts` serves only `/mcp`, so this repo does not serve that path.
+2. The MCP Server Card path. `/.well-known/mcp/server-card.json` is allowed by the schema but is not the recommended location. The recommendation follows the public streamable-http URL, so it would be `https://startfund.app/mcp/server-card`. `app/mcp/route.ts` serves only `/mcp`, so this repo does not serve that path.
 3. Tool names inside `_meta`. SEP-2127 says cards do not enumerate tools. A stricter reader could call any tool list a spec violation, even under `_meta`. The task requires the tool surface in the card, so this is the narrowest spec-defined place for it.
 4. The guide as `service-doc`. The task says to use the docs page URL if one exists in the app. `/SKILL.md` now exists and is public, so the catalog points there. `docs/mcp.md` is the long-form source and is not served.

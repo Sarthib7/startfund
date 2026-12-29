@@ -7,7 +7,7 @@ import { NextRequest } from "next/server";
 import proxy from "../proxy";
 
 const root=resolve(fileURLToPath(new URL("..",import.meta.url)));
-const origin="https://startfund.ironvale.llc";
+const origin="https://startfund.app";
 function readCronPaths():string[]{
  const raw:unknown=JSON.parse(readFileSync(resolve(root,"vercel.json"),"utf8"));
  if(typeof raw!=="object"||raw===null)throw new Error("vercel.json must parse to an object");

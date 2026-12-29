@@ -3,7 +3,7 @@
 Event: Accel AI Innovate Berlin, 2 December 2026.
 Deck: https://sarthib7.github.io/startfund-pitch/
 PDF backup: https://sarthib7.github.io/startfund-pitch/pitch.pdf
-Product: https://startfund.ironvale.llc/
+Product: https://startfund.app/
 
 The deck is one HTML file. It makes no external requests and works in incognito. Press `N` for speaker notes. The PDF is the fallback if the browser fails.
 

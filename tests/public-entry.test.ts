@@ -17,7 +17,7 @@ import { GET as gatewayGet, POST as gatewayPost } from "../app/mcp/route";
 // first accountAuth() call is enough. The issuer matches production.
 process.env.RADAR_DB_PATH = ":memory:";
 process.env.BETTER_AUTH_SECRET = "test-only-public-entry-secret-with-32-bytes";
-process.env.BETTER_AUTH_URL = "https://startfund.ironvale.llc/api/auth";
+process.env.BETTER_AUTH_URL = "https://startfund.app/api/auth";
 process.env.MCP_RESOURCE_URL = discovery.mcpEndpoint;
 
 const shared = globalThis as typeof globalThis & { AsyncLocalStorage?: typeof AsyncLocalStorage };
@@ -94,7 +94,7 @@ test("the gateway forwards method, body and auth headers and passes a 401 challe
   assert.equal(sent.get("cookie"), null, "the beta cookie must stay at the gateway");
   assert.equal(sent.get("x-not-forwarded"), null);
   // The upstream builds its RFC 9728 challenge from this origin.
-  assert.equal(sent.get("x-forwarded-host"), "startfund.ironvale.llc");
+  assert.equal(sent.get("x-forwarded-host"), "startfund.app");
   assert.equal(sent.get("x-forwarded-proto"), "https");
   assert.ok(init?.body, "the request body must be forwarded");
   assert.equal(await new Response(init.body as BodyInit).text(), body);
@@ -201,11 +201,11 @@ test("both root skill URLs serve byte-identical markdown and the index digest st
 });
 
 test("published discovery puts the MCP endpoint and the guide on the app origin", async () => {
- assert.equal(discovery.origin, "https://startfund.ironvale.llc");
+ assert.equal(discovery.origin, "https://startfund.app");
  assert.equal(discovery.mcpEndpoint, discovery.mcpCanonicalResource);
- assert.equal(discovery.mcpEndpoint, "https://startfund.ironvale.llc/mcp");
+ assert.equal(discovery.mcpEndpoint, "https://startfund.app/mcp");
  assert.equal(discovery.guideUrl, `${discovery.origin}/SKILL.md`);
- assert.equal(discovery.guideUrl, "https://startfund.ironvale.llc/SKILL.md");
+ assert.equal(discovery.guideUrl, "https://startfund.app/SKILL.md");
  for (const url of [discovery.guideUrl, discovery.skillUrl]) {
   assert.equal(new URL(url).origin, discovery.origin, url);
  }
@@ -244,9 +244,9 @@ test("proxy lets /mcp, the subdomain /v1, and both skill paths through and still
   assert.equal(response.headers.get("x-middleware-next"), "1", `${path} must reach its route`);
   assert.equal(response.headers.get("location"), null, `${path} must not redirect`);
  }
- const v1 = await proxy(new NextRequest("https://mcp.startfund.ironvale.llc/v1", { method: "POST" }));
- assert.equal(v1.headers.get("x-middleware-rewrite"), "https://mcp.startfund.ironvale.llc/mcp", "the subdomain /v1 serves the gateway without naming mcp twice");
- const v1AppHost = await proxy(new NextRequest("https://startfund.ironvale.llc/v1", { method: "POST" }));
+ const v1 = await proxy(new NextRequest("https://mcp.startfund.app/v1", { method: "POST" }));
+ assert.equal(v1.headers.get("x-middleware-rewrite"), "https://mcp.startfund.app/mcp", "the subdomain /v1 serves the gateway without naming mcp twice");
+ const v1AppHost = await proxy(new NextRequest("https://startfund.app/v1", { method: "POST" }));
  assert.equal(v1AppHost.status, 307, "/v1 on the app host is not rewritten; it stays default-denied behind the beta login redirect");
  const app = await proxy(new NextRequest(`${discovery.origin}/app`));
  assert.equal(app.status, 307);

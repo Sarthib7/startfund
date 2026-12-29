@@ -20,7 +20,7 @@ process.env.BETTER_AUTH_SECRET="test-only-agent-ready-secret-with-32-bytes";
 const shared=globalThis as typeof globalThis&{AsyncLocalStorage?:typeof AsyncLocalStorage};
 shared.AsyncLocalStorage??=AsyncLocalStorage;
 
-const origin="https://startfund.ironvale.llc";
+const origin="https://startfund.app";
 const privatePaths=["/app","/admin","/login","/api","/s/"];
 const searchCrawlers=["OAI-SearchBot","Claude-SearchBot","PerplexityBot","Googlebot","Bingbot"];
 const trainingCrawlers=["GPTBot","ClaudeBot","Google-Extended"];

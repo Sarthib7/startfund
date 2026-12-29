@@ -8,11 +8,11 @@
 //
 // Usage:
 //   node scripts/mcp-dcr-deploy-check.mjs
-//   node scripts/mcp-dcr-deploy-check.mjs --origin https://startfund.ironvale.llc
+//   node scripts/mcp-dcr-deploy-check.mjs --origin https://startfund.app
 //   node scripts/mcp-dcr-deploy-check.mjs --origin <url> --expect-dcr on|off --timeout <ms>
 //
 // Flags:
-//   --origin <url>        deployment origin (default https://startfund.ironvale.llc)
+//   --origin <url>        deployment origin (default https://startfund.app)
 //   --expect-dcr on|off   intended DCR state (default on; owner re-enabled DCR 2026-12-23 after hardening #135/#139)
 //   --timeout <ms>        per-request timeout in milliseconds (default 10000)
 //
@@ -32,7 +32,7 @@
 
 import { pathToFileURL } from "node:url";
 
-const DEFAULT_ORIGIN = "https://startfund.ironvale.llc";
+const DEFAULT_ORIGIN = "https://startfund.app";
 const DISCOVERY_PATH = "/.well-known/oauth-authorization-server/api/auth";
 const REGISTER_PATH = "/api/auth/oauth2/register";
 

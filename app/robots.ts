@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-const origin = "https://startfund.ironvale.llc";
+const origin = "https://startfund.app";
 
 // Paths that need a beta session. Crawlers must not index them.
 const privatePaths = ["/app", "/admin", "/login", "/api", "/s/"];

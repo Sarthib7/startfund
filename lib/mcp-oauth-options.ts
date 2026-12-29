@@ -5,7 +5,7 @@ import type {McpOptions} from "@better-auth/mcp";
 // CIMD stays the default client identity mechanism. Dynamic client
 // registration is opt-in through MCP_ALLOW_DCR=1, and unauthenticated
 // registration needs MCP_ALLOW_UNAUTHENTICATED_DCR=1 as well.
-export const DEFAULT_MCP_RESOURCE="https://startfund.ironvale.llc/mcp";
+export const DEFAULT_MCP_RESOURCE="https://startfund.app/mcp";
 export const MCP_LOGIN_PAGE="/login";
 export const MCP_CONSENT_PAGE="/consent";
 export const MCP_SCOPES=["openid","profile","offline_access","mcp:tools"];

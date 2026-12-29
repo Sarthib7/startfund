@@ -14,7 +14,7 @@ process.env.RADAR_DB_PATH=":memory:";
 const shared=globalThis as typeof globalThis&{AsyncLocalStorage?:typeof AsyncLocalStorage};
 shared.AsyncLocalStorage??=AsyncLocalStorage;
 
-const origin="https://startfund.ironvale.llc";
+const origin="https://startfund.app";
 const pricingSource=readFileSync(new URL("../app/(workspace)/pricing/page.tsx",import.meta.url),"utf8");
 const catalogSource=readFileSync(new URL("../app/(workspace)/catalog/page.tsx",import.meta.url),"utf8");
 

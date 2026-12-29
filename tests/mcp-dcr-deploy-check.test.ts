@@ -12,7 +12,7 @@ import {
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const script = join(root, "scripts/mcp-dcr-deploy-check.mjs");
-const issuer = "https://startfund.ironvale.llc/api/auth";
+const issuer = "https://startfund.app/api/auth";
 
 // --- Signal 1: discovery -------------------------------------------------
 

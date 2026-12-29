@@ -6,14 +6,14 @@
 </p>
 
 <p align="center">
-  <a href="https://startfund.ironvale.llc">Open Startfund</a> ·
+  <a href="https://startfund.app">Open Startfund</a> ·
   <a href="#connect-your-agent">Connect your agent</a> ·
   <a href="#run-locally">Run locally</a> ·
   <a href="docs/mcp.md">MCP docs</a> ·
   <a href="LICENSE">Apache 2.0</a>
 </p>
 
-[![Startfund homepage with the Install MCP and Copy agent prompt actions](docs/assets/readme/landing-hero.png)](https://startfund.ironvale.llc)
+[![Startfund homepage with the Install MCP and Copy agent prompt actions](docs/assets/readme/landing-hero.png)](https://startfund.app)
 
 <p align="center">
 <a href="docs/assets/startfund-launch.mp4">Watch the 20-second launch video</a>
@@ -24,15 +24,15 @@
 Paste this command into an agent that can run shell commands:
 
 ```sh
-curl -fsS https://startfund.ironvale.llc/SKILL.md
+curl -fsS https://startfund.app/SKILL.md
 ```
 
-The command prints the [setup guide](https://startfund.ironvale.llc/SKILL.md). The guide helps your agent choose between MCP and an API key, and set up a weekly funding check. The command does not install or run the downloaded text. Review the guide before you let your agent change its settings.
+The command prints the [setup guide](https://startfund.app/SKILL.md). The guide helps your agent choose between MCP and an API key, and set up a weekly funding check. The command does not install or run the downloaded text. Review the guide before you let your agent change its settings.
 
-If your agent cannot run shell commands, open [Startfund](https://startfund.ironvale.llc) and select **Install MCP**. Copy the server URL below or choose **Use JSON instead**. In your client’s MCP settings, add an HTTP server named `startfund`:
+If your agent cannot run shell commands, open [Startfund](https://startfund.app) and select **Install MCP**. Copy the server URL below or choose **Use JSON instead**. In your client’s MCP settings, add an HTTP server named `startfund`:
 
 ```text
-https://startfund.ironvale.llc/mcp
+https://startfund.app/mcp
 ```
 
 Follow the sign-in link from your client. Sign in by email and approve access. Your first sign-in creates your account. The remote server needs no Startfund API key.
@@ -41,7 +41,7 @@ Follow the sign-in link from your client. Sign in by email and approve access. Y
 <summary>JSON configuration and setup screenshot</summary>
 
 ```json
-{"mcpServers":{"startfund":{"type":"http","url":"https://startfund.ironvale.llc/mcp"}}}
+{"mcpServers":{"startfund":{"type":"http","url":"https://startfund.app/mcp"}}}
 ```
 
 <p align="center">
@@ -54,7 +54,7 @@ See the [client guide](docs/mcp.md) for local stdio, OAuth registration and trou
 
 ## Ask a funding question
 
-Select **Copy agent prompt** on the [homepage](https://startfund.ironvale.llc) and paste it into your connected agent. Or ask a specific question:
+Select **Copy agent prompt** on the [homepage](https://startfund.app) and paste it into your connected agent. Or ask a specific question:
 
 > We’re a US startup building open-source security tools. Which grants should we look at? Show the eligibility rules, amounts and official links. Keep cloud credits separate.
 
@@ -82,13 +82,13 @@ These examples show how to compare terms. Check the current deadline and eligibi
 | Suggest a listing or send feedback with consent | `suggest_opportunity`, `submit_feedback` |
 | Upgrade the signed-in account or read billing detail | `create_checkout`, `get_billing_status` |
 
-Anyone with a shared report link can read it. Review the report before you publish it. Access and usage limits vary by [plan](https://startfund.ironvale.llc/pricing).
+Anyone with a shared report link can read it. Review the report before you publish it. Access and usage limits vary by [plan](https://startfund.app/pricing).
 
 ### Pay from your agent
 
 A connected agent can start an upgrade for the signed-in account. `create_checkout` returns a Stripe-hosted payment URL and charges nothing itself; a human opens the URL and completes payment in the browser. `get_billing_status` reads the plan, the subscription state and the prices, and returns no secrets or Stripe IDs. Both tools need the account's OAuth access token. Operator API keys are not account identities and receive a 403.
 
-In Chrome's WebMCP origin trial, the [pricing page](https://startfund.ironvale.llc/pricing) registers `startfund_subscribe`, so a browser agent can offer the same upgrade. The browser shows its own confirmation for the tool, the page renders a confirmation card, and nothing happens until the human confirms. The tool opens the same Stripe-hosted checkout.
+In Chrome's WebMCP origin trial, the [pricing page](https://startfund.app/pricing) registers `startfund_subscribe`, so a browser agent can offer the same upgrade. The browser shows its own confirmation for the tool, the page renders a confirmation card, and nothing happens until the human confirms. The tool opens the same Stripe-hosted checkout.
 
 Agents without an account can buy a single funding report over [x402](docs/x402.md), paid in USDC per response. The payment buys that one response; it never grants a plan or subscription. The adapter targets the Base Sepolia and Solana devnet testnets and stays inert until the operator sets a payout address.
 
@@ -96,7 +96,7 @@ Stripe live keys are configured. Payments open once Stripe has verified the busi
 
 ### Use Startfund in your browser
 
-| [Browse funding](https://startfund.ironvale.llc/catalog) | [See your matches](https://startfund.ironvale.llc/app) |
+| [Browse funding](https://startfund.app/catalog) | [See your matches](https://startfund.app/app) |
 | --- | --- |
 | [![Search funding by keyword, source and region](docs/assets/readme/catalog.png)](docs/assets/readme/catalog.png) | [![Review ranked matches for a confirmed company profile](docs/assets/readme/dashboard.png)](docs/assets/readme/dashboard.png) |
 

@@ -1,19 +1,18 @@
 // Published discovery constants. Tests import these instead of touching the
 // network, so a value change shows up as a failing assertion, not a green run.
-export const origin = "https://startfund.ironvale.llc";
+export const origin = "https://startfund.app";
 
 // The public agent-facing entrypoint, served by the gateway in app/mcp/route.ts.
-// It is also the OAuth audience. proxy.ts still answers /v1 on the MCP subdomain,
-// but don't publish that address before the domain is live in Vercel (#202).
-export const mcpEndpoint = "https://startfund.ironvale.llc/mcp";
-export const mcpCanonicalResource = "https://startfund.ironvale.llc/mcp";
+// It is also the OAuth audience. proxy.ts also serves /v1 on mcp.startfund.app.
+export const mcpEndpoint = "https://startfund.app/mcp";
+export const mcpCanonicalResource = "https://startfund.app/mcp";
 
 // Health stays on the internal server. The gateway only proxies /mcp.
 export const mcpHealthUrl = "https://mcp-production-e2dfd411.up.railway.app/health";
 
 // /SKILL.md is the canonical skill document. /SKILLS.md serves the same bytes
 // for hosts that expect the plural name. docs/mcp.md is the long-form guide.
-export const guideUrl = "https://startfund.ironvale.llc/SKILL.md";
+export const guideUrl = "https://startfund.app/SKILL.md";
 
 export const serverCardPath = "/.well-known/mcp/server-card.json";
 export const apiCatalogPath = "/.well-known/api-catalog";
