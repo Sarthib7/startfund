@@ -175,3 +175,35 @@ export async function linkCheckSummary(limit=50):Promise<LinkCheckSummary>{
   gone:gone.map(row=>({url:String(row.url),checked:String(row.checked)})),
   missingQuotes:missing.map(row=>({url:String(row.url),checked:String(row.checked)}))};
 }
+
+export type LinkHealth={now:number;targets:number;tracked:number;missingTargets:number;orphaned:number;
+ state:Record<LinkState,number>;due:number;reported:number;needsBrowser:number;missingQuotes:number;
+ lastChecked:string|null};
+// Read-only stand of the links we track, for a status panel. Reads linkTargets() and link_checks
+// only: nothing is probed, fetched or written, so now decides only what still counts as due. Every
+// link_checks row counts wherever it stands: missingTargets are targets with no check row yet,
+// orphaned are check rows whose link is no longer a target.
+export async function linkHealth(now=Date.now()):Promise<LinkHealth>{
+ const targets=await linkTargets();
+ const rows=await (await db()).all("SELECT url,state,checked,next_check,reported,needs_browser,quote_state FROM link_checks");
+ const nowIso=new Date(now).toISOString();
+ const state:Record<LinkState,number>={ok:0,gone:0,unknown:0};
+ const seen=new Set<string>();
+ let due=0,reported=0,needsBrowser=0,missingQuotes=0,lastChecked:string|null=null;
+ for(const row of rows){
+  const url=String(row.url);
+  seen.add(url);
+  const rowState=String(row.state) as LinkState;
+  if(Object.hasOwn(state,rowState))state[rowState]++;
+  if(String(row.next_check)<=nowIso)due++;
+  if(Number(row.reported)===1)reported++;
+  if(Number(row.needs_browser)===1)needsBrowser++;
+  if(row.quote_state==="missing")missingQuotes++;
+  const checked=String(row.checked);
+  if(lastChecked===null||checked>lastChecked)lastChecked=checked;
+ }
+ let missingTargets=0,orphaned=0;
+ for(const url of targets.keys())if(!seen.has(url))missingTargets++;
+ for(const url of seen)if(!targets.has(url))orphaned++;
+ return {now,targets:targets.size,tracked:rows.length,missingTargets,orphaned,state,due,reported,needsBrowser,missingQuotes,lastChecked};
+}
