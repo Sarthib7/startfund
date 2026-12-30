@@ -1,0 +1,77 @@
+name: Funding runner
+
+on:
+  schedule:
+    # Hourly continuous ingestion; replaces the Railway crawler.
+    - cron: "35 * * * *"
+    # Daily full pipeline after the Vercel cron window.
+    - cron: "45 4 * * *"
+  workflow_dispatch:
+    inputs:
+      job:
+        description: Runner job to execute
+        type: choice
+        default: all
+        options: [all, crawl, discovery, funder-scan, outcomes]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: funding-runner
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: data-ingest
+    steps:
+      - id: secrets
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          RADAR_SOURCE_CONTACT: ${{ secrets.RADAR_SOURCE_CONTACT }}
+          RADAR_MODEL_PROVIDER: ${{ secrets.RADAR_MODEL_PROVIDER }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [ -n "$TURSO_DATABASE_URL" ] && [ -n "$TURSO_AUTH_TOKEN" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::data-ingest environment needs TURSO_DATABASE_URL and TURSO_AUTH_TOKEN"
+            exit 1
+          fi
+          if [ -z "$RADAR_SOURCE_CONTACT" ]; then
+            echo "::notice::RADAR_SOURCE_CONTACT is not set; SEC sources will be skipped"
+          fi
+          if [ -z "$RADAR_MODEL_PROVIDER" ]; then
+            echo "::notice::RADAR_MODEL_PROVIDER is not set; optional, model-backed steps will be skipped"
+          elif [ "$RADAR_MODEL_PROVIDER" = "openai" ] && [ -z "$OPENAI_API_KEY" ]; then
+            echo "::notice::RADAR_MODEL_PROVIDER=openai but OPENAI_API_KEY is not set; optional, model-backed steps will be skipped"
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+        if: steps.secrets.outputs.ready == 'true'
+      - name: Run funding runner
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          RADAR_SOURCE_CONTACT: ${{ secrets.RADAR_SOURCE_CONTACT }}
+          RADAR_MODEL_PROVIDER: ${{ secrets.RADAR_MODEL_PROVIDER }}
+          RADAR_MODEL_NAME: ${{ secrets.RADAR_MODEL_NAME }}
+          RADAR_MODEL_BASE_URL: ${{ secrets.RADAR_MODEL_BASE_URL }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
+          JOB: ${{ github.event_name == 'workflow_dispatch' && inputs.job || github.event.schedule == '45 4 * * *' && 'all' || 'crawl' }}
+        run: npx tsx scripts/agent-runner.ts --job "$JOB"
