@@ -123,7 +123,7 @@ test("a failed batch is named in the run journal, stops nothing else and does no
  const api=usaSpending({"049 grant":60,"075 grant":1},agency=>agency==="National Science Foundation");
  const ok=async()=>({});
  let rebuilt=false;
- const result=await runFullPipeline({crawl:ok,funderScan:ok,discoveryScan:ok,briefs:ok,awards:()=>api.run(),links:ok,money:async()=>{rebuilt=true;return {};}});
+ const result=await runFullPipeline({crawl:ok,funderScan:ok,discoveryScan:ok,briefs:ok,awards:()=>api.run(),links:ok,expiry:ok,reopenWatch:ok,money:async()=>{rebuilt=true;return {};}});
  assert.deepEqual(result.awards,{error:"HTTP 503"});
  const [{groups}]=await recentRuns();
  assert.deepEqual(groups.filter(group=>!group.ok).map(group=>[group.name,group.error]),[["awards","HTTP 503"]]);

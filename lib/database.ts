@@ -42,6 +42,8 @@ const schema=[
  "CREATE INDEX IF NOT EXISTS opportunity_archive_source_closed ON opportunity_archive(source,closedAt)",
  "CREATE TABLE IF NOT EXISTS funding_briefs (id TEXT NOT NULL, source TEXT NOT NULL, programId TEXT, title TEXT, brief TEXT NOT NULL, model TEXT, createdAt TEXT NOT NULL, PRIMARY KEY(id,source))",
  "CREATE INDEX IF NOT EXISTS funding_briefs_created ON funding_briefs(createdAt)",
+ "CREATE TABLE IF NOT EXISTS reopening_watch (id TEXT NOT NULL, source TEXT NOT NULL, programId TEXT, title TEXT, url TEXT, status TEXT, method TEXT, predictedMonth TEXT, confidence TEXT, rationale TEXT, closedAt TEXT, lastChecked TEXT, model TEXT, updatedAt TEXT, PRIMARY KEY(id,source))",
+ "CREATE INDEX IF NOT EXISTS reopening_watch_due ON reopening_watch(status,lastChecked)",
  "CREATE TABLE IF NOT EXISTS evidence (id TEXT PRIMARY KEY, source TEXT NOT NULL, entity_id TEXT NOT NULL, data TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS signals (id TEXT PRIMARY KEY, source TEXT NOT NULL, observed TEXT NOT NULL, data TEXT NOT NULL)",
  "CREATE INDEX IF NOT EXISTS signals_observed ON signals(observed)",

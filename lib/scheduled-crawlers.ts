@@ -15,6 +15,8 @@ import {runFundFilings} from "./fund-filings";
 import {runPublishedFigures} from "./funder-facts";
 import {rebuildFunderMoney} from "./funder-money";
 import {briefGroupStatus,runFundingBriefs} from "./briefs";
+import {sweepExpiredOpportunities} from "./expiry-sweep";
+import {runReopenWatch} from "./reopen-watch";
 import {collectSources,noteSource,safeReason,sourceEntries,sourceReason,sourceRuns,trackSource} from "./run-details";
 import {runLinkChecks} from "./link-checks";
 import {recordRun,type PipelineGroup,type SourceIssue} from "./pipeline-runs";
@@ -178,8 +180,8 @@ export async function runDiscoveryScan(){
 // The money rebuild follows them, so it sees what this run stored; its failure is captured the same way.
 // Every run is journalled to pipeline_runs (best-effort: recordRun swallows its own
 // failures and the call is guarded, so journaling can never break the pipeline).
-export type PipelineDeps={crawl?:()=>Promise<unknown>;funderScan?:()=>Promise<unknown>;discoveryScan?:()=>Promise<unknown>;briefs?:()=>Promise<unknown>;awards?:()=>Promise<unknown>;links?:()=>Promise<unknown>;money?:()=>Promise<unknown>;record?:typeof recordRun;now?:()=>number;groupLimitMs?:number};
-const groupNames=["crawl","funders","discovery","briefs","awards","links","money"] as const;
+export type PipelineDeps={crawl?:()=>Promise<unknown>;expiry?:()=>Promise<unknown>;funderScan?:()=>Promise<unknown>;discoveryScan?:()=>Promise<unknown>;briefs?:()=>Promise<unknown>;awards?:()=>Promise<unknown>;links?:()=>Promise<unknown>;reopenWatch?:()=>Promise<unknown>;money?:()=>Promise<unknown>;record?:typeof recordRun;now?:()=>number;groupLimitMs?:number};
+const groupNames=["crawl","expiry","funders","discovery","briefs","awards","links","reopenWatch","money"] as const;
 type TimedGroup={name:string;ms:number;entries:ReturnType<typeof sourceEntries>}&({ok:true;value:unknown}|{ok:false;error:string});
 // The function is stopped after 300 s, and a stopped run would leave no journal row. So a group that isn't back by then is
 // given up on: it is journalled as failed with the sources it was still waiting for, and money and the journal get their turn.
@@ -226,7 +228,7 @@ async function storedChanges(groups:PromiseSettledResult<TimedGroup>[]){
  return new Map([...none,...rows.map((row):[string,{new:number;changed:number}]=>[String(row.run_id),{new:Number(row.added),changed:Number(row.changed)}])]);
 }
 export async function runFullPipeline(deps:PipelineDeps={}){
- const groups=[deps.crawl??runScheduledCrawlers,deps.funderScan??runFunderScan,deps.discoveryScan??runDiscoveryScan,deps.briefs??(()=>trackSource("Summaries",()=>runFundingBriefs(),briefGroupStatus)),deps.awards??(()=>trackSource("USAspending",()=>importAwardBatch())),deps.links??(()=>trackSource("Link checks",()=>runLinkChecks()))];
+ const groups=[deps.crawl??runScheduledCrawlers,deps.expiry??(()=>trackSource("Expiry sweep",()=>sweepExpiredOpportunities())),deps.funderScan??runFunderScan,deps.discoveryScan??runDiscoveryScan,deps.briefs??(()=>trackSource("Summaries",()=>runFundingBriefs(),briefGroupStatus)),deps.awards??(()=>trackSource("USAspending",()=>importAwardBatch())),deps.links??(()=>trackSource("Link checks",()=>runLinkChecks())),deps.reopenWatch??(()=>trackSource("Reopen watch",()=>runReopenWatch()))];
  const now=deps.now??Date.now,limitMs=deps.groupLimitMs??groupLimitMs,record=deps.record??recordRun;
  const startedAt=now();
  const settled=await Promise.allSettled(groups.map((work,index)=>timedGroup(groupNames[index],work,now,limitMs)));
@@ -240,7 +242,7 @@ export async function runFullPipeline(deps:PipelineDeps={}){
   :{name,ok:false,ms:0,error:groupReason(r.reason)};
  try{await record({startedAt:new Date(startedAt).toISOString(),finishedAt:new Date(now()).toISOString(),groups:settled.map((r,index)=>journalled(r,groupNames[index]))});}
  catch(error){console.error("Pipeline run journal write failed",error instanceof Error?error.message:String(error));}
- return {crawl:unwrap(settled[0]),funders:unwrap(settled[1]),discovery:unwrap(settled[2]),briefs:unwrap(settled[3]),awards:unwrap(settled[4]),links:unwrap(settled[5]),money:unwrap(settled[6])};
+ return {crawl:unwrap(settled[0]),expiry:unwrap(settled[1]),funders:unwrap(settled[2]),discovery:unwrap(settled[3]),briefs:unwrap(settled[4]),awards:unwrap(settled[5]),links:unwrap(settled[6]),reopenWatch:unwrap(settled[7]),money:unwrap(settled[8])};
 }
 function report(names:readonly string[],results:PromiseSettledResult<string|null>[]){
  const summary:Record<string,string>={};

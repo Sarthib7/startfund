@@ -11,7 +11,7 @@ import {sourceRows} from "../lib/store";
 import {SourceHttpError} from "../lib/transport";
 
 process.env.RADAR_DB_PATH=":memory:";
-const idle=async()=>({}), nothing:PipelineDeps={crawl:idle,funderScan:idle,discoveryScan:idle,briefs:idle,awards:idle,links:idle,money:idle};
+const idle=async()=>({}), nothing:PipelineDeps={crawl:idle,funderScan:idle,discoveryScan:idle,briefs:idle,awards:idle,links:idle,money:idle,expiry:idle,reopenWatch:idle};
 const journalled=async(deps:PipelineDeps)=>{await runFullPipeline({...nothing,...deps});return (await recentRuns(1))[0].groups;};
 const page=(name:string)=>({name,url:`https://${name}.example/list`,market:"EU",authoritative:true,rights:"r"});
 const answers=(status:number,body="secret page text")=>({wait:async()=>{},fetch:async(input:RequestInfo|URL)=>

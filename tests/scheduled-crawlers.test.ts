@@ -246,7 +246,7 @@ test("console warnings include a safe reason when a crawled source fails",async 
  t.mock.method(console,"warn",(...args:unknown[])=>{warnings.push(args);});
  t.mock.method(globalThis,"fetch",async()=>{throw new Error("source down https://secret.example/x?token=abc me@example.com");});
  const idle=async()=>({});
- await runFullPipeline({crawl:()=>runScheduledCrawlers(),funderScan:idle,discoveryScan:idle,briefs:idle,awards:idle,links:idle,money:idle,record:async()=>{}});
+ await runFullPipeline({crawl:()=>runScheduledCrawlers(),funderScan:idle,discoveryScan:idle,briefs:idle,awards:idle,links:idle,money:idle,expiry:idle,reopenWatch:idle,record:async()=>{}});
  const crawlWarnings=warnings.filter(args=>args[0]==="Funding crawl"), logged=JSON.stringify(crawlWarnings);
  assert.ok(crawlWarnings.some(args=>args.includes("failed")&&args.includes("source down [redacted] [redacted]")));
  assert.ok(!logged.includes("secret.example")&&!logged.includes("me@example.com")&&!logged.includes("token=abc"));
