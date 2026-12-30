@@ -34,6 +34,7 @@ jobs:
           RADAR_SOURCE_CONTACT: ${{ secrets.RADAR_SOURCE_CONTACT }}
           RADAR_MODEL_PROVIDER: ${{ secrets.RADAR_MODEL_PROVIDER }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENCODE_GO_API_KEY: ${{ secrets.OPENCODE_GO_API_KEY }}
         run: |
           if [ -n "$TURSO_DATABASE_URL" ] && [ -n "$TURSO_AUTH_TOKEN" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
@@ -48,6 +49,8 @@ jobs:
             echo "::notice::RADAR_MODEL_PROVIDER is not set; optional, model-backed steps will be skipped"
           elif [ "$RADAR_MODEL_PROVIDER" = "openai" ] && [ -z "$OPENAI_API_KEY" ]; then
             echo "::notice::RADAR_MODEL_PROVIDER=openai but OPENAI_API_KEY is not set; optional, model-backed steps will be skipped"
+          elif [ "$RADAR_MODEL_PROVIDER" = "opencode-go" ] && [ -z "$OPENCODE_GO_API_KEY" ]; then
+            echo "::notice::RADAR_MODEL_PROVIDER=opencode-go but OPENCODE_GO_API_KEY is not set; optional, model-backed steps will be skipped"
           fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         if: steps.secrets.outputs.ready == 'true'
@@ -70,6 +73,8 @@ jobs:
           RADAR_MODEL_NAME: ${{ secrets.RADAR_MODEL_NAME }}
           RADAR_MODEL_BASE_URL: ${{ secrets.RADAR_MODEL_BASE_URL }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENCODE_GO_API_KEY: ${{ secrets.OPENCODE_GO_API_KEY }}
+          RADAR_MODEL_SESSION: startfund-runner
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
