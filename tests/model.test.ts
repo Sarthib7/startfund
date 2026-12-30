@@ -4,7 +4,7 @@ import {MockLanguageModelV3} from "ai/test";
 import {z} from "zod";
 import {generateStructured,isModelConfigured,resolveModel} from "../lib/model";
 
-const modelEnv=["RADAR_MODEL_PROVIDER","RADAR_MODEL_NAME","RADAR_MODEL_BASE_URL","OPENAI_API_KEY","ANTHROPIC_API_KEY","GROQ_API_KEY","GOOGLE_GENERATIVE_AI_API_KEY"];
+const modelEnv=["RADAR_MODEL_PROVIDER","RADAR_MODEL_NAME","RADAR_MODEL_BASE_URL","OPENAI_API_KEY","ANTHROPIC_API_KEY","GROQ_API_KEY","GOOGLE_GENERATIVE_AI_API_KEY","OPENCODE_GO_API_KEY","RADAR_MODEL_SESSION"];
 const isolate=(t:TestContext)=>{
  const saved=modelEnv.map(key=>process.env[key]);
  for(const key of modelEnv) delete process.env[key];
@@ -36,6 +36,7 @@ test("each supported provider is selected from env with its default model and ho
   ["anthropic","ANTHROPIC_API_KEY","anthropic.messages","claude-haiku-5-5"],
   ["groq","GROQ_API_KEY","groq.chat","llama-3.3-70b-versatile"],
   ["google","GOOGLE_GENERATIVE_AI_API_KEY","google.generative-ai","gemini-2.5-flash"],
+  ["opencode-go","OPENCODE_GO_API_KEY","openai.chat","deepseek-v4.1-flash"],
  ] as const;
  for(const [provider,keyEnv,providerId,defaultModel] of expected){
   process.env.RADAR_MODEL_PROVIDER=provider;

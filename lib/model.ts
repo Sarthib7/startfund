@@ -5,7 +5,7 @@ import {createOpenAI,openai} from "@ai-sdk/openai";
 import {generateText,Output,type LanguageModel} from "ai";
 import type {z} from "zod";
 
-type ModelProviderName="openai"|"anthropic"|"groq"|"google";
+type ModelProviderName="openai"|"anthropic"|"groq"|"google"|"opencode-go";
 type ProviderEntry={keyEnv:string;defaultModel:string;factory?:(modelId:string)=>LanguageModel};
 // RADAR_MODEL_BASE_URL points the openai provider at any OpenAI-compatible endpoint
 // (DeepSeek, OpenRouter, a local gateway). Those implement /chat/completions, not
@@ -35,6 +35,10 @@ const providers:Record<ModelProviderName,ProviderEntry>={
   return baseURL?createOpenAI({baseURL,apiKey:process.env.OPENAI_API_KEY}).chat(modelId):openai(modelId);
  }},
  anthropic:{keyEnv:"ANTHROPIC_API_KEY",defaultModel:"claude-haiku-5-5"},
+ "opencode-go":{keyEnv:"OPENCODE_GO_API_KEY",defaultModel:"deepseek-v4.1-flash",factory:modelId=>{
+  const baseURL=safeModelBaseURL(process.env.RADAR_MODEL_BASE_URL)??"https://opencode.ai/inference/go/openai/v1";
+  return createOpenAI({apiKey:process.env.OPENCODE_GO_API_KEY,baseURL,headers:{"x-opencode-session":process.env.RADAR_MODEL_SESSION?.trim()||"startfund"}}).chat(modelId);
+ }},
  groq:{keyEnv:"GROQ_API_KEY",defaultModel:"llama-3.3-70b-versatile"},
  google:{keyEnv:"GOOGLE_GENERATIVE_AI_API_KEY",defaultModel:"gemini-2.5-flash"},
 };
@@ -49,6 +53,7 @@ const create=(name:ModelProviderName,apiKey:string):(modelId:string)=>LanguageMo
  switch(name){
   case "openai":return createOpenAI({apiKey});
   case "anthropic":return createAnthropic({apiKey});
+  case "opencode-go":return createOpenAI({apiKey,baseURL:"https://opencode.ai/inference/go/openai/v1",headers:{"x-opencode-session":process.env.RADAR_MODEL_SESSION?.trim()||"startfund"}});
   case "groq":return createGroq({apiKey});
   case "google":return createGoogleGenerativeAI({apiKey});
  }
