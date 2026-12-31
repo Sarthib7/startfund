@@ -17,6 +17,9 @@ export type Env = {
  TELEGRAM_CHAT_ID?: string;
  TELEGRAM_PROJECT_NAME?: string;
  HEALTH_BASE_URL?: string;
+ FUND_AGENT_URL?: string;
+ FUND_AGENT_BASIC_AUTH_USER?: string;
+ FUND_AGENT_BASIC_AUTH_PASSWORD?: string;
 };
 
 export type MonitorDeps = {
@@ -36,7 +39,7 @@ type CheckResult = CheckOutcome & { ms: number };
 type CheckSpec = {
  id: string;
  label: string;
- run: (base: string, fetchImpl: typeof fetch) => Promise<CheckOutcome>;
+ run: (base: string, fetchImpl: typeof fetch, env: Env) => Promise<CheckOutcome>;
 };
 
 type CheckState = {
@@ -232,11 +235,56 @@ const checkMcpGateway: CheckSpec = {
  },
 };
 
+const checkFundAgent: CheckSpec = {
+ id: "fund-agent",
+ label: "Fund agent",
+ async run(_base, fetchImpl, env) {
+  const rawUrl = env.FUND_AGENT_URL?.trim();
+  const user = env.FUND_AGENT_BASIC_AUTH_USER?.trim();
+  const password = env.FUND_AGENT_BASIC_AUTH_PASSWORD?.trim();
+  if (!rawUrl || !user || !password) {
+   return { pass: false, reason: "fund agent not configured" };
+  }
+  const baseUrl = rawUrl.replace(/\/+$/, "");
+  let response: Response;
+  try {
+   response = await fetchImpl(`${baseUrl}/health`, {
+    method: "GET",
+    headers: { authorization: `Basic ${btoa(`${user}:${password}`)}` },
+    signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+   });
+  } catch (error) {
+   return { pass: false, reason: safeFailureReason(error) };
+  }
+  if (response.status !== 200) {
+   return { pass: false, reason: `HTTP ${response.status}` };
+  }
+  let body: unknown;
+  try {
+   body = await response.json();
+  } catch (error) {
+   const name = errorName(error);
+   if (name === "TimeoutError" || name === "AbortError") {
+    return { pass: false, reason: "timeout" };
+   }
+   return { pass: false, reason: "invalid JSON" };
+  }
+  const ok = body && typeof body === "object" && "ok" in body ? body.ok : undefined;
+  if (ok === true) return { pass: true, reason: "HTTP 200" };
+  return { pass: false, reason: "response not ok" };
+ },
+};
+
 const CHECKS: CheckSpec[] = [checkApiHealth, checkSite, checkBillingWebhook, checkMcpGateway];
 
-async function runCheck(spec: CheckSpec, base: string, fetchImpl: typeof fetch): Promise<CheckResult> {
+async function runCheck(
+ spec: CheckSpec,
+ base: string,
+ fetchImpl: typeof fetch,
+ env: Env,
+): Promise<CheckResult> {
  const started = performance.now();
- const outcome = await spec.run(base, fetchImpl);
+ const outcome = await spec.run(base, fetchImpl, env);
  return { ...outcome, ms: Math.max(0, Math.round(performance.now() - started)) };
 }
 
@@ -316,10 +364,15 @@ export async function runMonitor(
  const nowIso = now.toISOString();
  const base = (env.HEALTH_BASE_URL?.trim() || DEFAULT_BASE_URL).replace(/\/+$/, "");
 
+ const checks = env.FUND_AGENT_URL?.trim() ? [...CHECKS, checkFundAgent] : CHECKS;
+
  const evaluations = await Promise.all(
-  CHECKS.map(async (spec) => {
+  checks.map(async (spec) => {
    const key = `check:${spec.id}`;
-   const [state, result] = await Promise.all([readState(env, key), runCheck(spec, base, fetchImpl)]);
+   const [state, result] = await Promise.all([
+    readState(env, key),
+    runCheck(spec, base, fetchImpl, env),
+   ]);
    return { spec, key, state, result };
   }),
  );
