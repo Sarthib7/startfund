@@ -1,9 +1,10 @@
 // External uptime checks for Startfund. Runs on a Cloudflare Worker cron so it
 // keeps working when the app, database, or Vercel deployment is down.
 //
-// State is persisted per check in KV. Alert-gated transitions (entering down,
-// recovering from down) are only persisted after Telegram accepts the message,
-// so a failed or unconfigured send retries on the next cron tick.
+// State is persisted per check in Durable Object storage. Alert-gated
+// transitions (entering down, recovering from down) are send-then-persist:
+// state is only written after Telegram accepts the message, and if the persist
+// itself fails the alert retries on the next cron tick (at-least-once).
 
 export interface KVLike {
  get(key: string, type?: "text"): Promise<string | null>;
@@ -98,6 +99,23 @@ function parseState(raw: string | null): CheckState {
   };
  } catch {
   return cleanState();
+ }
+}
+
+async function readState(env: Env, key: string): Promise<CheckState> {
+ try {
+  return parseState(await env.STATE.get(key));
+ } catch (error) {
+  console.error("Uptime state read failed", errorName(error));
+  return cleanState();
+ }
+}
+
+async function persistState(env: Env, key: string, state: CheckState): Promise<void> {
+ try {
+  await env.STATE.put(key, JSON.stringify(state));
+ } catch (error) {
+  console.error("Uptime state persist failed", errorName(error));
  }
 }
 
@@ -301,8 +319,8 @@ export async function runMonitor(
  const evaluations = await Promise.all(
   CHECKS.map(async (spec) => {
    const key = `check:${spec.id}`;
-   const [raw, result] = await Promise.all([env.STATE.get(key), runCheck(spec, base, fetchImpl)]);
-   return { spec, key, state: parseState(raw), result };
+   const [state, result] = await Promise.all([readState(env, key), runCheck(spec, base, fetchImpl)]);
+   return { spec, key, state, result };
   }),
  );
 
@@ -314,15 +332,12 @@ export async function runMonitor(
    if (!state.down) {
     const failures = state.failures + 1;
     if (failures < FAILURE_THRESHOLD) {
-     await env.STATE.put(
-      key,
-      JSON.stringify({
-       failures,
-       down: false,
-       downSince: state.downSince ?? null,
-       lastFailureAt: nowIso,
-      }),
-     );
+     await persistState(env, key, {
+      failures,
+      down: false,
+      downSince: state.downSince ?? null,
+      lastFailureAt: nowIso,
+     });
     } else {
      newlyDown.push({
       spec,
@@ -336,20 +351,10 @@ export async function runMonitor(
       },
      });
     }
-   } else {
-    await env.STATE.put(
-     key,
-     JSON.stringify({
-      failures: state.failures + 1,
-      down: true,
-      downSince: state.downSince ?? nowIso,
-      lastFailureAt: nowIso,
-     }),
-    );
    }
   } else if (!state.down) {
    if (state.failures > 0) {
-    await env.STATE.put(key, JSON.stringify(cleanState()));
+    await persistState(env, key, cleanState());
    }
   } else {
    recovered.push({
@@ -369,7 +374,7 @@ export async function runMonitor(
   if (delivered) {
    sent += 1;
    for (const item of newlyDown) {
-    await env.STATE.put(`check:${item.spec.id}`, JSON.stringify(item.nextState));
+    await persistState(env, `check:${item.spec.id}`, item.nextState);
    }
   }
  }
@@ -379,7 +384,7 @@ export async function runMonitor(
   if (delivered) {
    sent += 1;
    for (const item of recovered) {
-    await env.STATE.put(`check:${item.spec.id}`, JSON.stringify(item.nextState));
+    await persistState(env, `check:${item.spec.id}`, item.nextState);
    }
   }
  }

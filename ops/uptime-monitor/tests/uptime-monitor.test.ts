@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
- FAILURE_THRESHOLD,
  escapeTelegramHtml,
  runMonitor,
  type Env,
  type KVLike,
 } from "../src/monitor";
+import worker, {
+ MonitorState,
+ type DurableObjectId,
+ type DurableObjectStorage,
+ type DurableObjectStub,
+ type MonitorStateEnv,
+ type WorkerEnv,
+} from "../src/index";
 
 const BASE = "https://uptime.test";
 const TOKEN = "123456:TEST_TOKEN_VALUE";
@@ -43,19 +50,26 @@ function fakeFetch(overrides: Record<string, Handler> = {}, calls: Call[] = []):
  return impl as typeof fetch;
 }
 
-function makeKv(initial: Record<string, string> = {}) {
+function makeKv(
+ initial: Record<string, string> = {},
+ options: { failPut?: (key: string) => boolean } = {},
+) {
  const store = new Map<string, string>(Object.entries(initial));
+ const puts: Array<{ key: string; value: string }> = [];
  const kv: KVLike = {
   async get(key) {
    return store.get(key) ?? null;
   },
   async put(key, value) {
+   if (options.failPut?.(key)) throw new Error("SECRET_STORAGE_DETAIL");
+   puts.push({ key, value });
    store.set(key, value);
   },
  };
  return {
   kv,
   store,
+  puts,
   read(key: string): Record<string, unknown> | null {
    const raw = store.get(key);
    return raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
@@ -72,6 +86,50 @@ function makeEnv(kv: KVLike, overrides: Partial<Env> = {}): Env {
   HEALTH_BASE_URL: BASE,
   ...overrides,
  };
+}
+
+function makeStateEnv(overrides: Partial<MonitorStateEnv> = {}): MonitorStateEnv {
+ return {
+  TELEGRAM_BOT_TOKEN: TOKEN,
+  TELEGRAM_CHAT_ID: CHAT_ID,
+  TELEGRAM_PROJECT_NAME: "Startfund",
+  HEALTH_BASE_URL: BASE,
+  ...overrides,
+ };
+}
+
+function makeDoStorage(initial: Record<string, string> = {}) {
+ const store = new Map<string, string>(Object.entries(initial));
+ const puts: Array<{ key: string; value: string }> = [];
+ const storage: DurableObjectStorage = {
+  async get<T = unknown>(key: string): Promise<T | undefined> {
+   return store.get(key) as T | undefined;
+  },
+  async put<T = unknown>(key: string, value: T): Promise<void> {
+   const raw = String(value);
+   puts.push({ key, value: raw });
+   store.set(key, raw);
+  },
+ };
+ return {
+  storage,
+  puts,
+  store,
+  read(key: string): Record<string, unknown> | null {
+   const raw = store.get(key);
+   return raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
+  },
+ };
+}
+
+async function withGlobalFetch<T>(fetchImpl: typeof fetch, fn: () => Promise<T>): Promise<T> {
+ const original = globalThis.fetch;
+ globalThis.fetch = fetchImpl;
+ try {
+  return await fn();
+ } finally {
+  globalThis.fetch = original;
+ }
 }
 
 function telegramCalls(calls: Call[]): Call[] {
@@ -125,15 +183,18 @@ test("all four checks up sends no Telegram message and leaves state clean", asyn
  const memory = makeKv();
  const calls: Call[] = [];
  const fetchImpl = fakeFetch({}, calls);
- const result = await runMonitor(makeEnv(memory.kv), {
-  fetchImpl,
-  now: () => new Date("2026-12-30T01:00:00.000Z"),
- });
- assert.deepEqual(result, { checked: 4, down: [], recovered: [], sent: 0 });
+ const env = makeEnv(memory.kv);
+ for (const iso of ["2026-12-30T01:00:00.000Z", "2026-12-30T01:02:00.000Z"]) {
+  const result = await runMonitor(env, {
+   fetchImpl,
+   now: () => new Date(iso),
+  });
+  assert.deepEqual(result, { checked: 4, down: [], recovered: [], sent: 0 });
+ }
  assert.equal(telegramCalls(calls).length, 0);
- assert.equal(calls.length, 4);
+ assert.equal(calls.length, 8);
  assert.equal(memory.store.size, 0);
- assert.equal(FAILURE_THRESHOLD, 2);
+ assert.equal(memory.puts.length, 0);
 });
 
 test("two consecutive failures send one down card, persist down, and do not duplicate", async () => {
@@ -182,6 +243,8 @@ test("two consecutive failures send one down card, persist down, and do not dupl
   downSince: "2026-12-30T01:02:00.000Z",
   lastFailureAt: "2026-12-30T01:02:00.000Z",
  });
+ const putsAfterDown = memory.puts.length;
+ assert.equal(putsAfterDown, 2);
 
  const third = await runMonitor(env, {
   fetchImpl,
@@ -189,11 +252,26 @@ test("two consecutive failures send one down card, persist down, and do not dupl
  });
  assert.deepEqual(third, { checked: 4, down: [], recovered: [], sent: 0 });
  assert.equal(telegramCalls(calls).length, 1);
+ assert.equal(memory.puts.length, putsAfterDown);
  assert.deepEqual(memory.read("check:api-health"), {
-  failures: 3,
+  failures: 2,
   down: true,
   downSince: "2026-12-30T01:02:00.000Z",
-  lastFailureAt: "2026-12-30T01:04:00.000Z",
+  lastFailureAt: "2026-12-30T01:02:00.000Z",
+ });
+
+ const fourth = await runMonitor(env, {
+  fetchImpl,
+  now: () => new Date("2026-12-30T01:06:00.000Z"),
+ });
+ assert.deepEqual(fourth, { checked: 4, down: [], recovered: [], sent: 0 });
+ assert.equal(memory.puts.length, putsAfterDown);
+ assert.equal(telegramCalls(calls).length, 1);
+ assert.deepEqual(memory.read("check:api-health"), {
+  failures: 2,
+  down: true,
+  downSince: "2026-12-30T01:02:00.000Z",
+  lastFailureAt: "2026-12-30T01:02:00.000Z",
  });
 });
 
@@ -228,6 +306,8 @@ test("recovery after down sends one recovery card with downtime then stays quiet
   downSince: null,
   lastFailureAt: null,
  });
+ const putsAfterRecovery = memory.puts.length;
+ assert.equal(putsAfterRecovery, 1);
 
  const second = await runMonitor(env, {
   fetchImpl,
@@ -235,6 +315,7 @@ test("recovery after down sends one recovery card with downtime then stays quiet
  });
  assert.deepEqual(second, { checked: 4, down: [], recovered: [], sent: 0 });
  assert.equal(telegramCalls(calls).length, 1);
+ assert.equal(memory.puts.length, putsAfterRecovery);
 });
 
 test("all four failing checks produce one combined down card", async () => {
@@ -475,8 +556,13 @@ test("failed recovery send remains down and retries next passing run", async () 
  const failedRun = await withCapturedErrors(() => runMonitor(env, { fetchImpl, now }));
  assert.equal(failedRun.result.recovered.includes("API health"), true);
  assert.equal(failedRun.result.sent, 0);
- assert.equal(memory.read("check:api-health")?.down, true);
- assert.equal(memory.read("check:api-health")?.downSince, "2026-12-30T01:02:00.000Z");
+ assert.equal(memory.puts.length, 0);
+ assert.deepEqual(memory.read("check:api-health"), {
+  failures: 2,
+  down: true,
+  downSince: "2026-12-30T01:02:00.000Z",
+  lastFailureAt: "2026-12-30T01:02:00.000Z",
+ });
  assert.equal(telegramCalls(calls).length, 1);
  assert.ok(failedRun.errors.some((line) => line.includes("Uptime Telegram alert failed (HTTP 500)")));
 
@@ -561,7 +647,7 @@ test("failure counters stay independent per check below the threshold", async ()
  assert.equal(memory.read("check:api-health")?.down, true);
 });
 
-test("corrupt KV state is treated as clean", async () => {
+test("corrupt stored state is treated as clean", async () => {
  const memory = makeKv({
   "check:api-health": "{not-json",
   "check:site": JSON.stringify({ failures: "lots", down: "yes", downSince: 42 }),
@@ -582,4 +668,217 @@ test("corrupt KV state is treated as clean", async () => {
   downSince: null,
   lastFailureAt: "2026-12-30T08:00:00.000Z",
  });
+});
+
+test("storage put failures log safely without throwing or inverting state", async () => {
+ const pendingDown = JSON.stringify({
+  failures: 1,
+  down: false,
+  downSince: null,
+  lastFailureAt: "2026-12-30T00:58:00.000Z",
+ });
+ const memory = makeKv({ "check:api-health": pendingDown }, { failPut: () => true });
+ const calls: Call[] = [];
+ const fetchImpl = fakeFetch(
+  { "/api/health": () => new Response("SECRET_BODY_VALUE", { status: 503 }) },
+  calls,
+ );
+ const downRun = await withCapturedErrors(() =>
+  runMonitor(makeEnv(memory.kv), {
+   fetchImpl,
+   now: () => new Date("2026-12-30T01:00:00.000Z"),
+  }),
+ );
+ assert.equal(downRun.result.sent, 1);
+ assert.deepEqual(downRun.result.down, ["API health"]);
+ assert.equal(telegramCalls(calls).length, 1);
+ assert.equal(memory.store.get("check:api-health"), pendingDown);
+ assert.ok(downRun.errors.some((line) => line.includes("Uptime state persist failed")));
+ for (const line of downRun.errors) {
+  assert.ok(!line.includes(TOKEN));
+  assert.ok(!line.includes(CHAT_ID));
+  assert.ok(!line.includes("SECRET_BODY_VALUE"));
+  assert.ok(!line.includes("SECRET_STORAGE_DETAIL"));
+ }
+
+ const priorDown = JSON.stringify({
+  failures: 2,
+  down: true,
+  downSince: "2026-12-30T00:50:00.000Z",
+  lastFailureAt: "2026-12-30T00:58:00.000Z",
+ });
+ const memory2 = makeKv({ "check:api-health": priorDown }, { failPut: () => true });
+ const calls2: Call[] = [];
+ const recoveryRun = await withCapturedErrors(() =>
+  runMonitor(makeEnv(memory2.kv), {
+   fetchImpl: fakeFetch({}, calls2),
+   now: () => new Date("2026-12-30T01:06:00.000Z"),
+  }),
+ );
+ assert.equal(recoveryRun.result.sent, 1);
+ assert.deepEqual(recoveryRun.result.recovered, ["API health"]);
+ assert.equal(telegramCalls(calls2).length, 1);
+ assert.equal(memory2.store.get("check:api-health"), priorDown);
+ assert.ok(recoveryRun.errors.some((line) => line.includes("Uptime state persist failed")));
+ for (const line of recoveryRun.errors) {
+  assert.ok(!line.includes(TOKEN));
+  assert.ok(!line.includes(CHAT_ID));
+  assert.ok(!line.includes("SECRET_STORAGE_DETAIL"));
+ }
+});
+
+test("MonitorState runs checks through POST /run and persists transitions", async () => {
+ const memory = makeDoStorage();
+ const monitor = new MonitorState({ storage: memory.storage }, makeStateEnv());
+ const calls: Call[] = [];
+ let upstreamUp = false;
+ const fetchImpl = fakeFetch(
+  {
+   "/api/health": () =>
+    upstreamUp
+     ? jsonResponse({ ok: true, checks: { database: "ok" } })
+     : new Response("down", { status: 503 }),
+  },
+  calls,
+ );
+ const run = () => monitor.fetch(new Request("https://monitor.internal/run", { method: "POST" }));
+
+ const first = await withGlobalFetch(fetchImpl, run);
+ assert.equal(first.status, 200);
+ assert.deepEqual(await first.json(), { checked: 4, down: [], recovered: [], sent: 0 });
+ assert.equal(memory.read("check:api-health")?.failures, 1);
+ assert.equal(memory.read("check:api-health")?.down, false);
+ assert.equal(memory.puts.length, 1);
+
+ const second = await withGlobalFetch(fetchImpl, run);
+ assert.equal(second.status, 200);
+ assert.deepEqual(await second.json(), {
+  checked: 4,
+  down: ["API health"],
+  recovered: [],
+  sent: 1,
+ });
+ assert.equal(memory.read("check:api-health")?.down, true);
+ assert.equal(telegramCalls(calls).length, 1);
+ const putsAfterDown = memory.puts.length;
+ assert.equal(putsAfterDown, 2);
+
+ const third = await withGlobalFetch(fetchImpl, run);
+ assert.deepEqual(await third.json(), { checked: 4, down: [], recovered: [], sent: 0 });
+ assert.equal(memory.puts.length, putsAfterDown);
+ assert.equal(memory.read("check:api-health")?.failures, 2);
+ assert.equal(telegramCalls(calls).length, 1);
+
+ upstreamUp = true;
+ const recovered = await withGlobalFetch(fetchImpl, run);
+ assert.deepEqual(await recovered.json(), {
+  checked: 4,
+  down: [],
+  recovered: ["API health"],
+  sent: 1,
+ });
+ assert.deepEqual(memory.read("check:api-health"), {
+  failures: 0,
+  down: false,
+  downSince: null,
+  lastFailureAt: null,
+ });
+ assert.equal(telegramCalls(calls).length, 2);
+ assert.equal(memory.puts.length, putsAfterDown + 1);
+});
+
+test("MonitorState rejects non-POST and non-/run requests", async () => {
+ const memory = makeDoStorage();
+ const monitor = new MonitorState({ storage: memory.storage }, makeStateEnv());
+ const getRun = await monitor.fetch(new Request("https://monitor.internal/run", { method: "GET" }));
+ assert.equal(getRun.status, 404);
+ const postOther = await monitor.fetch(
+  new Request("https://monitor.internal/other", { method: "POST" }),
+ );
+ assert.equal(postOther.status, 404);
+ const getRoot = await monitor.fetch(new Request("https://monitor.internal/", { method: "GET" }));
+ assert.equal(getRoot.status, 404);
+ assert.equal(memory.puts.length, 0);
+});
+
+test("Worker health endpoint and scheduled singleton dispatch", async () => {
+ const notFound = await worker.fetch(new Request("https://monitor.test/nope"), {} as WorkerEnv);
+ assert.equal(notFound.status, 404);
+ const wrongMethod = await worker.fetch(
+  new Request("https://monitor.test/health", { method: "POST" }),
+  {} as WorkerEnv,
+ );
+ assert.equal(wrongMethod.status, 404);
+ const health = await worker.fetch(new Request("https://monitor.test/health"), {} as WorkerEnv);
+ assert.equal(health.status, 200);
+ assert.deepEqual(await health.json(), { ok: true });
+
+ const names: string[] = [];
+ const id: DurableObjectId = { toString: () => "global-id" };
+ const requests: Array<{ input: string | URL | Request; init?: RequestInit }> = [];
+ const stub: DurableObjectStub = {
+  async fetch(input, init) {
+   requests.push({ input, init });
+   return Response.json({ checked: 4, down: [], recovered: [], sent: 0 });
+  },
+ };
+ const env: WorkerEnv = {
+  ...makeStateEnv(),
+  MONITOR: {
+   idFromName(name) {
+    names.push(name);
+    return id;
+   },
+   get(got) {
+    assert.equal(got, id);
+    return stub;
+   },
+  },
+ };
+ let pending: Promise<unknown> | undefined;
+ await worker.scheduled({}, env, {
+  waitUntil(promise) {
+   pending = promise;
+  },
+ });
+ assert.ok(pending);
+ await pending;
+ assert.deepEqual(names, ["global"]);
+ assert.equal(requests.length, 1);
+ assert.equal(String(requests[0].input), "https://monitor.internal/run");
+ assert.equal(requests[0].init?.method, "POST");
+});
+
+test("Worker scheduled catches Durable Object errors and logs safe error name", async () => {
+ const error = new Error("SECRET_FAILURE_DETAIL");
+ error.name = "StorageFailure";
+ const env: WorkerEnv = {
+  ...makeStateEnv(),
+  MONITOR: {
+   idFromName() {
+    return { toString: () => "id" };
+   },
+   get() {
+    return {
+     async fetch() {
+      throw error;
+     },
+    };
+   },
+  },
+ };
+ const captured = await withCapturedErrors(async () => {
+  let pending: Promise<unknown> | undefined;
+  await worker.scheduled({}, env, {
+   waitUntil(promise) {
+    pending = promise;
+   },
+  });
+  assert.ok(pending);
+  await pending;
+ });
+ assert.ok(captured.errors.some((line) => line.includes("Uptime monitor run failed StorageFailure")));
+ for (const line of captured.errors) {
+  assert.ok(!line.includes("SECRET_FAILURE_DETAIL"));
+ }
 });

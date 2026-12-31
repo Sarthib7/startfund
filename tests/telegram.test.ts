@@ -15,7 +15,7 @@ import {
  alertNewUser,alertPaidSubscription,escapeTelegramHtml,sendTelegram,telegramConfig,
 } from "../lib/telegram";
 import {
- isoWeekKey,previousDayWindow,previousWeekWindow,runTelegramSummaries,utcDayKey,
+ dayWindow,isoWeekKey,previousDayWindow,previousWeekWindow,runTelegramSummaries,utcDayKey,weekWindow,
 } from "../lib/telegram-summaries";
 
 const token="123456:TEST_TOKEN_VALUE";
@@ -66,6 +66,17 @@ async function seedEvent(mode:"test"|"live",id:string,created:number,customer:st
   `INSERT INTO billing_events_v2(stripe_mode,id,created,customer,subscription,status,tier) VALUES (?,?,?,?,?,?,?)`,
   mode,id,created,customer,subscription,status,"Pro",
  );
+}
+
+async function resetSummaryDb(){
+ const store=await db();
+ await store.run("DELETE FROM telegram_summary_runs");
+ await store.run("DELETE FROM billing_events_v2");
+ await store.run("DELETE FROM billing_subscriptions_v2");
+ await store.run("DELETE FROM billing_disputes_v2");
+ await store.run("DELETE FROM billing_customers_v2");
+ await store.run("DELETE FROM account_registrations");
+ await store.run("DELETE FROM auth_user");
 }
 
 test("telegramConfig requires valid token and chat id and defaults the project",()=>{
@@ -275,6 +286,28 @@ test("period helpers use UTC calendar days and ISO-8601 weeks across boundaries"
  assert.equal(tuesday.period,"2026-W52");
  assert.equal(tuesday.startIso,"2026-12-21T00:00:00.000Z");
  assert.equal(tuesday.endIso,"2026-12-28T00:00:00.000Z");
+ const day=dayWindow("2026-12-31");
+ assert.deepEqual(day,{
+  period:"2026-12-31",
+  startIso:"2026-12-31T00:00:00.000Z",
+  endIso:"2027-01-01T00:00:00.000Z",
+  startMs:Date.UTC(2026,11,31),
+  endMs:Date.UTC(2027,0,1),
+  startSec:Date.UTC(2026,11,31)/1000,
+  endSec:Date.UTC(2027,0,1)/1000,
+ });
+ const isoWeek=weekWindow("2027-W01");
+ assert.deepEqual(isoWeek,{
+  period:"2027-W01",
+  startIso:"2027-01-04T00:00:00.000Z",
+  endIso:"2027-01-11T00:00:00.000Z",
+  startMs:Date.UTC(2027,0,4),
+  endMs:Date.UTC(2027,0,11),
+  startSec:Date.UTC(2027,0,4)/1000,
+  endSec:Date.UTC(2027,0,11)/1000,
+ });
+ assert.deepEqual(weekWindow(new Date("2027-01-04T12:34:56.000Z")),isoWeek);
+ assert.equal(weekWindow("2026-W53").startIso,"2026-12-28T00:00:00.000Z");
 });
 
 test("runTelegramSummaries skips before any DB work when Telegram is unconfigured",async()=>{
@@ -282,14 +315,13 @@ test("runTelegramSummaries skips before any DB work when Telegram is unconfigure
  const result=await runTelegramSummaries({
   env:envOf({}),now:()=>new Date("2026-12-29T03:00:00.000Z"),fetch:fakeFetch(calls),
  });
- assert.deepEqual(result,{skipped:"telegram not configured"});
+ assert.deepEqual(result,{skipped:"telegram not configured",daily:[],weekly:[]});
  assert.equal(calls.length,0);
 });
 
-test("runTelegramSummaries sends daily and weekly counts once per period and retries failures",async t=>{
- const logged=t.mock.method(console,"error",()=>{});
+test("runTelegramSummaries sends daily and weekly counts once per period",async()=>{
  const store=await db();
- await store.run("DELETE FROM telegram_summary_runs");
+ await resetSummaryDb();
  const env=envOf({TELEGRAM_BOT_TOKEN:token,TELEGRAM_CHAT_ID:chatId,TELEGRAM_PROJECT_NAME:"Startfund"});
 
  // Accounts outside both windows owned by billing customers.
@@ -322,12 +354,8 @@ test("runTelegramSummaries sends daily and weekly counts once per period and ret
  const calls:Captured[]=[];
  const fixedNow=()=>new Date("2026-12-29T03:00:00.000Z");
  const first=await runTelegramSummaries({env,now:fixedNow,fetch:fakeFetch(calls)});
- assert.equal(first.daily?.sent,true);
- assert.equal(first.daily?.newUsers,2);
- assert.equal(first.daily?.paidSubscriptions,2);
- assert.equal(first.weekly?.sent,true);
- assert.equal(first.weekly?.newUsers,3);
- assert.equal(first.weekly?.paidSubscriptions,3);
+ assert.deepEqual(first.daily,[{period:"2026-12-28",sent:true,newUsers:2,paidSubscriptions:2}]);
+ assert.deepEqual(first.weekly,[{period:"2026-W52",sent:true,newUsers:3,paidSubscriptions:3}]);
  assert.equal(calls.length,2);
  assert.equal(calls[0].body.text,[
   "<b>[Startfund]</b>",
@@ -349,19 +377,15 @@ test("runTelegramSummaries sends daily and weekly counts once per period and ret
 
  // Same day: nothing sent again.
  const second=await runTelegramSummaries({env,now:fixedNow,fetch:fakeFetch(calls)});
- assert.deepEqual(second.daily,{period:"2026-12-28",sent:false});
- assert.deepEqual(second.weekly,{period:"2026-W52",sent:false});
+ assert.deepEqual(second,{daily:[],weekly:[]});
  assert.equal(calls.length,2);
 
  // Next UTC day: daily sends for Dec 29, weekly is still the completed W52.
  const third=await runTelegramSummaries({
   env,now:()=>new Date("2026-12-30T03:00:00.000Z"),fetch:fakeFetch(calls),
  });
- assert.equal(third.daily?.sent,true);
- assert.equal(third.daily?.period,"2026-12-29");
- assert.equal(third.daily?.newUsers,1);
- assert.equal(third.daily?.paidSubscriptions,1);
- assert.deepEqual(third.weekly,{period:"2026-W52",sent:false});
+ assert.deepEqual(third.daily,[{period:"2026-12-29",sent:true,newUsers:1,paidSubscriptions:1}]);
+ assert.deepEqual(third.weekly,[]);
  assert.equal(calls.length,3);
  assert.equal(calls[2].body.text,[
   "<b>[Startfund]</b>",
@@ -369,25 +393,190 @@ test("runTelegramSummaries sends daily and weekly counts once per period and ret
   "👤 New users onboarded: <b>1</b>",
   "💳 Paid subscriptions started: <b>1</b>",
  ].join("\n"));
+});
 
- // Failed sends leave no dedupe row, so the next run retries and records both.
- const retryCalls:Captured[]=[];
- const retryNow=()=>new Date("2027-01-05T03:00:00.000Z");
- const failed=await runTelegramSummaries({
-  env,now:retryNow,fetch:fakeFetch(retryCalls,()=>new Response("bad gateway",{status:502})),
+test("runTelegramSummaries on a fresh DB sends only the previous day and week",async()=>{
+ await resetSummaryDb();
+ const calls:Captured[]=[];
+ const env=envOf({TELEGRAM_BOT_TOKEN:token,TELEGRAM_CHAT_ID:chatId});
+ const result=await runTelegramSummaries({
+  env,now:()=>new Date("2026-12-29T03:00:00.000Z"),fetch:fakeFetch(calls),
  });
- assert.equal(failed.daily?.sent,false);
- assert.equal(failed.daily?.error,"HTTP 502");
- assert.equal(failed.weekly?.sent,false);
- assert.equal(failed.weekly?.error,"HTTP 502");
- const afterFailure=await store.all("SELECT kind FROM telegram_summary_runs WHERE period='2027-01-04' OR period='2026-W53'");
- assert.equal(afterFailure.length,0,"failed summaries leave no dedupe rows");
- const retried=await runTelegramSummaries({env,now:retryNow,fetch:fakeFetch(retryCalls)});
- assert.equal(retried.daily?.sent,true);
- assert.equal(retried.weekly?.sent,true);
- const retryRows=await store.all("SELECT kind,period FROM telegram_summary_runs WHERE sent_at=?",new Date("2027-01-05T03:00:00.000Z").toISOString());
- assert.equal(retryRows.length,2);
- assert.ok(logged.mock.calls.length>=2);
+ assert.deepEqual(result,{
+  daily:[{period:"2026-12-28",sent:true,newUsers:0,paidSubscriptions:0}],
+  weekly:[{period:"2026-W52",sent:true,newUsers:0,paidSubscriptions:0}],
+ });
+ assert.equal(calls.length,2);
+ assert.ok(String(calls[0].body.text).includes("📅 <b>Daily summary</b> · 2026-12-28 UTC"));
+ assert.ok(String(calls[1].body.text).includes("🗓 <b>Weekly summary</b> · 2026-W52 (2026-12-21 to 2026-12-27 UTC)"));
+});
+
+test("runTelegramSummaries catches up missed daily periods oldest-first with counts",async()=>{
+ const store=await db();
+ await resetSummaryDb();
+ await store.run(
+  "INSERT INTO telegram_summary_runs(kind,period,sent_at) VALUES(?,?,?)",
+  "daily","2026-12-28","2026-12-29T03:00:00.000Z",
+ );
+ await store.run(
+  "INSERT INTO telegram_summary_runs(kind,period,sent_at) VALUES(?,?,?)",
+  "weekly","2026-W52","2026-12-29T03:00:00.000Z",
+ );
+ for(const id of ["tg_catch_c1","tg_catch_c2"]){
+  await seedUser(id,`${id}@example.test`,"2020-01-01T00:00:00.000Z");
+  await seedCustomer("test",`cus_${id}`,id);
+ }
+ await seedUser("tg_catch_u28","u28@example.test","2026-12-28T12:00:00.000Z");
+ await seedUser("tg_catch_u29a","u29a@example.test","2026-12-29T01:00:00.000Z");
+ await seedUser("tg_catch_u29b","u29b@example.test","2026-12-29T23:59:59.000Z");
+ await seedUser("tg_catch_u30","u30@example.test","2026-12-30T12:00:00.000Z");
+ await seedUser("tg_catch_u31","u31@example.test","2026-12-31T01:00:00.000Z");
+ const sec=(iso:string)=>Math.floor(Date.parse(iso)/1000);
+ await seedEvent("test","evt_catch_29",sec("2026-12-29T10:00:00Z"),"cus_tg_catch_c1","sub_catch_29","active");
+ await seedEvent("test","evt_catch_30",sec("2026-12-30T14:00:00Z"),"cus_tg_catch_c2","sub_catch_30","trialing");
+
+ const env=envOf({TELEGRAM_BOT_TOKEN:token,TELEGRAM_CHAT_ID:chatId});
+ const calls:Captured[]=[];
+ const now=()=>new Date("2026-12-31T03:00:00.000Z");
+ const result=await runTelegramSummaries({env,now,fetch:fakeFetch(calls)});
+ assert.deepEqual(result.daily,[
+  {period:"2026-12-29",sent:true,newUsers:2,paidSubscriptions:1},
+  {period:"2026-12-30",sent:true,newUsers:1,paidSubscriptions:1},
+ ]);
+ assert.deepEqual(result.weekly,[]);
+ assert.equal(calls.length,2);
+ assert.ok(String(calls[0].body.text).includes("📅 <b>Daily summary</b> · 2026-12-29 UTC"));
+ assert.ok(String(calls[1].body.text).includes("📅 <b>Daily summary</b> · 2026-12-30 UTC"));
+
+ const again=await runTelegramSummaries({env,now,fetch:fakeFetch(calls)});
+ assert.deepEqual(again,{daily:[],weekly:[]});
+ assert.equal(calls.length,2);
+ const rows=await store.all("SELECT period FROM telegram_summary_runs WHERE kind='daily' ORDER BY period");
+ assert.deepEqual(rows.map(row=>row.period),["2026-12-28","2026-12-29","2026-12-30"]);
+});
+
+test("runTelegramSummaries stops a kind at the first failed send and retries the first missing period later",async t=>{
+ t.mock.method(console,"error",()=>{});
+ const store=await db();
+ await resetSummaryDb();
+ await store.run(
+  "INSERT INTO telegram_summary_runs(kind,period,sent_at) VALUES(?,?,?)",
+  "daily","2026-12-28","2026-12-29T03:00:00.000Z",
+ );
+ await store.run(
+  "INSERT INTO telegram_summary_runs(kind,period,sent_at) VALUES(?,?,?)",
+  "weekly","2026-W52","2026-12-29T03:00:00.000Z",
+ );
+ const env=envOf({TELEGRAM_BOT_TOKEN:token,TELEGRAM_CHAT_ID:chatId});
+ const calls:Captured[]=[];
+ let attempt=0;
+ const flaky=fakeFetch(calls,()=>new Response(null,{status:++attempt===2?502:200}));
+ const first=await runTelegramSummaries({
+  env,now:()=>new Date("2027-01-01T03:00:00.000Z"),fetch:flaky,
+ });
+ assert.deepEqual(first.daily,[
+  {period:"2026-12-29",sent:true,newUsers:0,paidSubscriptions:0},
+  {period:"2026-12-30",sent:false,newUsers:0,paidSubscriptions:0,error:"HTTP 502"},
+ ]);
+ assert.deepEqual(first.weekly,[]);
+ assert.equal(calls.length,2,"a kind stops at its first failed send");
+ assert.ok(String(calls[0].body.text).includes("2026-12-29 UTC"));
+ assert.ok(String(calls[1].body.text).includes("2026-12-30 UTC"));
+ const afterFailure=await store.all("SELECT period FROM telegram_summary_runs WHERE kind='daily' ORDER BY period");
+ assert.deepEqual(afterFailure.map(row=>row.period),["2026-12-28","2026-12-29"]);
+
+ const retryCalls:Captured[]=[];
+ const retried=await runTelegramSummaries({
+  env,now:()=>new Date("2027-01-02T03:00:00.000Z"),fetch:fakeFetch(retryCalls),
+ });
+ assert.deepEqual(retried.daily.map(item=>item.period),["2026-12-30","2026-12-31","2027-01-01"]);
+ assert.ok(retried.daily.every(item=>item.sent));
+ assert.deepEqual(retried.weekly,[]);
+ assert.equal(retryCalls.length,3);
+ assert.ok(retryCalls.every(call=>!String(call.body.text).includes("2026-12-29")));
+ const afterRetry=await store.all("SELECT period FROM telegram_summary_runs WHERE kind='daily' ORDER BY period");
+ assert.deepEqual(afterRetry.map(row=>row.period),[
+  "2026-12-28","2026-12-29","2026-12-30","2026-12-31","2027-01-01",
+ ]);
+});
+
+test("runTelegramSummaries keeps weekly sending when daily fails",async t=>{
+ t.mock.method(console,"error",()=>{});
+ const store=await db();
+ await resetSummaryDb();
+ await store.run(
+  "INSERT INTO telegram_summary_runs(kind,period,sent_at) VALUES(?,?,?)",
+  "daily","2026-12-28","2026-12-29T03:00:00.000Z",
+ );
+ await store.run(
+  "INSERT INTO telegram_summary_runs(kind,period,sent_at) VALUES(?,?,?)",
+  "weekly","2026-W51","2026-12-21T03:00:00.000Z",
+ );
+ const env=envOf({TELEGRAM_BOT_TOKEN:token,TELEGRAM_CHAT_ID:chatId});
+ const calls:Captured[]=[];
+ let attempt=0;
+ const flaky=fakeFetch(calls,()=>new Response(null,{status:++attempt===1?502:200}));
+ const result=await runTelegramSummaries({
+  env,now:()=>new Date("2026-12-31T03:00:00.000Z"),fetch:flaky,
+ });
+ assert.deepEqual(result.daily,[
+  {period:"2026-12-29",sent:false,newUsers:0,paidSubscriptions:0,error:"HTTP 502"},
+ ]);
+ assert.deepEqual(result.weekly,[
+  {period:"2026-W52",sent:true,newUsers:0,paidSubscriptions:0},
+ ]);
+ assert.equal(calls.length,2);
+ assert.ok(String(calls[0].body.text).includes("Daily summary"));
+ assert.ok(String(calls[1].body.text).includes("Weekly summary"));
+ const rows=await store.all("SELECT kind,period FROM telegram_summary_runs ORDER BY kind,period");
+ assert.deepEqual(rows.map(row=>({kind:row.kind,period:row.period})),[
+  {kind:"daily",period:"2026-12-28"},
+  {kind:"weekly",period:"2026-W51"},
+  {kind:"weekly",period:"2026-W52"},
+ ]);
+});
+
+test("weekly catch-up crosses the ISO year boundary in order",async()=>{
+ const store=await db();
+ await resetSummaryDb();
+ await store.run(
+  "INSERT INTO telegram_summary_runs(kind,period,sent_at) VALUES(?,?,?)",
+  "daily","2027-01-10","2027-01-11T03:00:00.000Z",
+ );
+ await store.run(
+  "INSERT INTO telegram_summary_runs(kind,period,sent_at) VALUES(?,?,?)",
+  "weekly","2026-W52","2026-12-28T03:00:00.000Z",
+ );
+ for(const id of ["tg_iso_c53","tg_iso_c01"]){
+  await seedUser(id,`${id}@example.test`,"2020-01-01T00:00:00.000Z");
+  await seedCustomer("test",`cus_${id}`,id);
+ }
+ await seedUser("tg_iso_u53","u53@example.test","2026-12-30T12:00:00.000Z");
+ await seedUser("tg_iso_u01","u01@example.test","2027-01-05T12:00:00.000Z");
+ const sec=(iso:string)=>Math.floor(Date.parse(iso)/1000);
+ await seedEvent("test","evt_iso_53",sec("2026-12-30T13:00:00Z"),"cus_tg_iso_c53","sub_iso_53","active");
+ await seedEvent("test","evt_iso_01",sec("2027-01-05T13:00:00Z"),"cus_tg_iso_c01","sub_iso_01","trialing");
+
+ const env=envOf({TELEGRAM_BOT_TOKEN:token,TELEGRAM_CHAT_ID:chatId});
+ const calls:Captured[]=[];
+ const result=await runTelegramSummaries({
+  env,now:()=>new Date("2027-01-11T03:00:00.000Z"),fetch:fakeFetch(calls),
+ });
+ assert.deepEqual(result.daily,[]);
+ assert.deepEqual(result.weekly,[
+  {period:"2026-W53",sent:true,newUsers:1,paidSubscriptions:1},
+  {period:"2027-W01",sent:true,newUsers:1,paidSubscriptions:1},
+ ]);
+ assert.equal(calls.length,2);
+ assert.ok(String(calls[0].body.text).includes("🗓 <b>Weekly summary</b> · 2026-W53 (2026-12-28 to 2027-01-03 UTC)"));
+ assert.ok(String(calls[1].body.text).includes("🗓 <b>Weekly summary</b> · 2027-W01 (2027-01-04 to 2027-01-10 UTC)"));
+ const rows=await store.all("SELECT kind,period FROM telegram_summary_runs ORDER BY kind,period");
+ assert.deepEqual(rows.map(row=>({kind:row.kind,period:row.period})),[
+  {kind:"daily",period:"2027-01-10"},
+  {kind:"weekly",period:"2026-W52"},
+  {kind:"weekly",period:"2026-W53"},
+  {kind:"weekly",period:"2027-W01"},
+ ]);
 });
 
 test("alertBillingTeam prefers Telegram when configured and skips Resend",async t=>{

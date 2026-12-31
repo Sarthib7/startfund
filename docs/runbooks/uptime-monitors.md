@@ -41,13 +41,14 @@ project Telegram bot on down/recovery transitions.
 - **Checks**: `GET /api/health` (200 with JSON `ok: true` and `checks.database: "ok"`), `GET /` (200), `POST /api/billing/webhook` with empty body (400), and `POST /mcp` JSON-RPC initialize (401 with `x-startfund-via: gateway`). Each request times out after 12 seconds.
 - **Threshold**: a check must fail twice in a row (2-failure threshold) before it is considered down, so one blip does not alert.
 - **Telegram cards**: one combined HTML message lists every newly down check (reason and consecutive failure count), and one combined recovery message lists every recovered check (HTTP status, latency, and downtime minutes). Link previews are disabled; sends retry on the next cron run if Telegram fails or is unconfigured.
-- **KV binding**: `STATE` stores per-check state under `check:<id>` (`{ failures, down, downSince, lastFailureAt }`). Alert-gated transitions are only saved after Telegram accepts the message.
+- **Durable Object binding**: `MONITOR` stores per-check state (`{ failures, down, downSince, lastFailureAt }`) in a Durable Object instead of KV, so no KV setup is needed and the old `STATE` KV namespace is unused and can be deleted. Alert-gated transitions are only saved after Telegram accepts the message.
 - **Env and secrets**: vars `HEALTH_BASE_URL` (default `https://startfund.app`) and `TELEGRAM_PROJECT_NAME` (default `Startfund`) live in `wrangler.jsonc`; secrets `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are set with Wrangler.
 - **Deploy steps** (from `ops/uptime-monitor`):
-  1. `npx wrangler kv namespace create STATE` and replace `REPLACE_WITH_KV_NAMESPACE_ID` in `wrangler.jsonc` with the returned id.
-  2. `npx wrangler secret put TELEGRAM_BOT_TOKEN` and `npx wrangler secret put TELEGRAM_CHAT_ID`.
-  3. `npx wrangler deploy`.
-  4. Verify with `npx wrangler tail` and `GET /health` on the Worker.
+  1. `npx wrangler secret put TELEGRAM_BOT_TOKEN` and `npx wrangler secret put TELEGRAM_CHAT_ID`.
+  2. `npx wrangler deploy` (the `MONITOR` Durable Object migration in `wrangler.jsonc` applies automatically).
+  3. Verify with `npx wrangler tail` and `GET /health` on the Worker.
+
+No KV setup is needed. The old `STATE` KV namespace is unused and can be deleted.
 
 Keep the monitor config private; no GitHub Actions monitors either way.
 
