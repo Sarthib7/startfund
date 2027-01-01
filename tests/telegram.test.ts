@@ -654,7 +654,7 @@ test("alertStaleScheduledJobs uses Telegram when configured and marks alerted jo
  assert.ok(text.startsWith("<b>[Startfund]</b>\n"));
  assert.ok(text.includes("premium-delivery (Premium email delivery): missing"));
  assert.ok(text.includes("render-sources (Browser render workflow): missing"));
- assert.ok(text.includes("Expected schedules (UTC): crawl 03:00, premium-delivery 14:00, render-sources 04:40."));
+ assert.ok(text.includes("Expected schedules (UTC): crawl via fund-agent daily, premium-delivery 14:00, render-sources 04:40."));
  const second=await alertStaleScheduledJobs(now+60_000,{fetch:fakeFetch(calls)});
  assert.equal(second.alerted,0);
  assert.equal(calls.length,1);
