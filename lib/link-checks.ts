@@ -117,7 +117,7 @@ async function writeApplied(url:string,applied:Applied){
   applied.state,applied.httpStatus,applied.failures,applied.firstGone,new Date().toISOString(),applied.nextCheck,applied.needsBrowser,applied.quoteState,url);
 }
 
-export type RunLinkChecksDeps={now?:()=>number;probe?:(url:string,options:{body?:boolean})=>Promise<LinkProbe>;limit?:number};
+export type RunLinkChecksDeps={now?:()=>number;probe?:(url:string,options:{body?:boolean})=>Promise<LinkProbe>;limit?:number;force?:boolean};
 export type RunLinkChecksResult={checked:number;goneConfirmed:number;recovered:number;skipped:number};
 export async function runLinkChecks(deps:RunLinkChecksDeps={}):Promise<RunLinkChecksResult>{
  const now=deps.now??Date.now, probe=deps.probe??probeLink, limit=deps.limit??defaultBatchSize;
@@ -126,7 +126,7 @@ export async function runLinkChecks(deps:RunLinkChecksDeps={}):Promise<RunLinkCh
  if(targets.size)await store.batch([...targets.keys()].map(url=>({
   sql:"INSERT INTO link_checks(url,state,checked,next_check) VALUES (?,'unknown',?,?) ON CONFLICT(url) DO NOTHING",args:[url,epoch,epoch]})));
  const nowIso=new Date(now()).toISOString();
- const due=(await store.all("SELECT * FROM link_checks WHERE reported=1 OR next_check<=? ORDER BY reported DESC,next_check LIMIT ?",nowIso,limit)) as unknown as Row[];
+ const due=(await store.all(deps.force?"SELECT * FROM link_checks ORDER BY reported DESC,next_check LIMIT ?":"SELECT * FROM link_checks WHERE reported=1 OR next_check<=? ORDER BY reported DESC,next_check LIMIT ?",...(deps.force?[limit]:[nowIso,limit]))) as unknown as Row[];
  let goneConfirmed=0,recovered=0;
  // A few at a time, and no new ones once the group's share of the run is used up. The rest stay due.
  const stopAt=now()+batchMs;
