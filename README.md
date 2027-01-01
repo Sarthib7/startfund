@@ -111,7 +111,7 @@ This snapshot comes from the production database and website. It is not a live c
 | Listing mix | 149 grants, 60 tenders, 18 perks and credits, 13 market signals, 9 VC entries, 8 accelerators, 2 growth |
 | Funders | 85 tracked, 82 active: 53 VCs, 15 grant funders, 14 accelerators |
 | Review queue | 20 community-suggested opportunities |
-| Pipeline | Nightly at 03:00 UTC, journaled per run |
+| Pipeline | Daily via fund-agent scheduler, journaled per run |
 
 Maintainers update curated accelerator deadlines by hand. Funder matches cite focus, stage and market. They do not establish portfolio history.
 
@@ -228,9 +228,9 @@ The nightly pipeline can send operator alerts to Telegram. Add these variables t
 | `TELEGRAM_CHAT_ID` | Chat or channel that receives the messages. |
 | `TELEGRAM_PROJECT_NAME` | Optional label added to each message, so alerts from several deployments stay distinct. |
 
-On Vercel, add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (and optionally `TELEGRAM_PROJECT_NAME`) under Project Settings → Environment Variables for Production and redeploy, so the nightly cron picks them up.
+On Vercel, add `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` (and optionally `TELEGRAM_PROJECT_NAME`) under Project Settings → Environment Variables for Production and redeploy, so the pipeline and alerts pick them up.
 
-Alerts fire when a new account completes onboarding, a paid subscription starts, a billing dispute is opened, the team submits a feedback ticket, or a scheduled job has gone stale. The same 03:00 UTC crawl cron sends every pending daily summary through the previous UTC day and every pending weekly summary through the last completed ISO week, oldest first, so missed or failed runs catch up on the next run. When `TELEGRAM_BOT_TOKEN` or `TELEGRAM_CHAT_ID` is missing, alerts are skipped silently. Telegram messages use HTML formatting (bold headings, code fields, blockquotes, emoji) with link previews disabled.
+Alerts fire when a new account completes onboarding, a paid subscription starts, a billing dispute is opened, the team submits a feedback ticket, or a scheduled job has gone stale. The fund-agent-triggered pipeline sends every pending daily summary through the previous UTC day and every pending weekly summary through the last completed ISO week, oldest first, so missed or failed runs catch up on the next run. When `TELEGRAM_BOT_TOKEN` or `TELEGRAM_CHAT_ID` is missing, alerts are skipped silently. Telegram messages use HTML formatting (bold headings, code fields, blockquotes, emoji) with link previews disabled.
 
 A standalone Cloudflare Worker in `ops/uptime-monitor` runs every 2 minutes, keeps per-check state in a Durable Object, and alerts Telegram on down/recovery, so monitoring keeps working even when the app itself is down.
 

@@ -19,7 +19,7 @@ export type JobHealth=ScheduledJobSpec&{
 
 const hour=3_600_000;
 export const scheduledJobs:readonly ScheduledJobSpec[]=[
- {job:"crawl",label:"Daily funding pipeline",schedule:"0 3 * * *",maxAgeMs:26*hour},
+ {job:"crawl",label:"Daily funding pipeline",schedule:"fund-agent daily",maxAgeMs:26*hour},
  {job:"premium-delivery",label:"Premium email delivery",schedule:"0 14 * * *",maxAgeMs:26*hour},
  {job:"render-sources",label:"Browser render workflow",schedule:"40 4 * * *",maxAgeMs:26*hour},
 ];
@@ -75,7 +75,7 @@ export async function alertStaleScheduledJobs(now=Date.now(),deps:{fetch?:typeof
  }
  if(!due.length)return {alerted:0};
  const lines=due.map(job=>`${job.job} (${job.label}): ${job.status}${job.ageHours!==null?` · last finished ${job.ageHours} h ago`:" · no run recorded"}${job.detail?` · ${job.detail}`:""}`);
- const text=`Scheduled job health check:\n${lines.join("\n")}\n\nExpected schedules (UTC): crawl 03:00, premium-delivery 14:00, render-sources 04:40.`;
+ const text=`Scheduled job health check:\n${lines.join("\n")}\n\nExpected schedules (UTC): crawl via fund-agent daily, premium-delivery 14:00, render-sources 04:40.`;
  const markAlerted=async()=>{
   for(const job of due)await store.run(
    "INSERT INTO scheduled_job_alerts(job,last_sent_at) VALUES(?,?) ON CONFLICT(job) DO UPDATE SET last_sent_at=excluded.last_sent_at",
@@ -83,7 +83,7 @@ export async function alertStaleScheduledJobs(now=Date.now(),deps:{fetch?:typeof
   );
  };
  if(telegramConfig()){
-  const telegramText=`🚨 <b>Scheduled job health check</b>\n${lines.map(line=>escapeTelegramHtml(line)).join("\n")}\n\n<i>Expected schedules (UTC): crawl 03:00, premium-delivery 14:00, render-sources 04:40.</i>`;
+  const telegramText=`🚨 <b>Scheduled job health check</b>\n${lines.map(line=>escapeTelegramHtml(line)).join("\n")}\n\n<i>Expected schedules (UTC): crawl via fund-agent daily, premium-delivery 14:00, render-sources 04:40.</i>`;
   const sent=await sendTelegram(telegramText,{fetch:deps.fetch}); if(!sent.sent)return {alerted:0};
   await markAlerted();
   return {alerted:due.length};
