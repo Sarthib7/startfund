@@ -6,7 +6,9 @@ import {noteSource,safeReason} from "./run-details";
 
 export type BriefTarget={id:string;source:string;programId:string|null;title:string;item:Opportunity};
 export type Brief={summary:string;whyRelevant:string;nextAction:string;deadlineNote:string};
-const briefSchema=z.object({summary:z.string().max(600),whyRelevant:z.string().max(500),nextAction:z.string().max(300),deadlineNote:z.string().max(200)});
+const briefSchema=z.object({summary:z.string(),whyRelevant:z.string(),nextAction:z.string(),deadlineNote:z.string()});
+const clampField=(value:string,max:number)=>value.length>max?value.slice(0,max):value;
+const clampBrief=(brief:Brief):Brief=>({summary:clampField(brief.summary,600),whyRelevant:clampField(brief.whyRelevant,500),nextAction:clampField(brief.nextAction,300),deadlineNote:clampField(brief.deadlineNote,200)});
 export type BriefGenerate=(target:BriefTarget)=>Promise<Brief>;
 export type BriefDeps={selectTargets?:(limit:number,now:string)=>Promise<BriefTarget[]>;generate?:BriefGenerate;now?:()=>number;limit?:number};
 
@@ -42,7 +44,8 @@ export async function generateBrief(target:BriefTarget,generate:BriefStructuredG
   `Summary: ${clip(o.description??o.eligibility??"(none provided)",1500)}`,
  ].join("\n");
  const prompt=`Write a concise funding brief using ONLY the data inside the <listing> tags.\n<listing>\n${listing}\n</listing>\nReturn JSON: summary (2-3 sentences), whyRelevant (who should apply and why), nextAction (one concrete next step, no URLs), deadlineNote (timing or urgency).`;
- return generate({schema:briefSchema,prompt,system:BRIEF_SYSTEM,signal:AbortSignal.timeout(30000)});
+ const brief=await generate({schema:briefSchema,prompt,system:BRIEF_SYSTEM,signal:AbortSignal.timeout(30000)});
+ return clampBrief(brief);
 }
 
 // Draft-only: generates a brief per selected target and stores it. Graceful when the
