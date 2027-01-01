@@ -18,6 +18,7 @@ import { activeFundingRanking,rankFundingProfile,rankFundingSearch,type FundingR
 import { withTrackRecords } from "./track-record";
 import { noteSource,safeReason } from "./run-details";
 import { deadLinkSet,withoutDeadLinks } from "./link-checks";
+import { opportunityAdditionStatement } from "./opportunity-additions";
 
 const ttl = 20*60*1000;
 const inFlight = new Map<Source,Promise<{items: Opportunity[]; warning?: string}>>();
@@ -105,6 +106,11 @@ export async function sourceRows(name: Source) {
           const id=`${item.id}-${at}-${randomUUID()}`;
           return [id,item.postedAt??at,signal(item,id,{kind:"Newly observed"}),signal(item,id,{kind:"Deadline changed",observed:at,deadline:item.deadline}),item.id,item.deadline];
         }),name,at);
+      // A first snapshot is the baseline (all listings count as additions); later snapshots
+      // only report the ids that were not in the stored listings.
+      const knownIds=new Set(stored.map(item=>item.id));
+      const additions=opportunityAdditionStatement({source:name,at,baseline:!previous,items:previous?items.filter(item=>!knownIds.has(item.id)):items});
+      if(additions)writes.push(additions);
       writes.push({sql:"INSERT INTO sources VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET scanned=excluded.scanned,data=excluded.data",args:[name,at,JSON.stringify(items)]});
       await store.batch(writes);
       noteSource({found:items.length,...listingChanges(stored,items),...(warning&&{reason:warning})});

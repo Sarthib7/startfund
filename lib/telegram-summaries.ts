@@ -95,6 +95,8 @@ export type TelegramSummaryResult={
  sent:boolean;
  newUsers?:number;
  paidSubscriptions?:number;
+ opportunityAdditions?:number;
+ fundAgentAdditions?:number;
  error?:string;
 };
 
@@ -160,10 +162,21 @@ async function countPaidSubscriptions(window:SummaryWindow):Promise<number>{
  return Number(row?.n??0);
 }
 
+async function countOpportunityAdditions(window:SummaryWindow):Promise<{total:number;fundAgent:number}>{
+ const [row]=await (await db()).all(
+  `SELECT count(*) AS total,
+          coalesce(sum(CASE WHEN added_by='fund-agent' THEN 1 ELSE 0 END),0) AS fund_agent
+   FROM opportunity_additions
+   WHERE added_at >= ? AND added_at < ?`,
+  window.startIso,window.endIso,
+ );
+ return {total:Number(row?.total??0),fundAgent:Number(row?.fund_agent??0)};
+}
+
 async function sendSummary(
  kind:"daily"|"weekly",
  window:SummaryWindow,
- compose:(window:SummaryWindow,newUsers:number,paidSubscriptions:number)=>string,
+ compose:(window:SummaryWindow,newUsers:number,paidSubscriptions:number,opportunityAdditions:number,fundAgentAdditions:number)=>string,
  deps:TelegramSummaryDeps,
  env:NodeJS.ProcessEnv,
  sentAt:Date,
@@ -174,20 +187,32 @@ async function sendSummary(
  if(existing.length>0)return {period:window.period,sent:false};
  const newUsers=await countNewUsers(window);
  const paidSubscriptions=await countPaidSubscriptions(window);
- const result=await sendTelegram(compose(window,newUsers,paidSubscriptions),{fetch:deps.fetch,env});
- if(!result.sent)return {period:window.period,sent:false,newUsers,paidSubscriptions,error:result.error??"send failed"};
+ const {total:opportunityAdditions,fundAgent:fundAgentAdditions}=await countOpportunityAdditions(window);
+ const result=await sendTelegram(
+  compose(window,newUsers,paidSubscriptions,opportunityAdditions,fundAgentAdditions),
+  {fetch:deps.fetch,env},
+ );
+ if(!result.sent)return {
+  period:window.period,
+  sent:false,
+  newUsers,
+  paidSubscriptions,
+  opportunityAdditions,
+  fundAgentAdditions,
+  error:result.error??"send failed",
+ };
  await (await db()).run(
   "INSERT INTO telegram_summary_runs(kind,period,sent_at) VALUES(?,?,?)",
   kind,window.period,sentAt.toISOString(),
  );
- return {period:window.period,sent:true,newUsers,paidSubscriptions};
+ return {period:window.period,sent:true,newUsers,paidSubscriptions,opportunityAdditions,fundAgentAdditions};
 }
 
 // Sends every pending period for one kind oldest-first, stopping at the first send error.
 async function runKind(
  kind:"daily"|"weekly",
  windows:SummaryWindow[],
- compose:(window:SummaryWindow,newUsers:number,paidSubscriptions:number)=>string,
+ compose:(window:SummaryWindow,newUsers:number,paidSubscriptions:number,opportunityAdditions:number,fundAgentAdditions:number)=>string,
  deps:TelegramSummaryDeps,
  env:NodeJS.ProcessEnv,
  sentAt:Date,
@@ -211,16 +236,20 @@ export async function runTelegramSummaries(deps:TelegramSummaryDeps={}):Promise<
  const dailyWindows=dayWindowsAfter(await latestSentPeriod("daily"),previousDayWindow(now));
  const weeklyWindows=weekWindowsAfter(await latestSentPeriod("weekly"),previousWeekWindow(now));
  const daily=await runKind("daily",dailyWindows,
-  (window,newUsers,paidSubscriptions)=>[
+  (window,newUsers,paidSubscriptions,opportunityAdditions,fundAgentAdditions)=>[
    `📅 <b>Daily summary</b> · ${escapeTelegramHtml(window.period)} UTC`,
    `👤 New users onboarded: <b>${newUsers}</b>`,
    `💳 Paid subscriptions started: <b>${paidSubscriptions}</b>`,
+   `🚀 Funding opportunities added: <b>${opportunityAdditions}</b>`,
+   `🤖 Fund Agent additions: <b>${fundAgentAdditions}</b>`,
   ].join("\n"),deps,env,now);
  const weekly=await runKind("weekly",weeklyWindows,
-  (window,newUsers,paidSubscriptions)=>[
+  (window,newUsers,paidSubscriptions,opportunityAdditions,fundAgentAdditions)=>[
    `🗓 <b>Weekly summary</b> · ${escapeTelegramHtml(window.period)} (${escapeTelegramHtml(window.startIso.slice(0,10))} to ${escapeTelegramHtml(new Date(window.endMs-DAY).toISOString().slice(0,10))} UTC)`,
    `👤 New users onboarded: <b>${newUsers}</b>`,
    `💳 Paid subscriptions started: <b>${paidSubscriptions}</b>`,
+   `🚀 Funding opportunities added: <b>${opportunityAdditions}</b>`,
+   `🤖 Fund Agent additions: <b>${fundAgentAdditions}</b>`,
   ].join("\n"),deps,env,now);
  return {daily,weekly};
 }

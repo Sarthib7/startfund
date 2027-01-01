@@ -1,6 +1,7 @@
 import {sameSecret} from "../../../../lib/usage";
 import {runFullPipeline} from "../../../../lib/scheduled-crawlers";
 import {recordScheduledJobRun,alertStaleScheduledJobs} from "../../../../lib/job-health";
+import {notifyOpportunityAdditions} from "../../../../lib/opportunity-additions";
 import {runTelegramSummaries} from "../../../../lib/telegram-summaries";
 
 export const maxDuration=300;
@@ -19,6 +20,7 @@ export async function GET(request:Request){
  const detail=failedGroups.length?`failed groups: ${failedGroups.join(", ")}`:"";
  const finishedAt=new Date().toISOString();
  await recordScheduledJobRun({job:"crawl",startedAt,finishedAt,ok,detail});
+ try{await notifyOpportunityAdditions();}catch{}
  try{await alertStaleScheduledJobs();}catch{}
  try{await runTelegramSummaries();}catch{}
  return Response.json(result,{headers:{"cache-control":"no-store"}});
