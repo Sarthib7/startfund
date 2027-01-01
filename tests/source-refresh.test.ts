@@ -34,7 +34,7 @@ test("a refresh journals only new and moved listings, in a fixed number of state
  assert.deepEqual(await events(),[]);
  listings=Array.from({length:30},(_,index)=>listing(index+1));
  const added=await refresh();
- assert.ok(added.length<=few+1,`${added.length} statements for 30 listings, ${few} for 2`);
+ assert.ok(added.length<=few+2,`${added.length} statements for 30 listings, ${few} for 2`); // one bounded statement records new opportunity additions
  assert.equal((await events()).length,28);
  assert.ok((await events()).every(([,kind])=>kind==="Newly observed"));
  assert.equal((await store.all("SELECT count(*) n FROM opportunities WHERE source='Grants.gov'"))[0].n,30);

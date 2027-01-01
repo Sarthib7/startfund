@@ -5,6 +5,7 @@
 import {pathToFileURL} from "node:url";
 import {syncFunders} from "../lib/funders";
 import {runFullPipeline,runFundingDiscovery,runFundingOutcomes,runKnownFundingCrawlers,runScheduledCrawlers} from "../lib/scheduled-crawlers";
+import {notifyOpportunityAdditions} from "../lib/opportunity-additions";
 import {catalog} from "../lib/store";
 
 export const jobNames=["funder-scan","discovery","outcomes","crawl","all"] as const;
@@ -17,11 +18,12 @@ export type JobDeps={
  runScheduledCrawlers:typeof runScheduledCrawlers;
  runFullPipeline:typeof runFullPipeline;
  catalog:typeof catalog;
+ notifyOpportunityAdditions:typeof notifyOpportunityAdditions;
 };
 export type JobStep={name:string;run:()=>Promise<unknown>};
 export class UsageError extends Error{}
 
-const liveDeps:JobDeps={syncFunders,runKnownFundingCrawlers,runFundingOutcomes,runFundingDiscovery,runScheduledCrawlers,runFullPipeline,catalog};
+const liveDeps:JobDeps={syncFunders,runKnownFundingCrawlers,runFundingOutcomes,runFundingDiscovery,runScheduledCrawlers,runFullPipeline,catalog,notifyOpportunityAdditions};
 const usage=`Usage: npx tsx scripts/agent-runner.ts --job <${jobNames.join("|")}>
   all = the whole daily pipeline: crawl, funders, discovery, briefs, awards, money`;
 
@@ -51,8 +53,16 @@ export function resolveJob(name:string,deps:JobDeps=liveDeps):JobStep[]{
 }
 
 export async function runJob(name:string,deps:JobDeps=liveDeps){
- for(const step of resolveJob(name,deps))
-  console.log(`agent-runner ${name} ${step.name}: ${summarize(await step.run())}`);
+ try{
+  for(const step of resolveJob(name,deps))
+   console.log(`agent-runner ${name} ${step.name}: ${summarize(await step.run())}`);
+ }finally{
+  if(name==="all"||name==="crawl"){
+   // Notifications are best-effort: swallow errors so the job outcome is unchanged.
+   try{await deps.notifyOpportunityAdditions();}
+   catch{}
+  }
+ }
 }
 
 // One-line summary: arrays collapse to counts, nested objects stay opaque, so

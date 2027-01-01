@@ -10,6 +10,8 @@
   },
   "vars": {
     "HEALTH_BASE_URL": "https://startfund.app",
+    "FUND_AGENT_URL": "https://fund-agent.34.159.150.129.sslip.io",
+    "FUND_AGENT_BASIC_AUTH_USER": "sarthi",
     "TELEGRAM_PROJECT_NAME": "Startfund"
   },
   "durable_objects": {

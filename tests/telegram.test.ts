@@ -354,20 +354,24 @@ test("runTelegramSummaries sends daily and weekly counts once per period",async(
  const calls:Captured[]=[];
  const fixedNow=()=>new Date("2026-12-29T03:00:00.000Z");
  const first=await runTelegramSummaries({env,now:fixedNow,fetch:fakeFetch(calls)});
- assert.deepEqual(first.daily,[{period:"2026-12-28",sent:true,newUsers:2,paidSubscriptions:2}]);
- assert.deepEqual(first.weekly,[{period:"2026-W52",sent:true,newUsers:3,paidSubscriptions:3}]);
+ assert.deepEqual(first.daily,[{period:"2026-12-28",sent:true,newUsers:2,paidSubscriptions:2,opportunityAdditions:0,fundAgentAdditions:0}]);
+ assert.deepEqual(first.weekly,[{period:"2026-W52",sent:true,newUsers:3,paidSubscriptions:3,opportunityAdditions:0,fundAgentAdditions:0}]);
  assert.equal(calls.length,2);
  assert.equal(calls[0].body.text,[
   "<b>[Startfund]</b>",
   "📅 <b>Daily summary</b> · 2026-12-28 UTC",
   "👤 New users onboarded: <b>2</b>",
   "💳 Paid subscriptions started: <b>2</b>",
+  "🚀 Funding opportunities added: <b>0</b>",
+  "🤖 Fund Agent additions: <b>0</b>",
  ].join("\n"));
  assert.equal(calls[1].body.text,[
   "<b>[Startfund]</b>",
   "🗓 <b>Weekly summary</b> · 2026-W52 (2026-12-21 to 2026-12-27 UTC)",
   "👤 New users onboarded: <b>3</b>",
   "💳 Paid subscriptions started: <b>3</b>",
+  "🚀 Funding opportunities added: <b>0</b>",
+  "🤖 Fund Agent additions: <b>0</b>",
  ].join("\n"));
  const rows=await store.all("SELECT kind,period,sent_at FROM telegram_summary_runs ORDER BY kind");
  assert.deepEqual(rows.map(row=>({...row})),[
@@ -384,7 +388,7 @@ test("runTelegramSummaries sends daily and weekly counts once per period",async(
  const third=await runTelegramSummaries({
   env,now:()=>new Date("2026-12-30T03:00:00.000Z"),fetch:fakeFetch(calls),
  });
- assert.deepEqual(third.daily,[{period:"2026-12-29",sent:true,newUsers:1,paidSubscriptions:1}]);
+ assert.deepEqual(third.daily,[{period:"2026-12-29",sent:true,newUsers:1,paidSubscriptions:1,opportunityAdditions:0,fundAgentAdditions:0}]);
  assert.deepEqual(third.weekly,[]);
  assert.equal(calls.length,3);
  assert.equal(calls[2].body.text,[
@@ -392,6 +396,8 @@ test("runTelegramSummaries sends daily and weekly counts once per period",async(
   "📅 <b>Daily summary</b> · 2026-12-29 UTC",
   "👤 New users onboarded: <b>1</b>",
   "💳 Paid subscriptions started: <b>1</b>",
+  "🚀 Funding opportunities added: <b>0</b>",
+  "🤖 Fund Agent additions: <b>0</b>",
  ].join("\n"));
 });
 
@@ -403,8 +409,8 @@ test("runTelegramSummaries on a fresh DB sends only the previous day and week",a
   env,now:()=>new Date("2026-12-29T03:00:00.000Z"),fetch:fakeFetch(calls),
  });
  assert.deepEqual(result,{
-  daily:[{period:"2026-12-28",sent:true,newUsers:0,paidSubscriptions:0}],
-  weekly:[{period:"2026-W52",sent:true,newUsers:0,paidSubscriptions:0}],
+  daily:[{period:"2026-12-28",sent:true,newUsers:0,paidSubscriptions:0,opportunityAdditions:0,fundAgentAdditions:0}],
+  weekly:[{period:"2026-W52",sent:true,newUsers:0,paidSubscriptions:0,opportunityAdditions:0,fundAgentAdditions:0}],
  });
  assert.equal(calls.length,2);
  assert.ok(String(calls[0].body.text).includes("📅 <b>Daily summary</b> · 2026-12-28 UTC"));
@@ -440,8 +446,8 @@ test("runTelegramSummaries catches up missed daily periods oldest-first with cou
  const now=()=>new Date("2026-12-31T03:00:00.000Z");
  const result=await runTelegramSummaries({env,now,fetch:fakeFetch(calls)});
  assert.deepEqual(result.daily,[
-  {period:"2026-12-29",sent:true,newUsers:2,paidSubscriptions:1},
-  {period:"2026-12-30",sent:true,newUsers:1,paidSubscriptions:1},
+  {period:"2026-12-29",sent:true,newUsers:2,paidSubscriptions:1,opportunityAdditions:0,fundAgentAdditions:0},
+  {period:"2026-12-30",sent:true,newUsers:1,paidSubscriptions:1,opportunityAdditions:0,fundAgentAdditions:0},
  ]);
  assert.deepEqual(result.weekly,[]);
  assert.equal(calls.length,2);
@@ -475,8 +481,8 @@ test("runTelegramSummaries stops a kind at the first failed send and retries the
   env,now:()=>new Date("2027-01-01T03:00:00.000Z"),fetch:flaky,
  });
  assert.deepEqual(first.daily,[
-  {period:"2026-12-29",sent:true,newUsers:0,paidSubscriptions:0},
-  {period:"2026-12-30",sent:false,newUsers:0,paidSubscriptions:0,error:"HTTP 502"},
+  {period:"2026-12-29",sent:true,newUsers:0,paidSubscriptions:0,opportunityAdditions:0,fundAgentAdditions:0},
+  {period:"2026-12-30",sent:false,newUsers:0,paidSubscriptions:0,opportunityAdditions:0,fundAgentAdditions:0,error:"HTTP 502"},
  ]);
  assert.deepEqual(first.weekly,[]);
  assert.equal(calls.length,2,"a kind stops at its first failed send");
@@ -520,10 +526,10 @@ test("runTelegramSummaries keeps weekly sending when daily fails",async t=>{
   env,now:()=>new Date("2026-12-31T03:00:00.000Z"),fetch:flaky,
  });
  assert.deepEqual(result.daily,[
-  {period:"2026-12-29",sent:false,newUsers:0,paidSubscriptions:0,error:"HTTP 502"},
+  {period:"2026-12-29",sent:false,newUsers:0,paidSubscriptions:0,opportunityAdditions:0,fundAgentAdditions:0,error:"HTTP 502"},
  ]);
  assert.deepEqual(result.weekly,[
-  {period:"2026-W52",sent:true,newUsers:0,paidSubscriptions:0},
+  {period:"2026-W52",sent:true,newUsers:0,paidSubscriptions:0,opportunityAdditions:0,fundAgentAdditions:0},
  ]);
  assert.equal(calls.length,2);
  assert.ok(String(calls[0].body.text).includes("Daily summary"));
@@ -564,8 +570,8 @@ test("weekly catch-up crosses the ISO year boundary in order",async()=>{
  });
  assert.deepEqual(result.daily,[]);
  assert.deepEqual(result.weekly,[
-  {period:"2026-W53",sent:true,newUsers:1,paidSubscriptions:1},
-  {period:"2027-W01",sent:true,newUsers:1,paidSubscriptions:1},
+  {period:"2026-W53",sent:true,newUsers:1,paidSubscriptions:1,opportunityAdditions:0,fundAgentAdditions:0},
+  {period:"2027-W01",sent:true,newUsers:1,paidSubscriptions:1,opportunityAdditions:0,fundAgentAdditions:0},
  ]);
  assert.equal(calls.length,2);
  assert.ok(String(calls[0].body.text).includes("🗓 <b>Weekly summary</b> · 2026-W53 (2026-12-28 to 2027-01-03 UTC)"));

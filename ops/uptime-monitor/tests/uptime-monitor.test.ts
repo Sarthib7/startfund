@@ -197,6 +197,30 @@ test("all four checks up sends no Telegram message and leaves state clean", asyn
  assert.equal(memory.puts.length, 0);
 });
 
+test("all five checks up with a fund agent configured and authenticated sends no Telegram message", async () => {
+ const memory = makeKv();
+ const calls: Call[] = [];
+ const fetchImpl = fakeFetch({ "/health": () => jsonResponse({ ok: true }) }, calls);
+ const env = makeEnv(memory.kv, {
+  FUND_AGENT_URL: "https://fund.test/",
+  FUND_AGENT_BASIC_AUTH_USER: "sarthi",
+  FUND_AGENT_BASIC_AUTH_PASSWORD: "secret",
+ });
+ const result = await runMonitor(env, {
+  fetchImpl,
+  now: () => new Date("2026-12-30T01:00:00.000Z"),
+ });
+ assert.deepEqual(result, { checked: 5, down: [], recovered: [], sent: 0 });
+ assert.equal(telegramCalls(calls).length, 0);
+ assert.equal(memory.store.size, 0);
+ assert.equal(memory.puts.length, 0);
+
+ const agent = calls.find((call) => call.url === "https://fund.test/health");
+ assert.ok(agent);
+ assert.equal(agent.init.method, "GET");
+ assert.equal(new Headers(agent.init.headers).get("authorization"), "Basic c2FydGhpOnNlY3JldA==");
+});
+
 test("two consecutive failures send one down card, persist down, and do not duplicate", async () => {
  const memory = makeKv();
  const calls: Call[] = [];

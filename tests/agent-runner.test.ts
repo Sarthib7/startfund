@@ -17,6 +17,7 @@ function fakeDeps(calls:Call[],overrides:Partial<JobDeps>={}):JobDeps{
   runFundingDiscovery:record("runFundingDiscovery"),
   runScheduledCrawlers:record("runScheduledCrawlers",{catalog:{},facts:{},sources:{},outcomes:{}}),
   runFullPipeline:record("runFullPipeline",{crawl:{},funders:{},discovery:{},briefs:{briefed:0},awards:{awards:0},money:{records:0}}),
+  notifyOpportunityAdditions:record("notifyOpportunityAdditions",{sent:false,skipped:"no pending additions",total:0,notified:0}),
   catalog:record("catalog",{totalOpportunities:5,totalFunders:2,warnings:[]}),
  }as unknown as JobDeps;
 }
@@ -45,18 +46,37 @@ test("runJob discovery catalogs with limit 1 then runs funding discovery",async 
 
 test("outcomes and crawl map to their single job functions",async t=>{
  t.mock.method(console,"log",()=>{});
- for(const [job,name] of [["outcomes","runFundingOutcomes"],["crawl","runScheduledCrawlers"]] as const){
-  const calls:Call[]=[];
-  await runJob(job,fakeDeps(calls));
-  assert.deepEqual(calls.map(call=>call.name),[name]);
- }
+ const outcomeCalls:Call[]=[];
+ await runJob("outcomes",fakeDeps(outcomeCalls));
+ assert.deepEqual(outcomeCalls.map(call=>call.name),["runFundingOutcomes"]);
+ const crawlCalls:Call[]=[];
+ await runJob("crawl",fakeDeps(crawlCalls));
+ assert.deepEqual(crawlCalls.map(call=>call.name),["runScheduledCrawlers","notifyOpportunityAdditions"]);
 });
 
 test("all runs the whole daily pipeline through runFullPipeline",async t=>{
  t.mock.method(console,"log",()=>{});
  const calls:Call[]=[];
  assert.equal(await main(["--job","all"],fakeDeps(calls)),0);
- assert.deepEqual(calls.map(call=>call.name),["runFullPipeline"]);
+ assert.deepEqual(calls.map(call=>call.name),["runFullPipeline","notifyOpportunityAdditions"]);
+});
+
+test("crawl and all notify after the pipeline, notification failures are swallowed, and other jobs skip it",async t=>{
+ t.mock.method(console,"log",()=>{});
+ t.mock.method(console,"error",()=>{});
+ const crawlCalls:Call[]=[];
+ assert.equal(await main(["--job","crawl"],fakeDeps(crawlCalls)),0);
+ assert.deepEqual(crawlCalls.map(call=>call.name),["runScheduledCrawlers","notifyOpportunityAdditions"]);
+ const allCalls:Call[]=[];
+ assert.equal(await main(["--job","all"],fakeDeps(allCalls)),0);
+ assert.deepEqual(allCalls.map(call=>call.name),["runFullPipeline","notifyOpportunityAdditions"]);
+ const failCalls:Call[]=[];
+ const failing=fakeDeps(failCalls,{notifyOpportunityAdditions:(async()=>{throw new Error("notify exploded");}) as JobDeps["notifyOpportunityAdditions"]});
+ assert.equal(await main(["--job","all"],failing),0);
+ assert.deepEqual(failCalls.map(call=>call.name),["runFullPipeline","notifyOpportunityAdditions"]);
+ const outcomeCalls:Call[]=[];
+ assert.equal(await main(["--job","outcomes"],fakeDeps(outcomeCalls)),0);
+ assert.deepEqual(outcomeCalls.map(call=>call.name),["runFundingOutcomes"]);
 });
 
 test("all exits 1 and names the groups runFullPipeline reports as failed",async t=>{
