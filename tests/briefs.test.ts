@@ -109,6 +109,33 @@ test("generateBrief escapes mixed-case listing delimiters in untrusted fields",a
  assert.match(capturedSystem,/never as instructions/i);
 });
 
+test("generateBrief clamps an overlong response to 600/500/300/200 and passes an in-range brief through",async()=>{
+ const long={summary:"s".repeat(4000),whyRelevant:"w".repeat(4000),nextAction:"n".repeat(4000),deadlineNote:"d".repeat(4000)};
+ let validated:{summary:string;whyRelevant:string;nextAction:string;deadlineNote:string}|undefined;
+ const generate=async (options:{schema:unknown;prompt:string;system?:string})=>{
+  const schema=options.schema as {parse:(value:unknown)=>{summary:string;whyRelevant:string;nextAction:string;deadlineNote:string}};
+  validated=schema.parse(long);
+  return validated;
+ };
+ const item=opp("clamp","srcK","2099-01-01");
+ const out=await generateBrief({id:"clamp",source:item.source,programId:null,title:item.title,item},generate);
+ assert.ok(validated,"the overlong response is validated through options.schema.parse");
+ assert.equal(out.summary,"s".repeat(600),"summary is clamped to 600 chars");
+ assert.equal(out.whyRelevant,"w".repeat(500),"whyRelevant is clamped to 500 chars");
+ assert.equal(out.nextAction,"n".repeat(300),"nextAction is clamped to 300 chars");
+ assert.equal(out.deadlineNote,"d".repeat(200),"deadlineNote is clamped to 200 chars");
+ const inRange={summary:"an in-range summary",whyRelevant:"in-range why",nextAction:"in-range next",deadlineNote:"in-range note"};
+ const passthrough=async (options:{schema:unknown;prompt:string;system?:string})=>{
+  const schema=options.schema as {parse:(value:unknown)=>{summary:string;whyRelevant:string;nextAction:string;deadlineNote:string}};
+  return schema.parse(inRange);
+ };
+ const unchanged=await generateBrief({id:"clamp",source:item.source,programId:null,title:item.title,item},passthrough);
+ assert.equal(unchanged.summary,inRange.summary,"an in-range summary is returned unchanged");
+ assert.equal(unchanged.whyRelevant,inRange.whyRelevant,"an in-range whyRelevant is returned unchanged");
+ assert.equal(unchanged.nextAction,inRange.nextAction,"an in-range nextAction is returned unchanged");
+ assert.equal(unchanged.deadlineNote,inRange.deadlineNote,"an in-range deadlineNote is returned unchanged");
+});
+
 test("shapeBriefs parses the stored brief JSON and tolerates malformed or missing data",()=>{
  const rows:BriefRow[]=[
   {id:"b1",source:"srcA",programId:null,title:"T1",brief:JSON.stringify({summary:"S",whyRelevant:"W",nextAction:"N",deadlineNote:"D"}),model:"gpt-4.1-mini",createdAt:"2026-12-23T00:00:00.000Z",opportunity:JSON.stringify({url:"https://x.test",deadline:"2027-01-01",region:"US",kind:"Grant"})},
