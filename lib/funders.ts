@@ -757,7 +757,7 @@ export async function projectFunders() {
 const syncBudgetMs = 90_000;
 // After this many failed lookups in a row the registry is down, and asking 40 more times would only cost 8 s each.
 const maxRefusals = 3;
-export async function syncFunders(now: () => number = Date.now, options: { paceMs?: number; budgetMs?: number } = {}): Promise<{ checked: number; changed: number; warnings: string[] }> {
+export async function syncFunders(now: () => number = Date.now, options: { paceMs?: number; budgetMs?: number; force?: boolean } = {}): Promise<{ checked: number; changed: number; warnings: string[] }> {
   const pace = options.paceMs ?? paceMs;
   const store = await db();
   const existing = new Map(((await store.all("SELECT id,data FROM funders")) as StoredRow[])
@@ -766,7 +766,7 @@ export async function syncFunders(now: () => number = Date.now, options: { paceM
   let checked = 0, changed = 0, refusals = 0;
   const warnings: string[] = [], started = Date.now(), budget = options.budgetMs ?? syncBudgetMs;
   const checkedAt = (id: string) => existing.get(id)?.checkedAt ?? "";
-  const due = funderSeeds.filter(({ id }) => !(now() - Date.parse(checkedAt(id)) < verifyTtlMs))
+  const due = funderSeeds.filter(({ id }) => options.force || !(now() - Date.parse(checkedAt(id)) < verifyTtlMs))
     .sort((a, b) => checkedAt(a.id).localeCompare(checkedAt(b.id)));
   for (const [index, seed] of due.entries()) {
     // The first import has to finish: a funder added on a later day would be announced as new.

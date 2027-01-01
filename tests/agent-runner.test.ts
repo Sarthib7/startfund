@@ -119,3 +119,15 @@ test("main exits 0 on a successful job run",async t=>{
  assert.deepEqual(calls.map(call=>call.name),["runFundingOutcomes"]);
  assert.ok(log.mock.calls.some(call=>String(call.arguments[0]).includes("runFundingOutcomes")));
 });
+
+test("--force forwards {force:true} to runFullPipeline and runScheduledCrawlers",async t=>{
+ t.mock.method(console,"log",()=>{});
+ const allCalls:Call[]=[];
+ assert.equal(await main(["--job","all","--force"],fakeDeps(allCalls)),0);
+ assert.deepEqual(allCalls.map(call=>call.name),["runFullPipeline","notifyOpportunityAdditions"]);
+ assert.deepEqual(allCalls[0].args,[{force:true}]);
+ const crawlCalls:Call[]=[];
+ assert.equal(await main(["--job","crawl","--force"],fakeDeps(crawlCalls)),0);
+ assert.deepEqual(crawlCalls.map(call=>call.name),["runScheduledCrawlers","notifyOpportunityAdditions"]);
+ assert.deepEqual(crawlCalls[0].args,[{force:true}]);
+});

@@ -21,6 +21,35 @@ test("a link confirmed gone is hidden from Browse, and comes back once it's live
   assert.ok(back.some(o => o.url === url), "it returns once a later check finds it live");
 });
 
+test("a source that is not due yet is skipped, and force bypasses the wait", async t => {
+  process.env.RADAR_DB_PATH = ":memory:";
+  const store = await db();
+  const source = "Grants.gov";
+  const fresh = new Date().toISOString();
+  const [parsed] = parseUs({ errorcode: 0, data: { oppHits: [{ id: "98", title: "Fresh notice", closeDate: "2040-12-31" }] } }, fresh);
+  const cached = JSON.parse(JSON.stringify(parsed));
+  await store.run("INSERT INTO sources VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET scanned=excluded.scanned,data=excluded.data", source, fresh, JSON.stringify([cached]));
+
+  const fetchMock = t.mock.method(sources, source, async (at: string) => [{ ...cached, title: "Refreshed notice", fetchedAt: at }]);
+
+  // Scanned a moment ago, so the refresh is not_due: nothing is fetched and the cache is served.
+  const skipped = await sourceRows(source);
+  assert.equal(fetchMock.mock.callCount(), 0, "a source just scanned is not fetched again");
+  assert.deepEqual(skipped.items, [cached], "the cached listings are still returned");
+  assert.equal(skipped.warning, undefined, "skipping is not a failure");
+  assert.equal(skipped.status, "not_due", "the caller can see the skip honestly");
+  const [unchanged] = await store.all("SELECT data FROM sources WHERE name=?", source);
+  assert.deepEqual(JSON.parse(String(unchanged.data)), [cached], "the stored listings are left alone while the wait is on");
+
+  // force ignores the wait and refreshes immediately.
+  const forced = await sourceRows(source, { force: true });
+  assert.equal(fetchMock.mock.callCount(), 1, "force bypasses the not-due gate");
+  assert.equal(forced.warning, undefined);
+  assert.equal(forced.items[0].title, "Refreshed notice", "the forced refresh returns the newly fetched listings");
+  const [updated] = await store.all("SELECT data FROM sources WHERE name=?", source);
+  assert.equal(JSON.parse(String(updated.data))[0].title, "Refreshed notice", "the forced refresh also updates the cache");
+});
+
 test("deadline change signals use the fetch time rather than the original publication date",async t=>{
  process.env.RADAR_DB_PATH=":memory:";
  const store=await db();

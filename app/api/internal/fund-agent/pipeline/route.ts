@@ -12,8 +12,11 @@ export async function POST(request:Request){
  const header=request.headers.get("authorization");
  if(!secret||!header)return new Response(null,{status:401});
  if(!sameSecret(header,"Bearer "+secret))return new Response(null,{status:401});
+ const url=new URL(request.url);
+ let force=url.searchParams.get("force")==="1"||url.searchParams.get("force")==="true";
+ if(!force){try{const body=await request.json() as {force?:unknown}|null; force=body?.force===true;}catch{}}
  const startedAt=new Date().toISOString();
- const result=await withPipelineActor(FUND_AGENT_ACTOR,()=>runFullPipeline());
+ const result=await withPipelineActor(FUND_AGENT_ACTOR,()=>runFullPipeline({force}));
  const entries=result&&typeof result==="object"?Object.entries(result as Record<string,unknown>):[];
  const failedGroups=entries.filter(([,group])=>!!(group as {error?:unknown}|null)?.error).map(([name])=>name);
  const ok=failedGroups.length===0;

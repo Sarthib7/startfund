@@ -59,8 +59,9 @@ test("the scheduled crawler owns catalog and evidence refresh",async t=>{
  assert.equal(fetchMock.mock.callCount(),0);
  const refreshed=(await store.all("SELECT scanned FROM sources WHERE name=?","Government program links"))[0];
  assert.notEqual(refreshed.scanned,"2000-01-01T00:00:00.000Z");
- assert.ok(Object.values(result.catalog).every(status=>status==="ok"));
- assert.ok(Object.values(result.facts).every(status=>status==="ok"));
+ assert.equal(result.catalog["Government program links"],"ok");
+ assert.ok(Object.values(result.catalog).every(status=>status==="ok"||status==="not_due"));
+ assert.ok(Object.values(result.facts).every(status=>status==="not_due"));
  assert.ok(Object.values(result.sources).every(status=>status==="not_due"));
  assert.ok(Object.values(result.outcomes).every(status=>status==="not_due"));
 });

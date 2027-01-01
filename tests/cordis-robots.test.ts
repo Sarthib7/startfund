@@ -57,8 +57,9 @@ test("facts are read again after 20 hours, so an earlier cron start skips no day
  const last=(hours:number)=>store.run("INSERT INTO fact_runs VALUES ('CORDIS',?) ON CONFLICT(source) DO UPDATE SET scanned=excluded.scanned",
   new Date(Date.now()-hours*3600_000).toISOString());
  await last(12);
- assert.equal(await refreshFacts("CORDIS"),undefined);
+ assert.equal(await refreshFacts("CORDIS"),"not_due");
  assert.equal(requested.length,0);
+ assert.equal(await refreshFacts("CORDIS",{force:true}),"CORDIS: showing cached evidence"); assert.ok(requested.length>0);
  await last(22);
  assert.equal(await refreshFacts("CORDIS"),"CORDIS: showing cached evidence");
 });

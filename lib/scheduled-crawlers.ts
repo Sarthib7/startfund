@@ -28,7 +28,7 @@ const leaseMs=120000, parserVersion="crawl-v1";
 const html={headers:{accept:"text/html"}};
 type Source={name:string;url:string;market:string;authoritative:boolean;rights:string};
 type Work=(read:Reader,at:string,watermark:string|null,run:string)=>Promise<string|null>;
-export type Runtime={fetch?:typeof fetch;now?:()=>number;wait?:(ms:number)=>Promise<void>};
+export type Runtime={fetch?:typeof fetch;now?:()=>number;wait?:(ms:number)=>Promise<void>;force?:boolean};
 // Only a page we listed ourselves may raise maxBytes, and never above 5 MB.
 // busyWait: ask once more after this long when another crawl of the same run holds the host.
 type Limits={maxBytes?:number;keepRaw?:boolean;every?:number;refusedRest?:number;busyWait?:number};
@@ -49,7 +49,7 @@ async function crawlOnce(source:Source,budget:number,work:Work,runtime:Runtime={
  const store=await db(), now=runtime.now??Date.now;
  const started=now(), origin=new URL(source.url).origin, token=randomUUID();
  const [state]=await store.all("SELECT next_run,watermark FROM crawler_state WHERE source=?",source.name);
- if(Number(state?.next_run)>started)return "not_due";
+ if(!runtime.force&&Number(state?.next_run)>started)return "not_due";
  const held=await store.run("INSERT INTO crawler_hosts VALUES (?,?,?,0) ON CONFLICT(host) DO UPDATE SET lease_token=excluded.lease_token,lease_until=excluded.lease_until WHERE crawler_hosts.lease_until<=? AND crawler_hosts.next_request<=?",
   origin,token,started+leaseMs,started,started);
  if(!held)return "host_busy";
@@ -57,7 +57,7 @@ async function crawlOnce(source:Source,budget:number,work:Work,runtime:Runtime={
  try{
   // Another worker may have completed this source between the due check and lease acquisition.
   const [latest]=await store.all("SELECT next_run,watermark FROM crawler_state WHERE source=?",source.name);
-  if(Number(latest?.next_run)>started)return "not_due";
+  if(!runtime.force&&Number(latest?.next_run)>started)return "not_due";
   const contact=process.env.RADAR_SOURCE_CONTACT, at=new Date(started).toISOString();
   const read=publicCrawler(reader({contact,fetch:runtime.fetch,maxBytes:Math.min(maxBytes,5*1024*1024),...(keepRaw&&snapshots(source.name,source.rights,at))}),{origin,contact,now,wait:runtime.wait,fetchRobots:runtime.fetch,requestBudget:budget});
   noteSource({run:token});
@@ -126,9 +126,10 @@ export async function crawlDiscoverySource(source:DiscoverySource,runtime?:Runti
  },runtime,sharedHost);
 }
 
-export async function runKnownFundingCrawlers(){
+export async function runKnownFundingCrawlers(options:{force?:boolean} = {}){
  const names=Object.keys(researchSources) as ResearchSource[];
- return report(names,await Promise.allSettled(names.map(name=>crawlKnownSource(name))));
+ const runtime:Runtime=options.force?{force:true}:{};
+ return report(names,await Promise.allSettled(names.map(name=>crawlKnownSource(name,runtime))));
 }
 export function crawlFundingOutcomes(name:OutcomeSource,runtime?:Runtime){
  const source=outcomeSources[name];
@@ -141,38 +142,42 @@ export function crawlFundingOutcomes(name:OutcomeSource,runtime?:Runtime){
 // lease machinery makes repeat invocations cheap: sources before their
 // next_run return "not_due" and busy hosts return "host_busy", so frequent
 // scheduling spreads work instead of duplicating it.
-export async function runScheduledCrawlers(){
+export async function runScheduledCrawlers(options:{force?:boolean} = {}){
+ const runtime:Runtime=options.force?{force:true}:{};
  const research=Object.keys(researchSources) as ResearchSource[];
  const catalog=Object.keys(scanSources) as ScanSource[];
  const facts=Object.keys(factSources) as FactSource[];
  const settled=async<T extends string>(names:readonly T[],work:(name:T)=>Promise<string|null>)=>report(names,await Promise.allSettled(names.map(work)));
  const tracked=(name:string,work:()=>Promise<string>)=>trackSource(name,work,status=>status);
  const [catalogResults,factResults,sources,outcomeResults]=await Promise.all([
-  settled(catalog,async name=>(await tracked(name,async()=>(await sourceRows(name)).warning?"warning":"ok"))),
-  settled(facts,name=>tracked(name,async()=>await refreshFacts(name)?"warning":"ok")),
-  settled(research,name=>crawlKnownSource(name,undefined,sharedHost)),
-  settled(crawledOutcomes,name=>crawlFundingOutcomes(name)),
+  settled(catalog,async name=>tracked(name,async()=>{const result=await sourceRows(name,{force:options.force});return result.warning?"warning":result.status==="not_due"?"not_due":"ok";})),
+  settled(facts,name=>tracked(name,async()=>{const result=await refreshFacts(name,{force:options.force});return result==="not_due"?"not_due":result?"warning":"ok";})),
+  settled(research,name=>crawlKnownSource(name,runtime,sharedHost)),
+  settled(crawledOutcomes,name=>crawlFundingOutcomes(name,runtime)),
  ]);
  return {catalog:catalogResults,facts:factResults,sources,outcomes:outcomeResults};
 }
 
-export async function runFundingOutcomes(){
- return report(crawledOutcomes,await Promise.allSettled(crawledOutcomes.map(name=>crawlFundingOutcomes(name))));
+export async function runFundingOutcomes(options:{force?:boolean} = {}){
+ const runtime:Runtime=options.force?{force:true}:{};
+ return report(crawledOutcomes,await Promise.allSettled(crawledOutcomes.map(name=>crawlFundingOutcomes(name,runtime))));
 }
-export async function runFundingDiscovery(){
- const results=await Promise.allSettled(discoverySources.map(source=>crawlDiscoverySource(source)));
+export async function runFundingDiscovery(options:{force?:boolean} = {}){
+ const runtime:Runtime=options.force?{force:true}:{};
+ const results=await Promise.allSettled(discoverySources.map(source=>crawlDiscoverySource(source,runtime)));
  return report(discoverySources.map(source=>source.name),results);
 }
 // Funder-directory sync (SEC IAPD + link liveness, 72h cache) then the known-source,
 // outcome and investor-portfolio crawlers. Mirrors the former Eve funder-scan schedule.
-export async function runFunderScan(){
- const funders=await trackSource("Funder directory",()=>syncFunders(),result=>result.warnings.length?"warning":"ok");
- const [known,outcomes,portfolios,figures,funds]=await Promise.all([runKnownFundingCrawlers(),runFundingOutcomes(),runInvestorPortfolios(crawl),runPublishedFigures(),runFundFilings(crawl)]);
+export async function runFunderScan(options:{force?:boolean} = {}){
+ const runtime:Runtime=options.force?{force:true}:{};
+ const funders=await trackSource("Funder directory",()=>syncFunders(undefined,{force:options.force}),result=>result.warnings.length?"warning":"ok");
+ const [known,outcomes,portfolios,figures,funds]=await Promise.all([runKnownFundingCrawlers(options),runFundingOutcomes(options),runInvestorPortfolios(crawl,runtime),runPublishedFigures(),runFundFilings(crawl,runtime)]);
  return {funders,registry:{"SEC IAPD":funders.warnings.length?"warning":"ok"},known,outcomes,portfolios,figures,funds};
 }
 // Run the discovery feeds into the suggestion queue.
-export async function runDiscoveryScan(){
- return {discovery:await runFundingDiscovery()};
+export async function runDiscoveryScan(options:{force?:boolean} = {}){
+ return {discovery:await runFundingDiscovery(options)};
 }
 // Single entrypoint for the daily cron: main crawl + funder scan + discovery + briefs + a batch of awards, run
 // concurrently. allSettled so one group failing does not abort the others; the
@@ -180,7 +185,7 @@ export async function runDiscoveryScan(){
 // The money rebuild follows them, so it sees what this run stored; its failure is captured the same way.
 // Every run is journalled to pipeline_runs (best-effort: recordRun swallows its own
 // failures and the call is guarded, so journaling can never break the pipeline).
-export type PipelineDeps={crawl?:()=>Promise<unknown>;expiry?:()=>Promise<unknown>;funderScan?:()=>Promise<unknown>;discoveryScan?:()=>Promise<unknown>;briefs?:()=>Promise<unknown>;awards?:()=>Promise<unknown>;links?:()=>Promise<unknown>;reopenWatch?:()=>Promise<unknown>;money?:()=>Promise<unknown>;record?:typeof recordRun;now?:()=>number;groupLimitMs?:number};
+export type PipelineDeps={force?:boolean;crawl?:()=>Promise<unknown>;expiry?:()=>Promise<unknown>;funderScan?:()=>Promise<unknown>;discoveryScan?:()=>Promise<unknown>;briefs?:()=>Promise<unknown>;awards?:()=>Promise<unknown>;links?:()=>Promise<unknown>;reopenWatch?:()=>Promise<unknown>;money?:()=>Promise<unknown>;record?:typeof recordRun;now?:()=>number;groupLimitMs?:number};
 const groupNames=["crawl","expiry","funders","discovery","briefs","awards","links","reopenWatch","money"] as const;
 type TimedGroup={name:string;ms:number;entries:ReturnType<typeof sourceEntries>}&({ok:true;value:unknown}|{ok:false;error:string});
 // The function is stopped after 300 s, and a stopped run would leave no journal row. So a group that isn't back by then is
@@ -228,7 +233,8 @@ async function storedChanges(groups:PromiseSettledResult<TimedGroup>[]){
  return new Map([...none,...rows.map((row):[string,{new:number;changed:number}]=>[String(row.run_id),{new:Number(row.added),changed:Number(row.changed)}])]);
 }
 export async function runFullPipeline(deps:PipelineDeps={}){
- const groups=[deps.crawl??runScheduledCrawlers,deps.expiry??(()=>trackSource("Expiry sweep",()=>sweepExpiredOpportunities())),deps.funderScan??runFunderScan,deps.discoveryScan??runDiscoveryScan,deps.briefs??(()=>trackSource("Summaries",()=>runFundingBriefs(),briefGroupStatus)),deps.awards??(()=>trackSource("USAspending",()=>importAwardBatch())),deps.links??(()=>trackSource("Link checks",()=>runLinkChecks())),deps.reopenWatch??(()=>trackSource("Reopen watch",()=>runReopenWatch()))];
+ const force=deps.force===true;
+ const groups=[deps.crawl??(()=>runScheduledCrawlers({force})),deps.expiry??(()=>trackSource("Expiry sweep",()=>sweepExpiredOpportunities())),deps.funderScan??(()=>runFunderScan({force})),deps.discoveryScan??(()=>runDiscoveryScan({force})),deps.briefs??(()=>trackSource("Summaries",()=>runFundingBriefs(),briefGroupStatus)),deps.awards??(()=>trackSource("USAspending",()=>importAwardBatch())),deps.links??(()=>trackSource("Link checks",()=>runLinkChecks({force}))),deps.reopenWatch??(()=>trackSource("Reopen watch",()=>runReopenWatch()))];
  const now=deps.now??Date.now,limitMs=deps.groupLimitMs??groupLimitMs,record=deps.record??recordRun;
  const startedAt=now();
  const settled=await Promise.allSettled(groups.map((work,index)=>timedGroup(groupNames[index],work,now,limitMs)));
